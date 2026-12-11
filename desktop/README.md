@@ -46,11 +46,16 @@ On macOS it is inside the app: `/Applications/TimelapseStudio.app/Contents/MacOS
 
 ### Install with pip (any system with Python 3.10+)
 
+Not on PyPI yet. Install the wheel from the [Releases page](https://github.com/JingbiaoMei/TimelapseStudio/releases),
+for example for 0.1.0:
+
 ```
-pipx install timelapse-studio        # or: pip install timelapse-studio
+pipx install https://github.com/JingbiaoMei/TimelapseStudio/releases/download/v0.1.0/timelapse_studio-0.1.0-py3-none-any.whl
 timelapse-studio                     # the app
 tlstudio --help                      # batch rendering, self-test
 ```
+
+(`pip install` works the same way, ideally inside a virtual environment.)
 
 ### Run from source
 

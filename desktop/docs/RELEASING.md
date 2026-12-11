@@ -35,7 +35,8 @@ The `pypi` job uses PyPI *trusted publishing* (no API token stored in GitHub):
    approval), and **Settings → Variables → Actions → New repository variable** `PUBLISH_TO_PYPI` = `true`.
 
 The next tag then also uploads to PyPI, after the GitHub release job. The name `timelapse-studio` was
-free on PyPI on 2026-12-10.
+free on PyPI on 2026-12-10. Once the package is on PyPI, change the install lines in `README.md` and
+`docs/release-notes-footer.md` back to `pipx install timelapse-studio` (they point at the release wheel until then).
 
 ## Code signing (not set up yet)
 
