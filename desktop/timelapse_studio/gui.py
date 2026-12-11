@@ -1034,13 +1034,17 @@ class MainWindow(QMainWindow):
         self.stop_play()
         self.save_project()
         analysis, fit, t0 = self.analysis, self.fit, time.time()
-        self.run_task("Rendering", lambda progress, cancel: E.render(analysis, fit, out, progress, cancel),
+        curve, order = self.get_curve(), "time" if self.order_combo.currentIndex() == 1 else "name"
+        self.run_task("Rendering",
+                      lambda progress, cancel: E.render(analysis, fit, out, progress, cancel, curve, order),
                       lambda res: self._render_done(res, t0))
 
     def _render_done(self, res, t0):
         path = res.path
         png = Path(path).with_name(Path(path).stem + "_brightness.png")
         self.export_chart(str(png))
+        if png.exists():
+            E.add_sidecar_files(path, brightness_chart=png.name)
         took = fmt_time(time.time() - t0)
         self.status(f"Saved {path}  ({took})")
         box = QMessageBox(self)
@@ -1052,7 +1056,8 @@ class MainWindow(QMainWindow):
                     f"previous frame: " + ", ".join(n for n, _ in res.replaced[:10]))
             log("render replaced frames: " + "; ".join(f"{n}: {e}" for n, e in res.replaced))
         box.setText(f"<b>Video saved</b> in {took}<br>{path}<br><br>"
-                    f"Also saved: brightness chart (.png) and per-frame data (.csv) next to it." + warn)
+                    f"Also saved next to it: brightness chart (.png), per-frame data (.csv) and the render "
+                    f"settings (.tls.json)." + warn)
         b_play = box.addButton("Play video", QMessageBox.ButtonRole.ActionRole)
         b_dir = box.addButton("Open folder", QMessageBox.ButtonRole.ActionRole)
         box.addButton(QMessageBox.StandardButton.Close)

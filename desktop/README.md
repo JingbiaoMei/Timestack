@@ -13,7 +13,7 @@ command line.
 ![Timelapse Studio](docs/screenshot.png)
 
 - **Input:** a folder of exported frames (JPEG / TIFF / PNG), e.g. a Lightroom export. 16-bit TIFF and PNG
-  files are read at 8 bits per channel.
+  frames are processed at full 16-bit precision.
 - **Output:** a video (H.264 / H.265 MP4, or ProRes 422 HQ MOV for further editing), plus the brightness
   chart (.png) and per-frame data (.csv).
 - **Checks before processing:** unreadable or truncated files, aspect ratio, mixed resolutions, gaps in the
@@ -47,10 +47,10 @@ On macOS it is inside the app: `/Applications/TimelapseStudio.app/Contents/MacOS
 ### Install with pip (any system with Python 3.10+)
 
 Not on PyPI yet. Install the wheel from the [Releases page](https://github.com/JingbiaoMei/TimelapseStudio/releases),
-for example for 0.1.0:
+for example for 0.2.0:
 
 ```
-pipx install https://github.com/JingbiaoMei/TimelapseStudio/releases/download/v0.1.0/timelapse_studio-0.1.0-py3-none-any.whl
+pipx install https://github.com/JingbiaoMei/TimelapseStudio/releases/download/v0.2.0/timelapse_studio-0.2.0-py3-none-any.whl
 timelapse-studio                     # the app
 tlstudio --help                      # batch rendering, self-test
 ```
@@ -107,8 +107,9 @@ Use anchors to keep the end of a sunset dark, lift a dip, or pin the start brigh
 
 Defaults: 30 fps, 3840 × 2160, H.264, CRF 16 (visually lossless), encoder speed "veryfast".
 Choose **ProRes 422 HQ** if you will grade or edit the clip further in Premiere / Resolve: it is rendered
-from a 16-bit pipeline into 10-bit video. If the frames' aspect ratio differs from the output, choose crop to
-fill, fit with black bars, or stretch. Optionally also save the corrected frames as JPEGs.
+from a 16-bit pipeline into 10-bit video. 16-bit TIFF / PNG frames are corrected in floating point for every
+codec. If the frames' aspect ratio differs from the output, choose crop to fill, fit with black bars, or
+stretch. Optionally also save the corrected frames as JPEGs.
 
 ---
 
@@ -154,8 +155,10 @@ More detail, including measured accuracy on real footage: [docs/deflicker-algori
 
 - `<input>/_timelapse_studio/`: brightness cache, preview thumbnails and your settings for that folder
   (in the per-user folder below if the input folder is read-only). Safe to delete.
-- Next to the video: `<name>_brightness.png` (chart) and `<name>_brightness.csv` (per-frame original /
-  target / result brightness, EV correction, outlier weight).
+- Next to the video: `<name>_brightness.png` (chart), `<name>_brightness.csv` (per-frame original /
+  target / result brightness, EV correction, outlier weight) and `<name>.<ext>.tls.json` (where the video
+  came from and how it was made: source folder, frames, settings; see
+  [docs/sidecar-format.md](docs/sidecar-format.md)).
 - Per-user settings and logs (**Help → Open log folder**):
 
   | System | Settings | Log |

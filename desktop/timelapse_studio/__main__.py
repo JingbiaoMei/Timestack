@@ -93,7 +93,7 @@ def batch(args) -> int:
             fit = E.fit_target(an.means, curve, an.hist)
             print(f"  Flicker {fit.jumpiness(fit.original):.2f} -> {fit.jumpiness(fit.result):.3f}   "
                   f"correction {fit.ev.min():+.2f} .. {fit.ev.max():+.2f} EV   trend: {fit.direction}")
-            res = E.render(an, fit, out, _bar("  Rendering"))
+            res = E.render(an, fit, out, _bar("  Rendering"), curve=curve, order=order)
             print(f"  Saved {res.path}")
             for name, err in res.replaced:
                 print(f"  WARNING: {name} could not be read and was replaced by the previous frame ({err})")

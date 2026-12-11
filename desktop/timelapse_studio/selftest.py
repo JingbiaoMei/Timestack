@@ -1,11 +1,13 @@
 """Built-in end-to-end check: `tlstudio --self-test`.
 
 Generates a small flickering sequence, analyzes it, renders H.264 / H.265 / ProRes with the bundled
-ffmpeg and reads the videos back. Used by the release builds on every platform and handy in bug
+ffmpeg and reads the videos back. Also checks that 16-bit TIFF / PNG frames decode at full precision
+and that the render sidecar (.tls.json) is written. Used by the release builds on every platform and handy in bug
 reports (it prints the versions of everything involved).
 """
 from __future__ import annotations
 
+import json
 import platform
 import shutil
 import subprocess
@@ -69,6 +71,7 @@ def versions() -> dict:
 
 def run_self_test(keep: str | None = None, codecs=("h264", "h265", "prores")) -> int:
     from . import engine as E
+    from . import image16
 
     results: list = []
 
@@ -95,6 +98,7 @@ def run_self_test(keep: str | None = None, codecs=("h264", "h265", "prores")) ->
             before, after = float(np.std(np.diff(fit.original))), float(np.std(np.diff(fit.result)))
             check("deflicker", after < 0.2 * before, f"frame-to-frame variation {before:.2f} -> {after:.3f}")
             ff = E.ffmpeg_exe()
+            last = None
             for codec in codecs:
                 out = E.OutputParams(path=str(tmp / f"out_{codec}{E.CODECS[codec][1]}"),
                                      width=320, height=180, codec=codec, crf=14)
@@ -105,10 +109,29 @@ def run_self_test(keep: str | None = None, codecs=("h264", "h265", "prores")) ->
                     dev = float(np.max(np.abs(luma - fit.result - off)))
                     check(f"render {codec}", len(luma) == 48 and dev < 1.5,
                           f"{len(luma)} frames, max deviation from prediction {dev:.2f} levels")
+                    last = res
                 except Exception as e:
                     check(f"render {codec}", False, str(e).splitlines()[0] if str(e) else repr(e))
+            if last is not None:
+                try:
+                    meta = json.loads(Path(last.sidecar).read_text(encoding="utf-8"))
+                    check("render sidecar", meta.get("schema_version") == E.SIDECAR_VERSION
+                          and meta["source"]["frame_count"] == 48, Path(last.sidecar).name)
+                except Exception as e:
+                    check("render sidecar", False, f"{e.__class__.__name__}: {e}")
         finally:
             an.close()
+        # 16-bit frames: Pillow would keep only the high byte (0x1234 -> 18); these must stay exact
+        deep = tmp / "deep"
+        deep.mkdir()
+        a = np.zeros((6, 8, 3), np.uint16)
+        a[...] = (0x1234, 0xABCD, 0x00FF)
+        image16.write_tiff16(deep / "a.tif", a)
+        image16.write_png16(deep / "b.png", a)
+        got = [(f.bits, E.decode_float(f)[0, 0] * 257.0) for f in E.scan_folder(deep)]
+        check("16-bit input", len(got) == 2 and all(b == 16 and np.allclose(v, (0x1234, 0xABCD, 0x00FF), atol=0.01)
+                                                    for b, v in got),
+              ", ".join(f"{b}-bit {np.round(v).astype(int).tolist()}" for b, v in got))
     except Exception as e:
         check("self-test", False, f"{e.__class__.__name__}: {e}")
     finally:

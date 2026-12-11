@@ -5,6 +5,28 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-11
+
+### Added
+- **16-bit TIFF and PNG input at full precision.** Pillow alone keeps only the high byte of 16-bit RGB
+  files, so these frames are now decoded by the bundled ffmpeg (uncompressed, LZW, Deflate and PackBits
+  TIFF; RGB, RGBA and greyscale), measured and corrected in floating point, and rounded once at the end
+  to the output bit depth. Embedded colour profiles (ProPhoto RGB, Adobe RGB, Display P3, ...) are
+  converted to sRGB in floating point too. A new "Bit depth" check shows which path a folder takes.
+- **Render sidecar** `<video>.tls.json` next to every video: the source folder (as a relative path), frame
+  count, first and last frame, capture times, the deflicker and output settings, and the files written.
+  It is versioned and documented in [docs/sidecar-format.md](docs/sidecar-format.md), so other tools can
+  link a clip back to its frames.
+- Self-test checks for both (8 checks instead of 6).
+
+### Fixed
+- TIFF frames with an EXIF rotation were rotated twice with Pillow 13, which rotates TIFFs itself on
+  load. The app now detects this behaviour and rotates once, with any Pillow version.
+
+### Changed
+- Brightness measurements of 16-bit frames cached by 0.1.x are taken again once (they were measured
+  at 8 bits); everything else in the cache is reused.
+
 ## [0.1.0] - 2026-12-10
 
 First public release.

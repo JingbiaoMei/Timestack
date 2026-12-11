@@ -30,6 +30,10 @@ Correction
 Colour
     Frames with an embedded non-sRGB ICC profile (Adobe RGB, Display P3, ...) are converted to
     sRGB when decoded, because the video is tagged BT.709 (same primaries as sRGB).
+
+16-bit frames
+    16-bit TIFF / PNG frames are decoded by ffmpeg at full precision (see image16.py), measured and
+    corrected in floating point, and rounded once, at the end, to the output bit depth.
 """
 from __future__ import annotations
 
@@ -56,6 +60,7 @@ import numpy as np
 from PIL import Image, ImageCms, ImageFile
 from scipy.linalg import solveh_banded
 
+from . import image16
 from ._version import __version__ as VERSION
 from .paths import user_data_dir
 
@@ -68,7 +73,7 @@ THUMB_WIDTH = 640
 GAMMA = 2.2
 ANCHOR_WEIGHT = 1e5
 LEVELS = np.arange(256, dtype=np.float64)
-CACHE_VERSION = 2          # 2: measurements of non-sRGB frames are taken after conversion to sRGB
+CACHE_VERSION = 3          # 2: non-sRGB frames measured after conversion to sRGB; 3: 16-bit frames at 16 bits
 
 Progress = Optional[Callable[[int, int, str], None]]
 
@@ -107,6 +112,10 @@ class Frame:
     error: str = ""
     icc: str = ""                    # description of the embedded ICC profile ("" = none)
     colorspace_unknown: bool = False  # no profile and EXIF colour space "uncalibrated" (camera Adobe RGB)
+    bits: int = 8                    # bits per channel; 16-bit TIFF / PNG take the full-precision path
+    gray: bool = False               # single channel (greyscale)
+    precise: bool = True             # 16-bit only: its colour profile can be converted in float
+    pil_oriented: bool = False       # Pillow applies the EXIF orientation itself when decoding (TIFF)
 
 
 def natural_key(s: str):
@@ -162,18 +171,67 @@ def _srgb_transform(data: bytes):
         return xf
 
 
+def _bit_depth(im: Image.Image) -> tuple[int, bool]:
+    """(bits per channel, greyscale?) from the header. Only 16-bit TIFF / PNG get bits=16."""
+    gray = im.mode in ("1", "L", "LA", "I", "I;16", "I;16L", "I;16B")
+    if im.mode.startswith("I;16"):
+        return 16, True
+    try:
+        if im.format == "TIFF":
+            bps = im.tag_v2.get(258)
+            bps = max(bps) if isinstance(bps, tuple) else int(bps or 8)
+            fmt = im.tag_v2.get(339)                           # SampleFormat: 1 = unsigned integer
+            fmt = fmt[0] if isinstance(fmt, tuple) else (fmt or 1)
+            if bps == 16 and fmt == 1 and im.mode in ("RGB", "RGBA", "RGBX"):
+                return 16, False
+        elif im.format == "PNG" and im.tile and ";16" in str(im.tile[0].args):
+            return 16, gray
+    except Exception:
+        pass
+    return 8, gray
+
+
+_TIFF_AUTO_ORIENT = None
+
+
+def _pillow_orients_tiff() -> bool:
+    """Newer Pillow versions apply a TIFF's EXIF orientation themselves: the size is reported rotated
+    on open and the pixels are rotated on load. Older versions don't. Probed once."""
+    global _TIFF_AUTO_ORIENT
+    if _TIFF_AUTO_ORIENT is None:
+        try:
+            ex = Image.Exif()
+            ex[274] = 6
+            buf = io.BytesIO()
+            Image.new("L", (3, 2)).save(buf, "TIFF", exif=ex)
+            with Image.open(io.BytesIO(buf.getvalue())) as im:
+                _TIFF_AUTO_ORIENT = im.size == (2, 3)
+        except Exception:
+            _TIFF_AUTO_ORIENT = False
+    return _TIFF_AUTO_ORIENT
+
+
+def _pil_orientation(frame: Frame) -> int:
+    """The orientation still to apply to pixels decoded by Pillow."""
+    return 1 if frame.pil_oriented else frame.orientation
+
+
 def _read_header(p: Path) -> Frame:
     st = p.stat()
     f = Frame(str(p), p.name, mtime=st.st_mtime, fsize=st.st_size)
     try:
         with Image.open(p) as im:
             w, h = im.size
+            f.bits, f.gray = _bit_depth(im)          # before getexif(), which loads (and untiles) PNGs
             exif = im.getexif()
             o = int(exif.get(274, 1) or 1)
-            if o in (5, 6, 7, 8):
+            auto = im.format == "TIFF" and o != 1 and _pillow_orients_tiff()   # size already rotated
+            if o in (5, 6, 7, 8) and not auto:
                 w, h = h, w
-            f.width, f.height, f.orientation = w, h, o
+            f.width, f.height, f.orientation, f.pil_oriented = w, h, o, auto
             f.icc = icc_description(im.info.get("icc_profile"))
+            if f.bits > 8 and f.icc and not is_srgb(f.icc):
+                f.precise = image16.parse_matrix_trc(im.info.get("icc_profile")) is not None
             try:
                 sub = exif.get_ifd(0x8769)
                 f.taken = str(sub.get(36867) or exif.get(306) or "")
@@ -299,6 +357,21 @@ def run_checks(frames: list[Frame], ratio_label: str = "16:9", tol: float = 0.00
         else:
             out.append(Check("Colour profile", "pass",
                              "sRGB" if any(profiles) else "No embedded profile - treated as sRGB"))
+
+    # 6. bit depth
+    if ok:
+        deep = [f for f in ok if f.bits > 8]
+        coarse = [f for f in deep if not f.precise]
+        if coarse:
+            names = ", ".join(sorted({f.icc for f in coarse}))
+            out.append(Check("Bit depth", "warn",
+                             f"{len(coarse)} 16-bit frame(s) use a profile ({names}) that can only be converted "
+                             f"at 8-bit precision", [f.name for f in coarse[:50]]))
+        elif deep:
+            out.append(Check("Bit depth", "pass", "16-bit - processed at full precision" if len(deep) == len(ok)
+                             else f"{len(deep)} 16-bit and {len(ok) - len(deep)} 8-bit frames"))
+        else:
+            out.append(Check("Bit depth", "pass", "8-bit"))
     return out
 
 
@@ -382,11 +455,68 @@ def _decode_rgb(path: str, draft=None, retries: int = 4, to_srgb: bool = True) -
     return rgb
 
 
+def _file_size(frame: Frame) -> tuple[int, int]:
+    """Pixel size as stored in the file (before EXIF rotation)."""
+    rot = frame.orientation in (5, 6, 7, 8)
+    return (frame.height, frame.width) if rot else (frame.width, frame.height)
+
+
+def _orient_array(a: np.ndarray, o: int) -> np.ndarray:
+    """EXIF orientation for an (h, w, ...) array; the same result as _orient() on an image."""
+    if o == 2:
+        a = a[:, ::-1]
+    elif o == 3:
+        a = a[::-1, ::-1]
+    elif o == 4:
+        a = a[::-1]
+    elif o == 5:
+        a = a.swapaxes(0, 1)
+    elif o == 6:
+        a = np.rot90(a, -1)
+    elif o == 7:
+        a = a[::-1, ::-1].swapaxes(0, 1)
+    elif o == 8:
+        a = np.rot90(a, 1)
+    return np.ascontiguousarray(a)
+
+
+def decode_float(frame: Frame, out_size: tuple[int, int] | None = None, scaler: str = "lanczos") -> np.ndarray:
+    """A 16-bit frame as float32 sRGB (h, w, 3) on the 0-255 scale, oriented. `out_size` (w, h, after
+    orientation) lets ffmpeg resize it first. Frames whose profile can't be converted in float fall
+    back to the 8-bit decoder (and are reported by run_checks)."""
+    if not frame.precise:
+        img = _orient(_decode_rgb(frame.path), _pil_orientation(frame))
+        if out_size is not None and img.size != tuple(out_size):
+            img = img.resize(tuple(out_size), Image.Resampling.LANCZOS)
+        return np.asarray(img, np.float32)
+    req = None
+    if out_size is not None:
+        rot = frame.orientation in (5, 6, 7, 8)
+        req = (out_size[1], out_size[0]) if rot else tuple(out_size)
+    a16 = image16.decode16(frame.path, _file_size(frame), req, gray=frame.gray, scaler=scaler)
+    icc = None
+    if frame.icc and not is_srgb(frame.icc):
+        with Image.open(frame.path) as im:
+            icc = im.info.get("icc_profile")
+    a = image16.to_srgb(a16, icc) if icc else None
+    if a is None:
+        a = image16.as_float(a16)
+    return _orient_array(a, frame.orientation)           # ffmpeg returns the stored (unrotated) layout
+
+
 def measure_frame(frame: Frame):
     """Return (luma histogram[256] normalised, thumbnail JPEG bytes, truncated?)."""
-    rgb = _decode_rgb(frame.path, lambda sz: (max(1, sz[0] // 8), max(1, sz[1] // 8)))  # fast 1/8 decode
-    rgb = _orient(rgb, frame.orientation)
-    hist = np.asarray(rgb.convert("L").histogram(), dtype=np.float64)
+    if frame.bits > 8:
+        w, h = frame.width, frame.height
+        a = decode_float(frame, (max(1, w // 8), max(1, h // 8)), scaler="area")   # 1/8 size, area average
+        luma = a[..., 0] * 0.299 + a[..., 1] * 0.587 + a[..., 2] * 0.114        # same weights as Pillow "L"
+        hist = np.bincount(np.clip(np.rint(luma), 0, 255).astype(np.int64).ravel(), minlength=256)
+        hist = hist.astype(np.float64)
+        rgb = Image.fromarray(np.clip(np.rint(a), 0, 255).astype(np.uint8), "RGB")
+    else:
+        rgb = _decode_rgb(frame.path, lambda sz: (max(1, sz[0] // 8), max(1, sz[1] // 8)))  # fast 1/8 decode
+        rgb = _orient(rgb, _pil_orientation(frame))
+        hist = np.asarray(rgb.convert("L").histogram(), dtype=np.float64)
     hist /= max(hist.sum(), 1.0)
     tw = min(THUMB_WIDTH, rgb.width)
     th = max(1, round(rgb.height * tw / rgb.width))
@@ -536,6 +666,15 @@ def _open_store(pdir: Path, blob: str, refs: list, valid: list):
     return new, store
 
 
+def _cache_current(ver: int, f: Frame) -> bool:
+    """Is a cached measurement from cache version `ver` still right for this frame?"""
+    if ver >= CACHE_VERSION:
+        return True
+    if f.bits > 8:
+        return False                       # before v3, 16-bit frames were measured at 8 bits
+    return ver >= 2 or is_srgb(f.icc)      # before v2, non-sRGB frames were measured unconverted
+
+
 def analyze(folder, frames: list[Frame], progress: Progress = None, cancel=None,
             workers: int = 0, use_cache: bool = True) -> Analysis:
     """Measure every frame (reusing the on-disk cache for unchanged files)."""
@@ -550,8 +689,7 @@ def analyze(folder, frames: list[Frame], progress: Progress = None, cancel=None,
     todo = []
     for i, f in enumerate(frames):
         c = cached.get(f.name)
-        if (c and abs(c[0] - f.mtime) < 1e-3 and c[1] == f.fsize
-                and (c[5] >= CACHE_VERSION or is_srgb(f.icc))):
+        if c and abs(c[0] - f.mtime) < 1e-3 and c[1] == f.fsize and _cache_current(c[5], f):
             hist[i], refs[i], valid[i] = c[2], (c[3], c[4]), True
         else:
             todo.append(i)
@@ -919,7 +1057,7 @@ def ffmpeg_command(out: OutputParams, W: int, H: int, path: str | None = None) -
 
 
 def _decode_for_output(frame: Frame, W: int, H: int, mode: str) -> Image.Image:
-    rot = frame.orientation in (5, 6, 7, 8)
+    rot = _pil_orientation(frame) in (5, 6, 7, 8)
 
     def draft_size(size):                        # decode JPEG at the smallest scale >= output
         sw, sh = (size[1], size[0]) if rot else size
@@ -927,7 +1065,7 @@ def _decode_for_output(frame: Frame, W: int, H: int, mode: str) -> Image.Image:
         req = (max(1, int(sw * s)), max(1, int(sh * s)))
         return req[::-1] if rot else req
 
-    return _orient(_decode_rgb(frame.path, draft_size), frame.orientation)
+    return _orient(_decode_rgb(frame.path, draft_size), _pil_orientation(frame))
 
 
 def _fit(img: Image.Image, W: int, H: int, mode: str) -> Image.Image:
@@ -949,22 +1087,49 @@ def _fit(img: Image.Image, W: int, H: int, mode: str) -> Image.Image:
     return canvas
 
 
+def _prescale_size(frame: Frame, W: int, H: int, mode: str) -> tuple[int, int]:
+    """The size _fit() would resize this frame to (after orientation), so ffmpeg can do that resize."""
+    w, h = frame.width, frame.height
+    if mode == "stretch":
+        return W, H
+    if mode == "crop":
+        s = max(W / w, H / h)
+        return max(W, round(w * s)), max(H, round(h * s))
+    s = min(W / w, H / h)
+    return min(W, max(1, round(w * s))), min(H, max(1, round(h * s)))
+
+
+def _render_float(frame: Frame, W: int, H: int, mode: str) -> np.ndarray:
+    """The frame at output size as float32 (H, W, 3), 0-255 scale, uncorrected."""
+    if frame.bits > 8:
+        a = decode_float(frame, _prescale_size(frame, W, H, mode))
+        chans = [Image.fromarray(np.ascontiguousarray(a[..., c]), "F") for c in range(3)]
+    else:
+        chans = [c.convert("F") for c in _decode_for_output(frame, W, H, mode).split()]
+    return np.stack([np.asarray(_fit(c, W, H, mode), dtype=np.float32) for c in chans], axis=-1)
+
+
 def load_for_output(frame: Frame, W: int, H: int, mode: str = "crop") -> Image.Image:
     """The frame at output size, uncorrected (8-bit RGB)."""
+    if frame.bits > 8:
+        a = _render_float(frame, W, H, mode)
+        return Image.fromarray(np.clip(np.rint(a), 0, 255).astype(np.uint8), "RGB")
     return _fit(_decode_for_output(frame, W, H, mode), W, H, mode)
 
 
 def render_frame(frame: Frame, W: int, H: int, mode: str, prm: float, method: str, hi: bool = False):
     """Decode, correct and resize one frame. Returns (raw rgb24 / rgb48le bytes, 8-bit Image).
 
-    8-bit: the correction is applied before downscaling, so the rounding gaps a gain leaves in the
-    histogram are averaged away by the resize. 16-bit: resize and correction run in float."""
-    img = _decode_for_output(frame, W, H, mode)
-    if not hi:
-        img = _fit(apply_correction(img, prm, method), W, H, mode)
+    8-bit frames, 8-bit output: the correction is applied before downscaling, so the rounding gaps a
+    gain leaves in the histogram are averaged away by the resize. 16-bit output (ProRes) or 16-bit
+    frames: resize and correction run in float, rounded once at the end."""
+    if not hi and frame.bits <= 8:
+        img = _fit(apply_correction(_decode_for_output(frame, W, H, mode), prm, method), W, H, mode)
         return img.tobytes(), img
-    a = np.stack([np.asarray(_fit(c.convert("F"), W, H, mode), dtype=np.float32) for c in img.split()], axis=-1)
-    a = correct_float(a, prm, method)
+    a = correct_float(_render_float(frame, W, H, mode), prm, method)
+    if not hi:
+        img = Image.fromarray(np.clip(np.rint(a), 0, 255).astype(np.uint8), "RGB")
+        return img.tobytes(), img
     a16 = np.clip(a * 257.0 + 0.5, 0, 65535).astype("<u2")
     return a16.tobytes(), Image.fromarray((a16 >> 8).astype(np.uint8), "RGB")
 
@@ -982,6 +1147,122 @@ def write_report(path: str, analysis: Analysis, fit: Fit) -> None:
 class RenderResult:
     path: str
     replaced: list = field(default_factory=list)   # [(frame name, error)] frames that could not be read
+    sidecar: str = ""                              # <video>.tls.json ("" if it could not be written)
+
+
+# --------------------------------------------------------------------------------------
+# Render sidecar: <video>.tls.json (format documented in docs/sidecar-format.md)
+# --------------------------------------------------------------------------------------
+SIDECAR_SCHEMA = "timelapse-studio/render"
+SIDECAR_VERSION = 1
+
+
+def sidecar_path(video) -> Path:
+    p = Path(video)
+    return p.with_name(p.name + ".tls.json")
+
+
+def _relative(target, start) -> str | None:
+    """`target` relative to the folder `start`, with "/" separators; None if impossible (other drive)."""
+    try:
+        return Path(os.path.relpath(Path(target).resolve(), Path(start).resolve())).as_posix()
+    except ValueError:
+        return None
+
+
+def _taken_iso(taken: str) -> str | None:
+    """EXIF "YYYY:MM:DD HH:MM:SS" -> "YYYY-MM-DDTHH:MM:SS" (local camera time, no zone)."""
+    m = re.match(r"(\d{4}):(\d{2}):(\d{2})[ T](\d{2}):(\d{2}):(\d{2})", taken or "")
+    return f"{m[1]}-{m[2]}-{m[3]}T{m[4]}:{m[5]}:{m[6]}" if m else None
+
+
+def source_region(frame: Frame, W: int, H: int, mode: str) -> list[int]:
+    """[left, top, right, bottom] of the source frame (after EXIF rotation) that is visible in the video."""
+    w, h = frame.width, frame.height
+    if mode != "crop":
+        return [0, 0, w, h]
+    s = max(W / w, H / h)
+    cw, ch = min(w, W / s), min(h, H / s)
+    x0, y0 = round((w - cw) / 2), round((h - ch) / 2)
+    return [x0, y0, x0 + round(cw), y0 + round(ch)]
+
+
+def render_metadata(analysis: Analysis, fit: Fit, out: OutputParams, video, replaced=(),
+                    curve: CurveParams | None = None, order: str | None = None, files: dict | None = None) -> dict:
+    """The sidecar contents. Only file names and relative paths: no absolute paths."""
+    from datetime import datetime, timezone
+
+    frames = analysis.frames
+    video = Path(video)
+    W, H = _even(out.width), _even(out.height)
+    hi = high_precision(out)
+    first, last = frames[0], frames[-1]
+    deep = sorted({f.bits for f in frames})
+    return {
+        "schema": SIDECAR_SCHEMA,
+        "schema_version": SIDECAR_VERSION,
+        "created": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "app": {"name": "Timelapse Studio", "version": VERSION},
+        "video": {
+            "file": video.name,
+            "codec": out.codec,
+            "width": W, "height": H,
+            "fps": out.fps,
+            "frame_rate": frame_rate_arg(out.fps),
+            "frames": len(frames),
+            "duration_s": round(len(frames) / out.fps, 3) if out.fps else None,
+            "bit_depth": 10 if hi else 8,
+            "pixel_format": "yuv422p10le" if hi else "yuv420p",
+            "colour": "bt709",
+            "fit": out.fit,
+            "crf": None if out.codec == "prores" else int(out.crf),
+            "preset": None if out.codec == "prores" else out.preset,
+        },
+        "source": {
+            "folder": _relative(analysis.folder, video.parent),
+            "folder_name": Path(analysis.folder).resolve().name,
+            "frame_count": len(frames),
+            "first_frame": first.name,
+            "last_frame": last.name,
+            "first_taken": _taken_iso(first.taken),
+            "last_taken": _taken_iso(last.taken),
+            "order": order,
+            "width": first.width, "height": first.height,
+            "bit_depth": deep[-1] if deep else 8,
+            "region": source_region(first, W, H, out.fit),
+            "replaced_frames": [{"file": n, "error": e} for n, e in replaced],
+        },
+        "deflicker": {
+            **(asdict(curve) if curve is not None else {}),
+            "method": fit.method,
+            "direction_resolved": fit.direction,
+            "flicker_before": round(Fit.jumpiness(fit.original), 4),
+            "flicker_after_predicted": round(Fit.jumpiness(fit.result), 4),
+            "correction_ev_min": round(float(np.min(fit.ev)), 4) if len(fit.ev) else 0.0,
+            "correction_ev_max": round(float(np.max(fit.ev)), 4) if len(fit.ev) else 0.0,
+        },
+        "files": files or {},
+    }
+
+
+def add_sidecar_files(video, **files) -> None:
+    """Record extra files written next to the video (e.g. the chart the GUI exports) in its sidecar."""
+    p = sidecar_path(video)
+    try:
+        meta = json.loads(p.read_text(encoding="utf-8"))
+        meta.setdefault("files", {}).update(files)
+        write_sidecar(meta, video)
+    except (OSError, ValueError):
+        pass
+
+
+def write_sidecar(meta: dict, video) -> str:
+    """Write <video>.tls.json atomically; returns its path."""
+    p = sidecar_path(video)
+    tmp = p.with_name(p.name + ".part")
+    tmp.write_text(json.dumps(meta, indent=2, ensure_ascii=False), encoding="utf-8")
+    os.replace(tmp, p)
+    return str(p)
 
 
 def partial_path(path) -> Path:
@@ -989,8 +1270,12 @@ def partial_path(path) -> Path:
     return p.with_name(f"{p.stem}.partial{p.suffix}")
 
 
-def render(analysis: Analysis, fit: Fit, out: OutputParams, progress: Progress = None, cancel=None) -> RenderResult:
+def render(analysis: Analysis, fit: Fit, out: OutputParams, progress: Progress = None, cancel=None,
+           curve: CurveParams | None = None, order: str | None = None) -> RenderResult:
     """Correct every frame and encode the video.
+
+    Next to the video it writes <name>_brightness.csv (per-frame data) and <name>.<ext>.tls.json
+    (sidecar with the source and settings; `curve` and `order` are recorded in it when given).
 
     The video is written to <name>.partial.<ext> and renamed when it is complete, so a cancelled,
     failed or killed render never leaves a truncated file under the real name (and never destroys
@@ -1083,11 +1368,20 @@ def render(analysis: Analysis, fit: Fit, out: OutputParams, progress: Progress =
     except OSError as e:
         raise RuntimeError(f"The video was rendered to {tmp.name} but could not be renamed to {outp.name} "
                            f"(is it open in another program?): {e}") from e
+    csv_path = outp.with_name(outp.stem + "_brightness.csv")
     try:
-        write_report(str(outp.with_name(outp.stem + "_brightness.csv")), analysis, fit)
+        write_report(str(csv_path), analysis, fit)
     except OSError:
+        csv_path = None
+    sidecar = ""
+    try:
+        files = {"brightness_csv": csv_path.name if csv_path else None,
+                 "frames_dir": frames_dir.name if frames_dir is not None else None}
+        meta = render_metadata(analysis, fit, out, outp, replaced, curve, order, files)
+        sidecar = write_sidecar(meta, outp)
+    except (OSError, ValueError, TypeError):
         pass
-    return RenderResult(str(outp), replaced)
+    return RenderResult(str(outp), replaced, sidecar)
 
 
 # --------------------------------------------------------------------------------------

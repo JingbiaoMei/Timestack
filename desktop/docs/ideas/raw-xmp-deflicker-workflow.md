@@ -8,9 +8,12 @@
 > *AI photo video platform survey*, section "Timelapse Studio's raw-XMP deflicker plan survives with eight
 > corrections"). The corrections are tagged **[C1]**–**[C8]** below.
 >
-> **The raw editor is not decided yet.** This plan is written against an editor-neutral
-> **exposure-offset writer**, with Lightroom Classic as the first backend (plugin first, XMP sidecars as
-> the fallback).
+> **Raw editor: leaving Lightroom (decided by the user, 2026-12-11).** The user is moving from Lightroom
+> Classic to an open-source editor, with RAWmakase on a three-month trial for new shoots (darktable and
+> ART as fallbacks; PhotoHub decision record *2026-12-11-leave-lightroom-for-open-source*). This plan
+> stays written against an editor-neutral **exposure-offset writer**. Lightroom Classic remains the
+> first backend, but as the **reference baseline** for E11 and for the sequences already edited in it,
+> not as the long-term target.
 >
 > **Raw-editor research, 2026-12-11: recommended, pending the user's decision and experiments.** The
 > PhotoHub report *Lightroom replacement raw editors* recommends "render, migrate, then earn the exit":
@@ -139,6 +142,8 @@ render as well as its GUI.
   0x7037, 0x7032 and 0x7035), even with in-camera correction off; ARW 6.0 files from the A7 V and A7R VI
   carry them too. Lensfun lags: its master branch has 216 E-mount lenses, but 7 of 10 Sony lenses
   released in 2023–2026 are missing.
+- **Adapted and manual lenses** (the user has some) write no tables into the ARW. They depend on
+  Lensfun or a self-made profile in whichever editor is used.
 - **Pin one backend per sequence.** Editors that use Sony's tables match Lightroom's geometry but
   brighten corners more than Adobe's profiles (1.95× against 1.81× at the corner, FE 55 F1.8 ZA at
   f/1.8). Switching backend partway through a sequence would show as a step in vignetting.
@@ -159,11 +164,10 @@ Not planned:
   alpha. Lens gate: conditional (Sony distortion only, on listed bodies: A7R VI yes, A7 V no).
 - **Capture One, DxO PhotoLab**: undocumented `.cos` / `.dop`. Lens gate: Capture One passes on
   Lossless Compressed files only; DxO passes lens by lens (only where a lab module exists). With these
-  editors, grade one flat look
-  across the sequence, export 16-bit TIFFs, and let Timelapse Studio deflicker and ramp in the pixel
-  domain. **Caveat (checked 2026-12-11):** Timelapse Studio 0.1 accepts TIFF but decodes it through
-  Pillow, which keeps only the high byte of 16-bit TIFFs. This path keeps 16-bit precision only after a
-  16-bit input path is added (for example `tifffile` feeding the float pipeline used for ProRes).
+  editors, grade one flat look across the sequence, export 16-bit TIFFs, and let Timelapse Studio
+  deflicker and ramp in the pixel domain. Since **Timelapse Studio 0.2.0** 16-bit TIFF / PNG frames
+  are decoded, measured and corrected at full precision (0.1 kept only the high byte), and their
+  colour profile (e.g. ProPhoto RGB) is converted to sRGB in floating point.
 
 ## Lightroom Classic backend
 
@@ -345,7 +349,8 @@ measured). Steps:
 
 Gathered by the photo studio research on 2026-12-11 (reports *AI photo video platform survey* and
 *Lightroom replacement raw editors*, decision record *2026-12-11-raw-editor-lens-correction-requirement*,
-notes *Raw editor lens correction*); not re-checked here, except the 16-bit TIFF caveat.
+notes *Raw editor lens correction*, decision record *2026-12-11-leave-lightroom-for-open-source*); not
+re-checked here, except the 16-bit TIFF behaviour.
 
 - Process versions: [RAWmakase `xmp/mod.rs`](https://github.com/pch/rawmakase/blob/HEAD/crates/rawmakase-interop/src/xmp/mod.rs)
 - `.acr` sidecars: [Adobe: Save metadata to external sidecar files](https://helpx.adobe.com/lightroom-classic/desktop/organize-photos-in-lightroom-classic/create-xmp-acr-files.html)

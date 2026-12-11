@@ -10,6 +10,11 @@ How Timelapse Studio measures, fits and corrects brightness. Written to be reusa
 - **Do not use `draft("L")`.** Decoding straight to luma through the JPEG draft path gave wrong values.
 - Frames with an embedded non-sRGB ICC profile are converted to sRGB first (Little CMS, relative
   colorimetric + black-point compensation). Measurement and output then match the BT.709 video.
+- **16-bit TIFF / PNG** (0.2.0+): Pillow would keep only the high byte, so these frames are decoded by
+  ffmpeg at full precision, area-downscaled to 1/8 in the same call, converted to sRGB in floating point
+  (matrix/TRC profiles; LUT-based profiles fall back to the 8-bit Little CMS path and are flagged by the
+  "Bit depth" check), and the luma (Pillow's "L" weights 0.299 / 0.587 / 0.114) is **rounded** into the 256
+  bins instead of truncated.
 - The histogram, not only the mean, is cached: the correction solver needs it (section 3).
 - Cache: `<folder>/_timelapse_studio/cache.npz` holds the index (name, mtime, size, histogram, thumbnail
   offset/length, version), and `thumbs-N.bin` is an append-only blob of 640 px preview JPEGs. An entry is
@@ -59,6 +64,8 @@ method "gain", direction auto.
 ## 4. Rendering
 
 - Decode with `draft` at the smallest JPEG scale ≥ the output size, LANCZOS resize, crop / fit / stretch.
+- 16-bit frames: ffmpeg resizes to the fitted size while decoding (Lanczos, `accurate_rnd`), then the
+  correction runs in float and the result is rounded once, to 8 bits (H.264 / H.265) or 16 bits (ProRes).
 - Stream raw RGB into ffmpeg (imageio-ffmpeg binary). Filter
   `scale=out_color_matrix=bt709:out_range=tv,format=yuv420p|yuv422p10le,setparams=...bt709`, plus stream
   tags, so players see proper BT.709 limited range.
