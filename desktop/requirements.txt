@@ -1,0 +1,7 @@
+# Runtime dependencies (same as [project.dependencies] in pyproject.toml), used by run_windows.bat / run.sh.
+PySide6-Essentials>=6.5
+pyqtgraph>=0.13.3
+numpy>=1.23
+scipy>=1.9
+Pillow>=10.0
+imageio-ffmpeg>=0.4.9
