@@ -111,9 +111,14 @@ nightscape-stacker/            working name ("SkyStack"); PyPI names checked fre
 folder scan, checks, thread-pool pipeline) at first. Extract a shared core library only when both apps
 exist and the overlap is clear. The photo studio may become that shared home.
 
+**If an Android app is wanted (added 2026-12-11, not decided):** write the algorithmic core (stars,
+matching, warp, combine) as one native library (C++ or Rust) with Python bindings for this desktop app
+and Kotlin bindings for the phone, instead of the pure-Python modules above. See
+[Android stacking feasibility](2026-12-11-android-stacking-feasibility.md).
+
 ## Roadmap sketch
 
-1. Timelapse Studio v0.1 release (done locally 2026-12-10; GitHub publish pending).
+1. Timelapse Studio v0.1 release (published on GitHub 2026-12-11).
 2. Timelapse Studio "Blend" mode (tier 1): star trails + comet + gap fill, star-trail video, rolling-mean
    video, median still. Then optional stabilisation.
 3. Sister project MVP: raw input → star registration (similarity) → sky mean / sigma stack → ground
