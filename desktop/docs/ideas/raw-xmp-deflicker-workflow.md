@@ -19,6 +19,13 @@
 > recommends four writer backends in a fixed order (see [Backends](#backends)), an ARW 6.0 fallback for
 > the `rawpy` measurement, and classical rather than AI noise reduction for sequences. Experiment E11
 > (in the test plan) decides the default engine without Lightroom. None of this is decided.
+>
+> **Lens correction is a hard requirement (decided by the user, 2026-12-11).** Any raw editor used
+> instead of or beside Lightroom must apply lens profiles automatically, in its headless render too.
+> In the user's words: "it has to support lens profile otherwise the image distortion is very poor."
+> (PhotoHub decision record *2026-12-11-raw-editor-lens-correction-requirement*.) How this changes the
+> backends below is a recommendation, pending the user's decision and experiments: see
+> [Lens correction gate](#lens-correction-gate).
 
 ## Why
 
@@ -102,28 +109,57 @@ raw editors*, section "Timelapse Studio should implement four backends, in this 
 above needs no change.
 
 The writer is **crs-first, with adapters**. The target is computed once, as `Exposure2012` plus a delta.
-Lightroom and RAWmakase consume that value directly; RawTherapee and vkdt receive translations of it.
+Lightroom and RAWmakase consume that value directly; ART / RawTherapee and vkdt receive translations of
+it.
 Holy-grail keyframes work the same way: they are crs recipes (`Temperature`, `Tint`, `Shadows2012`,
 `Highlights2012`, crop), which Lightroom and RAWmakase read natively and every other engine needs
 remapped. Holy-grail parity outside Adobe is therefore realistic first in RAWmakase.
 
 | Order | Backend | Channel | Why in this position | Before relying on it |
 |---|---|---|---|---|
-| 1 | **Lightroom Classic** (reference) | Plugin `applyDevelopSettings`; crs XMP fallback with C1–C8 (details below) | The user's current editor; covers every sequence shot so far; the baseline in E11 | A round trip through the plugin bridge |
-| 2 | **RAWmakase** (MIT) | Headless job with a shared crs XMP plus a per-frame `exposure` value, or per-frame crs XMP from the same writer | Reuses the crs writer; keyframes need no remapping; decodes ARW 6.0; writes no sidecars, so `undo` is trivial | Test on one frame whether `exposure` is absolute or additive; pin the RAWmakase version per sequence (renders change between versions) |
-| 3 | **RawTherapee** (ART later) | Per-frame `.pp3` with `[Exposure] Compensation`, rendered by `rawtherapee-cli` | Plain-text keys, stable for years; deterministic; tlramp and Purelapse already do this | Check linearity in E11; add ART once its `.arp` exposure key is verified |
-| 4 | **vkdt** (experimental) | One `.cfg` per sequence with keyframe lines on exposure, rendered by `vkdt-cli` | GPU-only render, real-time sequence preview, video output | Keyframe serialisation unverified; no lens correction; the Windows build is new |
+| Order | Backend | Channel | Why in this position | Before relying on it |
+|---|---|---|---|---|
+| 1 | **Lightroom Classic** (reference) | Plugin `applyDevelopSettings`; crs XMP fallback with C1–C8 (details below) | The user's current editor; covers every sequence shot so far; the baseline in E11. Lens gate: pass | A round trip through the plugin bridge |
+| 2 | **RAWmakase** (MIT) | Headless job with a shared crs XMP plus a per-frame `exposure` value, or per-frame crs XMP from the same writer | Reuses the crs writer; keyframes need no remapping; decodes ARW 6.0; writes no sidecars, so `undo` is trivial. Lens gate: pass after a one-time default | Turn on *Enable Profile Corrections* in Raw Defaults and confirm `rawmakase-cli render` applies it; test on one frame whether `exposure` is absolute or additive; pin the RAWmakase version per sequence (renders change between versions) |
+| 3 | **ART** (RawTherapee as the alternative) | Per-frame `.arp` (ART) or `.pp3` with `[Exposure] Compensation` (RawTherapee), rendered by the CLI | Plain-text keys, deterministic; tlramp and Purelapse already write `.pp3`. ART is now preferred because its default profile already uses Sony's lens tables (pass out of the box) | Verify ART's `.arp` exposure key early. If RawTherapee is used instead, the `.pp3` writer must set the lens correction to Sony "metadata" mode explicitly (its stock default uses Lensfun). Check linearity in E11 |
+| 4 | **vkdt** (experimental, **previews only**) | One `.cfg` per sequence with keyframe lines on exposure, rendered by `vkdt-cli` | GPU-only, real-time sequence preview | **Fails the lens gate** (no profile-based correction), so it must not produce final renders. Keyframe serialisation unverified; the Windows build is new |
+
+The order was recommended in the report's section "Timelapse Studio should implement four backends,
+in this order" and adjusted for lens correction in its section "Lens correction is a hard gate, and
+Sony's own tables pass it best": ART moved ahead of RawTherapee, and vkdt dropped to previews only.
+
+### Lens correction gate
+
+The requirement is the user's decision; how it is applied here is a recommendation, pending the user's
+decision and experiments. A backend may produce final frames only if it applies distortion and
+vignetting correction automatically (by default, or after a one-time default preset), in its headless
+render as well as its GUI.
+
+- **Use Sony's own tables.** Every ARW carries distortion, vignetting and lateral-CA tables (SubIFD tags
+  0x7037, 0x7032 and 0x7035), even with in-camera correction off; ARW 6.0 files from the A7 V and A7R VI
+  carry them too. Lensfun lags: its master branch has 216 E-mount lenses, but 7 of 10 Sony lenses
+  released in 2023–2026 are missing.
+- **Pin one backend per sequence.** Editors that use Sony's tables match Lightroom's geometry but
+  brighten corners more than Adobe's profiles (1.95× against 1.81× at the corner, FE 55 F1.8 ZA at
+  f/1.8). Switching backend partway through a sequence would show as a step in vignetting.
+- **Measurement.** Vignetting correction changes brightness near the corners. Within one sequence it is
+  the same for every frame (same lens and aperture), so it should hardly affect the fitted offsets, but
+  compare backends on the same corrected output or on a centre crop (see E11).
 
 Not planned:
 
 - **RapidRAW** `.rrdata`: only if RapidRAW becomes the user's editor. The schema changes often, and
-  sidecars hold `adjustments: null` until a slider moves.
+  sidecars hold `adjustments: null` until a slider moves. Lens gate: conditional, likely fail (Lensfun
+  only, and opt-in).
 - **darktable** XMP: history is binary per-module parameters with version migrations. Its exposure
   module's "automatic" deflicker pushes every frame to the same histogram percentile, which flattens
-  intended day-to-night ramps, so use it only for flat sequences.
+  intended day-to-night ramps, so use it only for flat sequences. Lens gate: pass after an auto-apply
+  "embedded metadata" preset, which `darktable-cli` also loads.
 - **LightCraft** `lc:settings`: the cleanest format but the least mature engine; revisit when it leaves
-  alpha.
-- **Capture One, DxO PhotoLab**: undocumented `.cos` / `.dop`. With these editors, grade one flat look
+  alpha. Lens gate: conditional (Sony distortion only, on listed bodies: A7R VI yes, A7 V no).
+- **Capture One, DxO PhotoLab**: undocumented `.cos` / `.dop`. Lens gate: Capture One passes on
+  Lossless Compressed files only; DxO passes lens by lens (only where a lab module exists). With these
+  editors, grade one flat look
   across the sequence, export 16-bit TIFFs, and let Timelapse Studio deflicker and ramp in the pixel
   domain. **Caveat (checked 2026-12-11):** Timelapse Studio 0.1 accepts TIFF but decodes it through
   Pillow, which keeps only the high byte of 16-bit TIFFs. This path keeps 16-bit precision only after a
@@ -222,6 +258,12 @@ Adobe DNG Converter also works, but its terms for automated use were not verifie
 one ARW 6.0 sample settles whether any of this is needed. It only matters if such a body is on the
 user's roadmap.
 
+**DNG intermediates lose lens correction.** Adobe DNG Converter keeps only Sony's lateral CA for E-mount
+bodies and drops distortion and vignetting. So a DNG from step 3 (or from Adobe DNG Converter) is fine
+for a brightness measurement but must not feed a **final render**, unless the correction is written into
+the DNG (ART-cli `--dng-lens-opcodes` and LightCraft can do this) or applied downstream from the
+original ARW.
+
 ## AI denoise and timelapse
 
 **Recommended, pending the user's decision and experiments** (same report).
@@ -285,8 +327,11 @@ measured). Steps:
    - a cropped sequence (measurement follows the crop).
 5. **E11, deflicker backends** (proposed by the PhotoHub report *Lightroom replacement raw editors*;
    about 1–2 days):
-   - the same 50-frame subset through the Lightroom plugin (baseline), a RAWmakase job, RawTherapee
-     `.pp3` and vkdt `.cfg`;
+   - the same 50-frame subset through the Lightroom plugin (baseline), a RAWmakase job, ART `.arp`
+     (or RawTherapee `.pp3`) and vkdt `.cfg` (vkdt for previews only);
+   - render every backend **with lens correction on**. Vignetting correction changes the measured
+     brightness near the corners, so compare residual flicker on the same corrected output, or on a
+     centre crop;
    - measure residual flicker and the copper-facade highlights for each, and how many passes each
      needs to converge;
    - set T1: 300 static frames, for denoise flicker and determinism (max-abs pixel difference between
@@ -299,7 +344,8 @@ measured). Steps:
 ## Sources
 
 Gathered by the photo studio research on 2026-12-11 (reports *AI photo video platform survey* and
-*Lightroom replacement raw editors*); not re-checked here, except the 16-bit TIFF caveat.
+*Lightroom replacement raw editors*, decision record *2026-12-11-raw-editor-lens-correction-requirement*,
+notes *Raw editor lens correction*); not re-checked here, except the 16-bit TIFF caveat.
 
 - Process versions: [RAWmakase `xmp/mod.rs`](https://github.com/pch/rawmakase/blob/HEAD/crates/rawmakase-interop/src/xmp/mod.rs)
 - `.acr` sidecars: [Adobe: Save metadata to external sidecar files](https://helpx.adobe.com/lightroom-classic/desktop/organize-photos-in-lightroom-classic/create-xmp-acr-files.html)
