@@ -178,6 +178,12 @@ More detail, including measured accuracy on real footage: [docs/deflicker-algori
   the render finishes.
 - **Reset everything for a folder:** delete its `_timelapse_studio` subfolder.
 
+## Questions and bug reports
+
+- Questions, ideas and showing off your timelapses: [Discussions](https://github.com/JingbiaoMei/TimelapseStudio/discussions).
+- Bugs: [open an issue](https://github.com/JingbiaoMei/TimelapseStudio/issues/new/choose) and include the output of
+  `tlstudio --self-test` and the log file (**Help → Open log folder**).
+
 ## Building the apps yourself
 
 - **Windows:** `build_exe.bat` → `dist\TimelapseStudio\` and a zip.

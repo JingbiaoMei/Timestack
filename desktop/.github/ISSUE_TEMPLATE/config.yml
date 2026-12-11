@@ -1,1 +1,5 @@
 blank_issues_enabled: true
+contact_links:
+  - name: Questions and ideas
+    url: https://github.com/JingbiaoMei/TimelapseStudio/discussions
+    about: Ask how to do something, suggest a feature, or share a timelapse.
