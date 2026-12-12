@@ -59,8 +59,14 @@ def test_sidecar_holds_no_absolute_paths(rendered):
 def test_folder_on_another_drive_is_recorded_as_null(rendered, monkeypatch):
     res, an, fit, tmp = rendered
     monkeypatch.setattr(os.path, "relpath", lambda *a: (_ for _ in ()).throw(ValueError("different drive")))
+    monkeypatch.setattr(an.frames[0], "taken", "2025:08:26 19:02:11")  # EXIF DateTimeOriginal format
+    monkeypatch.setattr(an.frames[-1], "taken", "2025:08:26 20:05:21")
     meta = E.render_metadata(an, fit, E.OutputParams(path=str(tmp / "x.mp4")), tmp / "x.mp4")
-    assert meta["source"]["folder"] is None and meta["source"]["folder_name"] == "LR"
+    s = meta["source"]
+    assert s["folder"] is None and s["folder_name"] == "LR"
+    # Without a path, these are how other tools find the frames: they must still be there.
+    assert (s["frame_count"], s["first_frame"], s["last_frame"]) == (16, "FRAME_0001.jpg", "FRAME_0016.jpg")
+    assert (s["first_taken"], s["last_taken"]) == ("2025-08-26T19:02:11", "2025-08-26T20:05:21")
 
 
 def test_extra_files_are_added(rendered):

@@ -12,6 +12,10 @@ clip back to its source frames and settings. A cancelled or failed render writes
   Readers should ignore fields they don't know.
 - A change that breaks readers increases `schema_version`.
 - The file holds **no absolute paths**: only file names and paths relative to the sidecar's folder.
+- `source.first_frame`, `source.last_frame`, `source.first_taken`, `source.last_taken` and
+  `source.frame_count` are **always written**, including when `source.folder` is `null`: they are the key
+  for finding the frames without a path. The `_taken` values are `null` only when the frame has no EXIF
+  capture time.
 
 ## Fields (version 1)
 
