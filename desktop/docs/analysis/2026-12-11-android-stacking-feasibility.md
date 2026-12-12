@@ -1,6 +1,7 @@
 # Stacking on an Android phone: is it feasible?
 
-*2026-12-11. Status: analysis only. Nothing is decided or scheduled.*
+*2026-12-11, updated 2026-12-12. Status: the user wants to build it. Phone and input are decided (see
+[Decisions](#decisions-2026-12-12)); the repository and the build tools wait for the user's go-ahead.*
 
 ## Question
 
@@ -49,8 +50,10 @@ numbers from the user's own phone.
 - **Phones already do this.** Pixel's Night Sight astrophotography mode captures up to 15 frames of up to
   16 s each, then aligns and merges them on the phone, and segments the sky with an on-device neural
   network. On iOS several apps stack on the device (SharpStacker, Eagle Image Stacker, AstroShader, Star
-  Stacker, RoboTou Stacker). Searches on 2026-12-11 found no clear Android equivalent, which may be a
-  gap. Google Play itself could not be searched, so check there before building.
+  Stacker, RoboTou Stacker). On Android, searches on 2026-12-11/12 found only Eagle Image Stacker
+  (package `com.tssystems.librawtest`, paid). It was last updated in August 2022, has about 1,000
+  installs, and a 2022 review found no stars in its stacked result. The gap looks real. Google Play
+  itself could not be searched.
 
 ## The real constraints
 
@@ -132,14 +135,49 @@ To replace the estimates with numbers from the user's phone:
   - a 20-frame sigma-clipped mean, in tiles;
   - the same work repeated for 5 minutes, to see throttling.
 
-## Open questions for the user
+## Decisions (2026-12-12)
 
-- Which phone (chip, RAM), and the oldest Android version to support?
-- Input: the Sony camera's files, the phone's own camera, or both?
-- Offline only (assumed)?
-- Distribution: Google Play, F-Droid, or APKs on GitHub releases?
+| Question | Answer |
+|---|---|
+| Phone | **OnePlus 15**: Snapdragon 8 Elite Gen 5 (2 × 4.6 GHz + 6 × 3.62 GHz, Adreno 840), 12 or 16 GB LPDDR5X, UFS 4.1, Android 16 (OxygenOS 16), 7,300 mAh. Three 50 MP rear cameras (main, ultra-wide, 3.5× telephoto). |
+| Input | **Both**: the Sony camera's files (ARW and JPEG, through a USB-C card reader) and the phone's own photos (JPEG, HEIF and DNG from its camera app). Capture inside the app comes later, if the phone allows it (below). |
+| Offline | Yes (assumed, not asked). |
+| Distribution | APKs on GitHub releases first, like Timelapse Studio; Google Play or F-Droid later. |
+
+Still unknown, and found by step 0 on the phone itself:
+
+- **How long an exposure the phone allows other apps.** Camera2 reports it per camera
+  (`SENSOR_INFO_EXPOSURE_TIME_RANGE`). On Samsung phones the limit for other apps has been far below what
+  the built-in camera does (about 0.1 s on one S22 Ultra camera), and nothing published covers the
+  OnePlus 15. Capture inside the app is only worth building if it allows several seconds.
+- Whether Camera2 delivers RAW from each of the three rear cameras.
+- Real timings and throttling (below).
+
+## Step 0: the test app
+
+A small Android app that is also the start of the real project's structure:
+
+- **Device report:** model, chip, cores, memory, Android version, thermal status.
+- **Camera report:** for each camera and lens, RAW support, the exposure and ISO range, and the raw size.
+- **Timings on the user's own files**, picked with the system file picker:
+  - decode a Sony JPEG and ARW, and a phone JPEG/HEIF and DNG, with Android's decoder and the Rust one;
+  - warp a 61 MP frame;
+  - a running max over 20 frames (star trails);
+  - a sigma-clipped mean over a stack of tiles;
+  - storage write and read speed;
+  - the same work repeated for 5 minutes, to see throttling.
+- **Output:** a results screen and a JSON file shared from the phone, to replace the estimates in this
+  document with measurements.
+- **Build:** Kotlin + Jetpack Compose, with a Rust core built by `cargo-ndk`, 64-bit ARM only.
+  Tools needed on this machine: a JDK, Gradle (through the project's wrapper), Rust with the Android
+  target, and `cargo-ndk`. The Android SDK and NDK are already installed.
 
 ## Sources
+
+- [GSMArena: OnePlus 15 specifications](https://www.gsmarena.com/oneplus_15_5g-14206.php)
+- [Notebookcheck: OnePlus 15 announcement (battery)](https://www.notebookcheck.net/OnePlus-15-now-official-with-Qualcomm-Snapdragon-8-Elite-Gen-5-and-massive-silicon-carbon-battery.1147850.0.html)
+- [Samsung developer forum: Camera2 long exposure limits](https://forum.developer.samsung.com/t/camera-long-exposure-time/3227)
+- [Eagle Image Stacker for Android on APKCombo](https://apkcombo.com/eagle-image-stacker/com.tssystems.librawtest/)
 
 - [Google Research: Astrophotography with Night Sight on Pixel phones](https://research.google/blog/astrophotography-with-night-sight-on-pixel-phones/)
 - iOS stacking apps found on 2026-12-11:
