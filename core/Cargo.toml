@@ -1,0 +1,15 @@
+[package]
+name = "nightstack-core"
+description = "NightStack's engine: decoding, alignment, blending and stacking"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+libc = "0.2"
+rawler = "0.8"
+rayon = "1.12"
+serde_json = "1"
+zune-core = "0.5"
+zune-jpeg = "0.5"

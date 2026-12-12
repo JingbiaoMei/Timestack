@@ -1,0 +1,16 @@
+[package]
+name = "nightstack-jni"
+description = "The Android app's bridge to nightstack-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+jni-sys = "0.4"
+nightstack-core = { path = "../../core" }
+serde_json = "1"
