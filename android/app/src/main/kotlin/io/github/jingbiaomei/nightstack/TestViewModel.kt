@@ -3,8 +3,10 @@ package io.github.jingbiaomei.nightstack
 import android.app.Application
 import android.graphics.ImageDecoder
 import android.net.Uri
+import android.os.ParcelFileDescriptor
 import android.os.SystemClock
 import android.provider.OpenableColumns
+import android.util.Log
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -27,6 +29,9 @@ import java.util.Date
 import java.util.Locale
 
 class TestFile(val uri: Uri, val name: String, val sizeMb: Double)
+
+/** Logcat tag: `adb logcat -s NightStack` follows a run; it ends with a "DONE" line. */
+const val TAG = "NightStack"
 
 /** Runs the step 0 measurements and keeps their report. */
 class TestViewModel(app: Application) : AndroidViewModel(app) {
@@ -52,7 +57,14 @@ class TestViewModel(app: Application) : AndroidViewModel(app) {
     private var report = JSONObject()
     private var job: Job? = null
 
+    /**
+     * Files copied here (for example with `adb push`) are added to the test files automatically:
+     * /sdcard/Android/data/<app id>/files/test-files/
+     */
+    private val inbox: File? = context.getExternalFilesDir("test-files")
+
     init {
+        addInboxFiles()
         viewModelScope.launch(Dispatchers.Default) {
             val d = runCatching { deviceReport(context) }
             val c = runCatching { cameraReport(context) }
@@ -81,6 +93,13 @@ class TestViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    private fun addInboxFiles() {
+        inbox?.listFiles()?.filter { it.isFile }?.sortedBy { it.name }?.forEach { f ->
+            val uri = Uri.fromFile(f)
+            if (files.none { it.uri == uri }) files += TestFile(uri, f.name, f.length() / 1e6)
+        }
+    }
+
     fun clearFiles() = files.clear()
 
     fun reportText(): String = report.toString(2)
@@ -89,8 +108,31 @@ class TestViewModel(app: Application) : AndroidViewModel(app) {
         job?.cancel()
     }
 
+    /**
+     * Starts a run from the launch intent, so a run can be started over adb:
+     * `am start -n <app id>/.MainActivity --es run tests|heat|all --ei heat_seconds 300`
+     */
+    fun handleLaunch(run: String?, heatSeconds: Int) {
+        if (run == null) return
+        addInboxFiles()
+        val seconds = heatSeconds.takeIf { it > 0 } ?: 300
+        when (run) {
+            "tests" -> launchRun { tests() }
+            "heat" -> launchRun { heat(seconds) }
+            "all" -> launchRun {
+                tests()
+                heat(seconds)
+            }
+            else -> Log.w(TAG, "unknown run '$run'")
+        }
+    }
+
+    fun runTests() = launchRun { tests() }
+
+    fun runHeat(seconds: Int = 300) = launchRun { heat(seconds) }
+
     /** Compute, storage, then each file with the engine and with Android's decoder. */
-    fun runTests() = launchRun {
+    private suspend fun CoroutineScope.tests() {
         newReport()
         step("Compute: 61 MP frames (about a minute)...") {
             val v = JSONObject(Native.benchCompute())
@@ -107,8 +149,12 @@ class TestViewModel(app: Application) : AndroidViewModel(app) {
         for (f in files.toList()) {
             step("${f.name}...") {
                 val engine = runCatching {
-                    val fd = context.contentResolver.openFileDescriptor(f.uri, "r")!!.detachFd()
-                    JSONObject(Native.benchFile(fd))
+                    val pfd = if (f.uri.scheme == "file") {
+                        ParcelFileDescriptor.open(File(f.uri.path!!), ParcelFileDescriptor.MODE_READ_ONLY)
+                    } else {
+                        context.contentResolver.openFileDescriptor(f.uri, "r")!!
+                    }
+                    JSONObject(Native.benchFile(pfd.detachFd()))
                 }.getOrElse { JSONObject().put("error", it.toString()) }
                 val o = JSONObject()
                     .put("file", f.name)
@@ -119,11 +165,11 @@ class TestViewModel(app: Application) : AndroidViewModel(app) {
                 say(fileLine(o))
             }
         }
-        report.put("thermal_after", thermalReport(context))
+        report.put("thermal_after_tests", thermalReport(context))
     }
 
     /** One 61 MP warp after another for [seconds], noting speed and temperature every 10 s. */
-    fun runHeat(seconds: Int = 300) = launchRun {
+    private suspend fun CoroutineScope.heat(seconds: Int) {
         if (report.length() == 0) newReport()
         say("Heat test: one 61 MP alignment warp after another for ${seconds / 60} minutes.")
         val windows = JSONArray()
@@ -181,16 +227,20 @@ class TestViewModel(app: Application) : AndroidViewModel(app) {
     private fun finishRun() {
         if (report.length() > 0) {
             runCatching {
+                val text = report.toString(2)
                 val stamp = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.ROOT).format(Date())
                 val dir = context.getExternalFilesDir(null) ?: context.filesDir
                 val file = File(dir, "nightstack-results-$stamp.json")
-                file.writeText(report.toString(2))
+                file.writeText(text)
                 savedTo = file.absolutePath
-            }
+                // A fixed name in private storage, for `adb shell run-as <app id> cat files/latest-results.json`.
+                File(context.filesDir, "latest-results.json").writeText(text)
+            }.onFailure { Log.w(TAG, "saving the results failed", it) }
             hasResults = true
         }
         status = ""
         running = false
+        Log.i(TAG, "DONE ${savedTo.orEmpty()}")
     }
 
     private fun newReport() {
@@ -214,17 +264,28 @@ class TestViewModel(app: Application) : AndroidViewModel(app) {
         block()
     }
 
-    private suspend fun setStatus(text: String) = withContext(Dispatchers.Main) { status = text }
+    private suspend fun setStatus(text: String) = withContext(Dispatchers.Main) {
+        status = text
+        Log.i(TAG, text)
+    }
 
-    private suspend fun say(line: String) = withContext(Dispatchers.Main) { lines += line }
+    private suspend fun say(line: String) = withContext(Dispatchers.Main) {
+        lines += line
+        Log.i(TAG, line)
+    }
 
     private fun androidDecode(uri: Uri): JSONObject = try {
         val times = mutableListOf<Double>()
         var w = 0
         var h = 0
         repeat(3) {
+            val source = if (uri.scheme == "file") {
+                ImageDecoder.createSource(File(uri.path!!))
+            } else {
+                ImageDecoder.createSource(context.contentResolver, uri)
+            }
             val t0 = SystemClock.elapsedRealtimeNanos()
-            val bmp = ImageDecoder.decodeBitmap(ImageDecoder.createSource(context.contentResolver, uri)) { d, _, _ ->
+            val bmp = ImageDecoder.decodeBitmap(source) { d, _, _ ->
                 d.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
             }
             times += (SystemClock.elapsedRealtimeNanos() - t0) / 1e6
@@ -254,7 +315,15 @@ private fun fileLine(o: JSONObject): String {
     val name = o.getString("file")
     val e = o.getJSONObject("engine")
     val a = o.getJSONObject("android")
-    val android = if (a.has("error")) "Android can't decode it" else "Android ${a.ms("decode_ms")}"
+    val androidPixels = a.optLong("width") * a.optLong("height")
+    val enginePixels = e.optLong("width") * e.optLong("height")
+    val android = when {
+        a.has("error") -> "Android can't decode it"
+        // For most raw files Android only decodes the small preview JPEG inside them.
+        enginePixels > 0 && androidPixels < enginePixels ->
+            "Android only reads the ${a.optInt("width")}x${a.optInt("height")} preview (${a.ms("decode_ms")})"
+        else -> "Android ${a.ms("decode_ms")}"
+    }
     if (e.has("error")) return "$name: engine: ${e.getString("error")} · $android"
     val mp = e.optDouble("megapixels")
     return when (e.optString("kind")) {
@@ -265,7 +334,9 @@ private fun fileLine(o: JSONObject): String {
         }
         "raw" -> {
             val p = e.getJSONObject("parallel")
-            "$name: ${e.optString("camera")} raw, $mp MP · decode ${e.ms("decode_ms")} · demosaic ${e.ms("demosaic_ms")} · " +
+            // LinearRaw DNGs (most phone raws) are stored already demosaiced.
+            val demosaic = if (e.optInt("samples_per_pixel") == 3) "already demosaiced" else "demosaic ${e.ms("demosaic_ms")}"
+            "$name: ${e.optString("camera")} raw, $mp MP · decode ${e.ms("decode_ms")} · $demosaic · " +
                 "${p.getInt("frames")} at once %.1f frames/s · $android".format(p.getDouble("frames_per_s"))
         }
         else -> "$name: $android"

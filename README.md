@@ -4,7 +4,8 @@ Star-trail and nightscape stacking on an Android phone, from your camera's files
 photos.
 
 **Status: step 0.** The app in this repository is a **test app**. It measures what a phone can do
-before the stacking features are built. It does not stack photos yet.
+before the stacking features are built. It does not stack photos yet. The first phone results
+(a Galaxy S22 Ultra) are in [docs/plan.md](docs/plan.md#measured-speeds).
 
 ## What is planned
 
@@ -35,6 +36,23 @@ support, the longest exposure and the ISO range. Then it measures:
 Nothing leaves the phone unless you tap **Share results**, which sends the report (JSON text) to an app
 you choose. The report is also saved in the app's folder.
 
+### Run it from a computer (adb)
+
+With the phone connected over USB or wireless debugging, and unlocked:
+
+```bash
+scripts/build_android.sh
+scripts/phone_test.sh [--heat 300] DSC00001.ARW DSC00001.JPG phone.dng
+```
+
+The script installs the APK and copies the files into the app's folder
+(`/sdcard/Android/data/io.github.jingbiaomei.nightstack/files/test-files/`; the app adds files found
+there). It then starts the run and shows its progress. The results are saved in `output/phone/`.
+
+To pair a phone for wireless debugging, turn on **Developer options → Wireless debugging** and tap
+**Pair device with pairing code**. Then run `adb pair IP:PORT` with the address and code shown, and
+`adb connect IP:PORT` with the address on the Wireless debugging screen.
+
 ### Install
 
 The test app is built for 64-bit ARM phones with Android 12 or newer.
@@ -64,6 +82,7 @@ Needs Linux or macOS (on Windows, use WSL), with:
 scripts/test.sh                  # engine tests on this computer
 scripts/bench_desktop.sh FILE…   # the same timings on this computer, for comparison
 scripts/build_android.sh         # APK in android/app/build/outputs/apk/debug/
+scripts/phone_test.sh FILE…      # install and run on a connected phone (adb)
 ```
 
 Gradle builds the Rust engine itself (task `cargoNdkBuild`), always optimised.

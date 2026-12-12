@@ -20,3 +20,6 @@ captures/
 # OS
 .DS_Store
 Thumbs.db
+
+# Generated results (scripts/phone_test.sh)
+/output/
