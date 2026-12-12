@@ -1,7 +1,7 @@
 # Stacking on an Android phone: is it feasible?
 
-*2026-12-11, updated 2026-12-12. Status: the user wants to build it. Phone and input are decided (see
-[Decisions](#decisions-2026-12-12)); the repository and the build tools wait for the user's go-ahead.*
+*2026-12-11, updated 2026-12-12. Status: being built as [NightStack](https://github.com/JingbiaoMei/NightStack),
+starting with the step 0 test app below. Phone and input are decided (see [Decisions](#decisions-2026-12-12)).*
 
 ## Question
 
