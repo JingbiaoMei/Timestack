@@ -83,6 +83,8 @@ jobs:
           v="${GITHUB_REF_NAME#v}"
           awk -v v="$v" '$0 ~ "^## \\[" v "\\]" {f=1; next} f && /^## \[/ {exit} f' CHANGELOG.md > notes.md
           cat docs/release-notes-footer.md >> notes.md
+          # Relative links (docs/x.md) break on the release page: point them at the tagged files.
+          sed -E -i "s#\]\((\./)?([^)#:][^):]*)\)#](https://github.com/${GITHUB_REPOSITORY}/blob/${GITHUB_REF_NAME}/\2)#g" notes.md
       - uses: softprops/action-gh-release@v3
         with:
           draft: true
