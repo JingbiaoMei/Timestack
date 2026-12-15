@@ -25,17 +25,28 @@ and the [stacking strategy](https://github.com/JingbiaoMei/TimelapseStudio/blob/
    - It answers two questions. Is shooting inside the app worthwhile? That depends on the longest
      exposure other apps may use. And how long will a real stack take?
 2. **v1: star trails from JPEGs.**
-   - Import a folder through the system file picker.
-   - Lighten (star trails), comet trails, mean, median.
-   - Save as JPEG or 16-bit TIFF, plus a star-trail video through the phone's hardware encoder
-     (MediaCodec, not ffmpeg).
-   - Long jobs run in a foreground service and checkpoint every frame.
+   - Done (2026-12-12):
+     - Import a folder or photos through the system file picker.
+     - Lighten (star trails), comet trails (trails fade over a chosen number of frames) and mean.
+     - Save as JPEG (4:4:4, quality 95, with the first photo's EXIF) or 16-bit TIFF (Deflate), in
+       Pictures/NightStack.
+     - Long jobs run in a foreground service with a wake lock and a live preview. They save a
+       checkpoint every 30 s and offer to carry on after Android stops the app.
+     - Checked on the S22 Ultra: 60 photos of 51 MP in 14 s, and the result is identical, pixel for
+       pixel, to the same stack on the desktop.
+   - Next: a star-trail video through the phone's hardware encoder (MediaCodec, not ffmpeg).
+   - Moved to v2: median. It needs every frame at once, so it is done strip by strip, like the
+     sigma-clipped mean.
+   - Possible speed-ups: decode the next photos while adding the last ones (each batch now waits for
+     its slowest core), and write large results straight into the gallery instead of copying them
+     (on the S22 Ultra a 214 MB TIFF took 14 s to copy, a 21 MB JPEG 0.1 s).
 3. **v2: nightscapes from raw files.**
    - Star detection, triangle matching and a similarity or homography fit.
    - Warp the sky, then combine with a sigma-clipped mean; mean-stack the foreground.
    - A sky mask from a small on-device model, with a brush to fix it.
    - Save as 16-bit TIFF or DNG.
-4. **Later, if step 0 says so:** shooting inside the app.
+4. **Later:** shooting inside the app. Step 0 says it is worth it on the OnePlus 15 (30 s exposures
+   through Camera2) but not on the S22 Ultra (0.1 s).
 
 ## Engineering rules
 
@@ -48,22 +59,40 @@ and the [stacking strategy](https://github.com/JingbiaoMei/TimelapseStudio/blob/
 
 ## Measured speeds
 
-Step 0 timings with a Sony A7CR ARW (9728 x 6656) and a Lightroom JPEG (9504 x 5346), on the
-development PC (24 threads) and on a Samsung Galaxy S22 Ultra (SM-S908B, Exynos 2200, 8 cores,
-Android 16), both 2026-12-12. The phone was cool, on a desk, charging from a PC's USB port.
+Step 0 timings with a Sony A7CR ARW (9728 x 6656) and a Lightroom JPEG (9504 x 5346), all on
+2026-12-12:
 
-| Test | Desktop | S22 Ultra |
-|---|---|---|
-| 61 MP alignment warp | 60 ms | 260 to 310 ms |
-| 61 MP lighten blend | 15 ms | 17 ms |
-| 20-frame sigma-clipped mean, 61 MP | 1.25 s | 11.7 s |
-| A7CR ARW decode (rawler) | 60 ms | 150 to 210 ms |
-| Bilinear demosaic, 65 MP | 107 ms | 235 to 245 ms |
-| A7CR ARWs, 4 decoded at once | 23.6 frames/s | 4.3 to 5.4 frames/s |
-| 51 MP JPEG decode, one core (zune-jpeg) | 245 ms | 355 ms (Android's own decoder: 325 ms) |
-| Star trails from 51 MP JPEGs | 19 frames/s, so 300 frames in about 16 s | 7.6 frames/s, so 300 frames in about 40 s |
-| Star trails from the phone's 12 MP JPEGs | | 38 frames/s |
-| Storage write / read, 1 GB | 1325 / 2590 MB/s | 350 to 700 / 1700 MB/s |
+- the development PC (24 threads);
+- a OnePlus 15 (CPH2747, Snapdragon 8 Elite Gen 5, 6 cores at 3.6 GHz and 2 at 4.6 GHz, 16 GB,
+  Android 17), the phone the app is aimed at;
+- a Samsung Galaxy S22 Ultra (SM-S908B, Exynos 2200 from 2022, 8 cores, Android 16), an older phone.
+
+The phones were cool, on a desk, plugged into a PC's USB port.
+
+| Test | Desktop | OnePlus 15 | S22 Ultra |
+|---|---|---|---|
+| 61 MP alignment warp | 60 ms | 160 ms | 260 to 310 ms |
+| 61 MP lighten blend | 15 ms | 11 ms | 17 ms |
+| 20-frame sigma-clipped mean, 61 MP | 1.25 s | 6.6 s | 11.7 s |
+| A7CR ARW decode (rawler) | 60 ms | 230 ms | 150 to 210 ms |
+| Bilinear demosaic, 65 MP | 107 ms | 265 ms | 235 to 245 ms |
+| A7CR ARWs, 4 decoded at once | 23.6 frames/s | 7.5 frames/s | 4.3 to 5.4 frames/s |
+| 51 MP JPEG decode, one core (zune-jpeg) | 245 ms | 370 ms (Android: 340 ms) | 355 ms (Android: 325 ms) |
+| Star trails from 51 MP JPEGs | 19 frames/s: 300 frames in 16 s | 12.8 frames/s: 300 in 23 s | 7.6 frames/s: 300 in 40 s |
+| Star trails from the phone's own 12 MP JPEGs | | 55 frames/s | 38 frames/s |
+| Storage write / read, 1 GB | 1325 / 2590 MB/s | 2065 / 2250 MB/s | 350 to 700 / 1700 MB/s |
+
+The OnePlus 15 is about 1.7 times as fast as the S22 Ultra on work spread over all cores, but a
+single decode on one core was no faster. Android may have run it on one of the slower cores; worth
+checking before tuning single-frame work.
+
+What the OnePlus 15 showed:
+
+- **Camera2:** every camera allows RAW and manual control at the top support level ("level 3"),
+  with exposures up to **30 s** and ISO up to 6400 (16000 on the telephoto). The 50 MP sensors are
+  offered at 12.6 MP (4096 x 3072). Shooting inside the app is possible on this phone.
+- **Heat:** the 5-minute heat test ran without problems (the numbers are still on the phone:
+  `scripts/phone_test.sh --fetch`).
 
 What the S22 Ultra showed:
 
@@ -80,7 +109,5 @@ What the S22 Ultra showed:
 
 ## Open questions
 
-- What does Camera2 report for the OnePlus 15's three rear cameras (RAW, longest exposure)? Step 0
-  shows it. On the S22 Ultra the limit is 0.1 s.
 - Does the OnePlus 15's camera app save DNGs that rawler reads? The S22 Ultra's DNGs work.
 - A release signing key: needed before the first release APK; the test app is debug-signed.

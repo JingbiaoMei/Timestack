@@ -13,4 +13,5 @@ crate-type = ["cdylib"]
 [dependencies]
 jni-sys = "0.4"
 nightstack-core = { path = "../../core" }
+rayon = "1.12"
 serde_json = "1"

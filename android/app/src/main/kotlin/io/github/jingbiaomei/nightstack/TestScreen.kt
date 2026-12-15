@@ -17,7 +17,6 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -33,7 +32,7 @@ import org.json.JSONObject
 import kotlin.math.roundToInt
 
 @Composable
-fun TestScreen(vm: TestViewModel = viewModel()) {
+fun TestScreen(modifier: Modifier = Modifier, vm: TestViewModel = viewModel()) {
     val context = LocalContext.current
     val view = LocalView.current
     // Keep the screen on while measuring, so the phone does not pause the app.
@@ -45,46 +44,44 @@ fun TestScreen(vm: TestViewModel = viewModel()) {
         vm.addFiles(it)
     }
 
-    Scaffold { padding ->
-        LazyColumn(
-            modifier = Modifier.fillMaxSize().padding(padding),
-            contentPadding = PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            item {
-                Text("NightStack test app", style = MaterialTheme.typography.headlineSmall)
+    LazyColumn(
+        modifier = modifier.fillMaxSize(),
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        item {
+            Text("Phone test", style = MaterialTheme.typography.headlineSmall)
+            Text(
+                "Measures what this phone can do for stacking. Nothing leaves the phone " +
+                    "unless you share the results.",
+                style = MaterialTheme.typography.bodyMedium,
+            )
+        }
+        item { Section("This phone") { DeviceSummary(vm.device, vm.loadError) } }
+        item { Section("Cameras: what other apps may use") { CameraSummary(vm.cameras) } }
+        item {
+            Section("Test files") {
                 Text(
-                    "Measures what this phone can do for stacking. Nothing leaves the phone " +
-                        "unless you share the results.",
-                    style = MaterialTheme.typography.bodyMedium,
+                    "Add a Sony JPEG and ARW (copied with a card reader), and a photo and a " +
+                        "RAW (DNG) from this phone's camera. The files are only read.",
+                    style = MaterialTheme.typography.bodySmall,
                 )
-            }
-            item { Section("This phone") { DeviceSummary(vm.device, vm.loadError) } }
-            item { Section("Cameras: what other apps may use") { CameraSummary(vm.cameras) } }
-            item {
-                Section("Test files") {
-                    Text(
-                        "Add a Sony JPEG and ARW (copied with a card reader), and a photo and a " +
-                            "RAW (DNG) from this phone's camera. The files are only read.",
-                        style = MaterialTheme.typography.bodySmall,
-                    )
-                    vm.files.forEach { Text("${it.name}  (%.1f MB)".format(it.sizeMb)) }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton(enabled = !vm.running, onClick = { picker.launch(arrayOf("*/*")) }) {
-                            Text("Add files")
-                        }
-                        if (vm.files.isNotEmpty()) {
-                            TextButton(enabled = !vm.running, onClick = vm::clearFiles) { Text("Clear") }
-                        }
+                vm.files.forEach { Text("${it.name}  (%.1f MB)".format(it.sizeMb)) }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(enabled = !vm.running, onClick = { picker.launch(arrayOf("*/*")) }) {
+                        Text("Add files")
+                    }
+                    if (vm.files.isNotEmpty()) {
+                        TextButton(enabled = !vm.running, onClick = vm::clearFiles) { Text("Clear") }
                     }
                 }
             }
-            item { Controls(vm, onShare = { share(context, vm.reportText()) }) }
-            if (vm.lines.isNotEmpty()) {
-                item {
-                    Section("Results") {
-                        vm.lines.forEach { Text(it, style = MaterialTheme.typography.bodySmall) }
-                    }
+        }
+        item { Controls(vm, onShare = { share(context, vm.reportText()) }) }
+        if (vm.lines.isNotEmpty()) {
+            item {
+                Section("Results") {
+                    vm.lines.forEach { Text(it, style = MaterialTheme.typography.bodySmall) }
                 }
             }
         }
@@ -92,7 +89,7 @@ fun TestScreen(vm: TestViewModel = viewModel()) {
 }
 
 @Composable
-private fun Section(title: String, content: @Composable () -> Unit) {
+internal fun Section(title: String, content: @Composable () -> Unit) {
     Card(modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(title, style = MaterialTheme.typography.titleMedium)
