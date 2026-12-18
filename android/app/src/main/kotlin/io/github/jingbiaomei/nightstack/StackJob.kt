@@ -1,13 +1,16 @@
 package io.github.jingbiaomei.nightstack
 
+import android.app.ActivityManager
 import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Matrix
+import android.media.Image
 import android.net.Uri
 import android.os.Environment
+import android.os.ParcelFileDescriptor
 import android.os.SystemClock
 import android.provider.MediaStore
 import android.util.Log
@@ -35,6 +38,19 @@ internal inline fun quietly(block: () -> Unit) {
 data class StackInput(val uri: Uri, val name: String)
 
 /**
+ * A video of the stack growing, one photo per frame at [fps]: [shortSide] is the height of a
+ * landscape video, 2160 for 4K or 1080 for HD.
+ */
+data class VideoSpec(val shortSide: Int, val fps: Int) {
+    fun toJson(): JSONObject = JSONObject().put("short_side", shortSide).put("fps", fps)
+
+    companion object {
+        fun fromJson(o: JSONObject?): VideoSpec? =
+            o?.let { VideoSpec(it.optInt("short_side", 2160), it.optInt("fps", 30).coerceIn(1, 120)) }
+    }
+}
+
+/**
  * What to stack and how. It is saved as JSON before the job starts, so a job stopped part way
  * (the app closed by Android, the phone restarted) can carry on from its last checkpoint.
  *
@@ -46,6 +62,7 @@ data class StackSpec(
     val format: String,
     val inputs: List<StackInput>,
     val grants: List<Uri> = emptyList(),
+    val video: VideoSpec? = null,
 ) {
     fun toJson(): JSONObject = JSONObject()
         .put("mode", mode)
@@ -53,6 +70,7 @@ data class StackSpec(
         .put("format", format)
         .put("inputs", JSONArray(inputs.map { JSONObject().put("uri", it.uri.toString()).put("name", it.name) }))
         .put("grants", JSONArray(grants.map { it.toString() }))
+        .apply { video?.let { put("video", it.toJson()) } }
 
     companion object {
         fun fromJson(o: JSONObject): StackSpec {
@@ -67,12 +85,16 @@ data class StackSpec(
                     StackInput(Uri.parse(i.getString("uri")), i.getString("name"))
                 },
                 grants = (0 until grants.length()).map { Uri.parse(grants.getString(it)) },
+                video = VideoSpec.fromJson(o.optJSONObject("video")),
             )
         }
     }
 }
 
 data class Skipped(val name: String, val reason: String)
+
+/** A file saved to the gallery; [location] is its folder and name, for people to find it. */
+data class Saved(val uri: Uri, val mime: String, val location: String)
 
 sealed interface StackState {
     data object Idle : StackState
@@ -87,9 +109,10 @@ sealed interface StackState {
     ) : StackState
 
     data class Finished(
-        val uri: Uri,
-        val mime: String,
-        val location: String,
+        val picture: Saved,
+        val video: Saved?,
+        /** Why the video asked for was not made (the picture was), or is smaller than asked. */
+        val videoNote: String?,
         val frames: Int,
         val skipped: List<Skipped>,
         val seconds: Double,
@@ -109,6 +132,9 @@ object StackJob {
     private const val PREVIEW_EVERY_MS = 1_500L
     private const val PREVIEW_SIDE = 1600
     private const val JPEG_QUALITY = 95
+
+    /** The video ends on the finished picture for this long. */
+    const val VIDEO_HOLD_SECONDS = 2
 
     private val _state = MutableStateFlow<StackState>(StackState.Idle)
     val state: StateFlow<StackState> = _state.asStateFlow()
@@ -199,7 +225,7 @@ object StackJob {
     /**
      * Runs the saved job, from its checkpoint if there is one. [onProgress] gets photos done and in
      * all. Cancelling the coroutine keeps a checkpoint to carry on from, unless [cancel] asked to
-     * throw the job away.
+     * throw the job away. A job that makes a video keeps no checkpoints: a video is made in one go.
      */
     suspend fun run(context: Context, onProgress: (done: Int, total: Int) -> Unit) {
         val spec = readSpec(context)
@@ -210,6 +236,7 @@ object StackJob {
         discardOnStop = false
         val total = spec.inputs.size
         val checkpoint = checkpointFile(context)
+        if (spec.video != null) checkpoint.delete()
         var handle = if (checkpoint.exists()) Native.stackLoad(checkpoint.path) else 0L
         var done = 0
         val skipped = mutableListOf<Skipped>()
@@ -226,14 +253,17 @@ object StackJob {
                 fail(context, "Unknown stacking mode ${spec.mode}.")
                 return
             }
-            log("Stacking $total photos: ${spec.mode}")
+            log("Stacking $total photos: ${spec.mode}" + (spec.video?.let { ", with a video" } ?: ""))
         }
 
+        Native.stackSetDecodeMemory(handle, decodeMemory(context))
         val started = SystemClock.elapsedRealtime()
         val startDone = done
         val orientation = orientationOf(context, spec.inputs.first().uri)
         val previewFile = File(dir(context), "preview.jpg")
         var preview: Bitmap? = null
+        var video: VideoOutput? = null
+        var videoNote: String? = null
         try {
             var lastPreview = 0L
             var lastCheckpoint = started
@@ -271,13 +301,31 @@ object StackJob {
                 }
                 done += batch.size
 
+                // The video starts once a photo is in (its size sets the video's), then takes a frame
+                // per photo. If it fails, the picture is still made.
+                if (spec.video != null && videoNote == null) {
+                    try {
+                        if (video == null && added.optInt("frames") > 0) {
+                            val (out, note) = startVideo(context, spec, spec.video, handle, orientation)
+                            video = out
+                            videoNote = note
+                        }
+                        video?.let { feed(handle, it.writer) }
+                    } catch (e: Exception) {
+                        videoNote = noVideo(e)
+                        log(videoNote)
+                        video?.let { discardVideo(context, it) }
+                        video = null
+                    }
+                }
+
                 val now = SystemClock.elapsedRealtime()
                 val rate = (done - startDone) * 1000.0 / (now - started).coerceAtLeast(1)
                 if (now - lastPreview >= PREVIEW_EVERY_MS || done == total) {
                     preview = makePreview(handle, previewFile, orientation) ?: preview
                     lastPreview = SystemClock.elapsedRealtime()
                 }
-                if (now - lastCheckpoint >= CHECKPOINT_EVERY_MS && done < total) {
+                if (spec.video == null && now - lastCheckpoint >= CHECKPOINT_EVERY_MS && done < total) {
                     val saved = JSONObject(Native.stackSave(handle, checkpoint.path, note(done, skipped).toString()))
                     if (saved.has("error")) log("Checkpoint: ${saved.getString("error")}")
                     lastCheckpoint = SystemClock.elapsedRealtime()
@@ -296,6 +344,24 @@ object StackJob {
                 return
             }
             _state.value = StackState.Running(done, total, 0.0, preview, skipped.size, saving = true)
+
+            var savedVideo: Saved? = null
+            video?.let { v ->
+                try {
+                    val videoStart = SystemClock.elapsedRealtime()
+                    // End on the finished picture for a moment.
+                    repeat(v.fps * VIDEO_HOLD_SECONDS) { v.writer.frame { fill(handle, it, again = true) } }
+                    v.writer.finish()
+                    savedVideo = publishVideo(context, v, outputName(spec, frames) + ".mp4")
+                    log("Finished the video (${v.writer.frames} frames) in %.1f s".format((SystemClock.elapsedRealtime() - videoStart) / 1000.0))
+                } catch (e: Exception) {
+                    videoNote = noVideo(e)
+                    log(videoNote)
+                    discardVideo(context, v)
+                }
+                video = null
+            }
+
             val tiff = spec.format == "tiff"
             val result = File(dir(context), if (tiff) "result.tif" else "result.jpg")
             val written = JSONObject(Native.stackWrite(handle, result.path, if (tiff) "tiff" else "jpeg", JPEG_QUALITY, orientation))
@@ -306,43 +372,131 @@ object StackJob {
             log("Wrote the result in %.1f s".format(written.optDouble("ms") / 1000))
             if (!tiff) copyExif(context, spec, frames, result)
             val mime = if (tiff) "image/tiff" else "image/jpeg"
-            val copyStart = SystemClock.elapsedRealtime()
             val (uri, name) = saveToGallery(context, result, outputName(spec, frames) + if (tiff) ".tif" else ".jpg", mime)
-            log("Added to the gallery in %.1f s".format((SystemClock.elapsedRealtime() - copyStart) / 1000.0))
             val seconds = (SystemClock.elapsedRealtime() - started) / 1000.0
             dir(context).listFiles()?.forEach { it.delete() }
-            _state.value = StackState.Finished(uri, mime, "Pictures/NightStack/$name", frames, skipped.toList(), seconds, preview)
+            val picture = Saved(uri, mime, "Pictures/NightStack/$name")
+            _state.value = StackState.Finished(picture, savedVideo, videoNote, frames, skipped.toList(), seconds, preview)
+            log("SAVED ${picture.location}")
+            savedVideo?.let { log("SAVED ${it.location}") }
             log("DONE frames=$frames skipped=${skipped.size} seconds=%.1f uri=$uri name=$name".format(seconds))
         } catch (e: CancellationException) {
             if (discardOnStop) {
                 log("Cancelled")
                 clearFiles(context)
-                _state.value = StackState.Idle
+            } else if (spec.video != null) {
+                // Stopped by Android: a video cannot be continued, so the job starts again.
+                log("Stopped at $done of $total; making a video starts again from the beginning")
             } else {
                 // Stopped by Android, not by the user: keep a checkpoint to carry on from.
                 Native.stackSave(handle, checkpoint.path, note(done, skipped).toString())
                 log("Stopped at $done of $total; a checkpoint was kept")
-                _state.value = StackState.Idle
             }
+            _state.value = StackState.Idle
             throw e
         } catch (e: Exception) {
             fail(context, e.message ?: e.toString())
         } finally {
+            video?.let { discardVideo(context, it) }
             Native.stackFree(handle)
             current = null
         }
     }
 
+    /** A video being written straight into the gallery, hidden there until it is finished. */
+    private class VideoOutput(
+        val uri: Uri,
+        val file: ParcelFileDescriptor,
+        val writer: VideoWriter,
+        val name: String,
+        val fps: Int,
+    )
+
+    /**
+     * Sets up the video encoder and its file for the stack in [handle] (at least one photo in).
+     * Returns the video and a note if it has to be smaller than asked.
+     */
+    private fun startVideo(context: Context, spec: StackSpec, video: VideoSpec, handle: Long, orientation: Int): Pair<VideoOutput, String?> {
+        val info = JSONObject(Native.stackInfo(handle))
+        val (photoWidth, photoHeight) = info.getInt("width") to info.getInt("height")
+        val sizes = listOf(video.shortSide, 1080).distinct().map { side ->
+            val size = JSONObject(Native.videoSize(photoWidth, photoHeight, side))
+            if (size.has("error")) error(size.getString("error"))
+            size.getInt("width") to size.getInt("height")
+        }
+        val (width, height) = sizes.firstOrNull { (w, h) -> VideoWriter.supports(w, h, video.fps) }
+            ?: error("this phone cannot encode a ${sizes.first().first}x${sizes.first().second} video at ${video.fps} fps.")
+        val note = if ((width to height) != sizes.first()) {
+            "The video is ${width}x$height: this phone cannot encode ${sizes.first().first}x${sizes.first().second} at ${video.fps} fps."
+        } else null
+        val name = outputName(spec, spec.inputs.size) + ".mp4"
+        val uri = newGalleryItem(context, name, "video/mp4", video = true)
+        var file: ParcelFileDescriptor? = null
+        var writer: VideoWriter? = null
+        try {
+            file = context.contentResolver.openFileDescriptor(uri, "rw") ?: error("the gallery would not take the video.")
+            writer = VideoWriter.create(file.fileDescriptor, width, height, video.fps, rotationDegrees(orientation))
+            val begun = JSONObject(Native.stackVideoStart(handle, width, height))
+            if (begun.has("error")) error(begun.getString("error"))
+            log("Making a ${width}x$height video at ${video.fps} fps")
+            return VideoOutput(uri, file, writer, name, video.fps) to note
+        } catch (e: Exception) {
+            writer?.close()
+            quietly { file?.close() }
+            quietly { context.contentResolver.delete(uri, null, null) }
+            throw e
+        }
+    }
+
+    private fun noVideo(e: Exception) = "No video: " + (e.message ?: e.toString()).replaceFirstChar { it.lowercase() }
+
+    /** Gives the encoder every video frame waiting in the engine. */
+    private fun feed(handle: Long, writer: VideoWriter) {
+        repeat(Native.stackVideoWaiting(handle)) { writer.frame { fill(handle, it, again = false) } }
+    }
+
+    private fun fill(handle: Long, image: Image, again: Boolean) {
+        val p = image.planes
+        Native.stackVideoNext(
+            handle, p[0].buffer, p[0].rowStride, p[0].pixelStride,
+            p[1].buffer, p[2].buffer, p[1].rowStride, p[1].pixelStride, again,
+        )?.let { error(it) }
+    }
+
+    /** Closes the finished video and shows it in the gallery, as [finalName] if the name changed. */
+    private fun publishVideo(context: Context, v: VideoOutput, finalName: String): Saved {
+        v.writer.close()
+        v.file.close()
+        val name = showInGallery(context, v.uri, v.name, finalName.takeIf { it != v.name })
+        return Saved(v.uri, "video/mp4", "Movies/NightStack/$name")
+    }
+
+    private fun discardVideo(context: Context, v: VideoOutput) {
+        v.writer.close()
+        quietly { v.file.close() }
+        quietly { context.contentResolver.delete(v.uri, null, null) }
+    }
+
+    /** An eighth of the phone's memory, from 512 MB to 2 GB: enough on most phones for every core to decode. */
+    private fun decodeMemory(context: Context): Long {
+        val info = ActivityManager.MemoryInfo()
+        context.getSystemService(ActivityManager::class.java)?.getMemoryInfo(info)
+        return (info.totalMem / 8).coerceIn(512L shl 20, 2048L shl 20)
+    }
+
+    private fun rotationDegrees(orientation: Int) = when (orientation) {
+        ExifInterface.ORIENTATION_ROTATE_90 -> 90
+        ExifInterface.ORIENTATION_ROTATE_180 -> 180
+        ExifInterface.ORIENTATION_ROTATE_270 -> 270
+        else -> 0
+    }
+
     private fun makePreview(handle: Long, file: File, orientation: Int): Bitmap? {
         if (JSONObject(Native.stackPreview(handle, file.path, PREVIEW_SIDE)).has("error")) return null
         val bitmap = BitmapFactory.decodeFile(file.path) ?: return null
-        val degrees = when (orientation) {
-            ExifInterface.ORIENTATION_ROTATE_90 -> 90f
-            ExifInterface.ORIENTATION_ROTATE_180 -> 180f
-            ExifInterface.ORIENTATION_ROTATE_270 -> 270f
-            else -> return bitmap
-        }
-        return Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, Matrix().apply { postRotate(degrees) }, true)
+        val degrees = rotationDegrees(orientation)
+        if (degrees == 0) return bitmap
+        return Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, Matrix().apply { postRotate(degrees.toFloat()) }, true)
     }
 
     private fun orientationOf(context: Context, uri: Uri): Int = runCatching {
@@ -408,29 +562,56 @@ object StackJob {
         return "${first}_${what}_$frames"
     }
 
-    /** Adds [file] to Pictures/NightStack; returns its URI and name (Android adds " (1)" if taken). */
-    private fun saveToGallery(context: Context, file: File, name: String, mime: String): Pair<Uri, String> {
-        val resolver = context.contentResolver
+    /** A new gallery item in Pictures/NightStack (or Movies/NightStack for a [video]), hidden until shown. */
+    private fun newGalleryItem(context: Context, name: String, mime: String, video: Boolean): Uri {
         val values = ContentValues().apply {
             put(MediaStore.MediaColumns.DISPLAY_NAME, name)
             put(MediaStore.MediaColumns.MIME_TYPE, mime)
-            put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/NightStack")
+            put(MediaStore.MediaColumns.RELATIVE_PATH, (if (video) Environment.DIRECTORY_MOVIES else Environment.DIRECTORY_PICTURES) + "/NightStack")
             put(MediaStore.MediaColumns.IS_PENDING, 1)
         }
-        val collection = MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
-        val uri = resolver.insert(collection, values) ?: error("The photo could not be added to the gallery.")
+        val collection = if (video) {
+            MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+        } else {
+            MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+        }
+        return context.contentResolver.insert(collection, values) ?: error("The gallery would not take the ${if (video) "video" else "picture"}.")
+    }
+
+    /**
+     * Shows an item made with [newGalleryItem] (named [name]) in the gallery, renamed to [rename] if
+     * given and free. Returns its name: Android adds " (1)" to a name already taken.
+     */
+    private fun showInGallery(context: Context, uri: Uri, name: String, rename: String? = null): String {
+        val resolver = context.contentResolver
+        val show = ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }
+        val renamed = rename != null && runCatching {
+            resolver.update(uri, ContentValues(show).apply { put(MediaStore.MediaColumns.DISPLAY_NAME, rename) }, null, null) > 0
+        }.getOrDefault(false)
+        if (!renamed) resolver.update(uri, show, null, null)
+        val saved = resolver.query(uri, arrayOf(MediaStore.MediaColumns.DISPLAY_NAME), null, null, null)?.use {
+            if (it.moveToFirst()) it.getString(0) else null
+        }
+        return saved ?: rename.takeIf { renamed } ?: name
+    }
+
+    /** Copies [file] into Pictures/NightStack; returns its URI and name. */
+    private fun saveToGallery(context: Context, file: File, name: String, mime: String): Pair<Uri, String> {
+        val resolver = context.contentResolver
+        val uri = newGalleryItem(context, name, mime, video = false)
         try {
-            (resolver.openOutputStream(uri) ?: error("The gallery would not take the photo.")).use { out ->
+            val copyStart = SystemClock.elapsedRealtime()
+            (resolver.openOutputStream(uri) ?: error("The gallery would not take the picture.")).use { out ->
                 file.inputStream().use { it.copyTo(out, 1 shl 20) }
             }
-            resolver.update(uri, ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null)
+            val showStart = SystemClock.elapsedRealtime()
+            val saved = showInGallery(context, uri, name)
+            val end = SystemClock.elapsedRealtime()
+            log("Copied to the gallery in %.1f s, shown in %.1f s".format((showStart - copyStart) / 1000.0, (end - showStart) / 1000.0))
+            return uri to saved
         } catch (e: Exception) {
             resolver.delete(uri, null, null)
             throw e
         }
-        val saved = resolver.query(uri, arrayOf(MediaStore.MediaColumns.DISPLAY_NAME), null, null, null)?.use {
-            if (it.moveToFirst()) it.getString(0) else null
-        }
-        return uri to (saved ?: name)
     }
 }

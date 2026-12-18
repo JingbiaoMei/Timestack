@@ -34,12 +34,35 @@ and the [stacking strategy](https://github.com/JingbiaoMei/TimelapseStudio/blob/
        checkpoint every 30 s and offer to carry on after Android stops the app.
      - Checked on the S22 Ultra: 60 photos of 51 MP in 14 s, and the result is identical, pixel for
        pixel, to the same stack on the desktop.
-   - Next: a star-trail video through the phone's hardware encoder (MediaCodec, not ffmpeg).
+   - Done (2026-12-15):
+     - A video of the stack growing: one photo per frame, H.264 in an MP4 through the phone's
+       hardware encoder (MediaCodec, not ffmpeg), 4K or HD at 24, 30 or 60 fps, ending on the
+       finished picture for 2 s. The engine scales the full-resolution stack down for each frame
+       (area average, BT.709 YUV 4:2:0), so trails stay as bright and thin as in the picture; a 4K
+       frame takes 9 ms on the desktop. The muxer writes straight into Movies/NightStack. A video
+       is made in one go, so a job with a video keeps no checkpoints and starts again if stopped.
+     - Checked on the S22 Ultra (2026-12-18): 4K at 30 fps and HD at 60 fps both came out as
+       designed (H.264 High, BT.709 limited range, 2 s on the finished picture), and the last frame
+       matches the still (mean difference 1.7 levels of 255). 60 photos with a 4K video took 18.4 s
+       with the app on screen; finishing the video took 1.3 s of that.
+     - Decoding is a pipeline: one decoder per core takes the next photo as soon as it is free, and
+       photos are added in order as soon as they are ready, instead of in batches that wait for
+       their slowest core. The memory for decoded photos is an eighth of the phone's RAM (512 MB
+       to 2 GB); the 1 GB used before let only 6 photos of 51 MP decode at once. Its speed on a
+       phone, against the 12.5 to 14 s of batches on the S22 Ultra, is still to be timed with the
+       app on screen.
    - Moved to v2: median. It needs every frame at once, so it is done strip by strip, like the
      sigma-clipped mean.
-   - Possible speed-ups: decode the next photos while adding the last ones (each batch now waits for
-     its slowest core), and write large results straight into the gallery instead of copying them
-     (on the S22 Ultra a 214 MB TIFF took 14 s to copy, a 21 MB JPEG 0.1 s).
+   - A locked phone is slower: Android then treats the app as a background service and, on the
+     S22 Ultra, runs it on cores 0 to 6, without the fast X2 core (and probably at lower clocks).
+     The same stacks took 24 to 61 s locked, against 18 s on screen. The wake lock is held, so the
+     phone is not sleeping. Worth timing on the OnePlus 15, and telling users to keep the app open
+     for speed.
+   - Saving a TIFF is slow because of the gallery, not the copy: on the S22 Ultra copying the
+     214 MB mean TIFF took 0.3 s, and making it visible in the gallery 15.4 s (Android reads the
+     file then). Writing it straight into the gallery would not help. Instead, the result could be
+     shown while the gallery finishes.
+   - Possible speed-up: reuse decode buffers instead of allocating 150 MB per photo.
 3. **v2: nightscapes from raw files.**
    - Star detection, triangle matching and a similarity or homography fit.
    - Warp the sky, then combine with a sigma-clipped mean; mean-stack the foreground.

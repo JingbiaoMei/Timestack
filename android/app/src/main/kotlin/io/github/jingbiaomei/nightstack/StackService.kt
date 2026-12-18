@@ -119,7 +119,8 @@ class StackService : Service() {
 
     private fun showOutcome() {
         val (title, text) = when (val s = StackJob.state.value) {
-            is StackState.Finished -> "Saved: ${s.location}" to "${s.frames} photos stacked"
+            is StackState.Finished ->
+                "Saved: ${s.picture.location}" to "${s.frames} photos stacked" + (s.video?.let { ". Video: ${it.location}" } ?: "")
             is StackState.Failed -> "Stacking failed" to s.message
             else -> return
         }

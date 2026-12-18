@@ -65,7 +65,8 @@ class MainActivity : ComponentActivity() {
     /**
      * For testing over adb (scripts/phone_test.sh, scripts/phone_stack.sh): the extra `run` is
      * tests, heat or all (with `heat_seconds`) for the phone test, or stack to stack the JPEGs in
-     * the app's own stack-input folder (with `mode`, `length` and `format`).
+     * the app's own stack-input folder (with `mode`, `length`, `format`, and `video` 4k or hd with
+     * `fps` for a video).
      */
     private fun handle(intent: Intent) {
         when (val run = intent.getStringExtra("run")) {
@@ -95,6 +96,11 @@ class MainActivity : ComponentActivity() {
             cometLength = intent.getFloatExtra("length", 30f),
             format = intent.getStringExtra("format") ?: "jpeg",
             inputs = files.map { StackInput(Uri.fromFile(it), it.name) },
+            video = when (intent.getStringExtra("video")) {
+                "4k" -> VideoSpec(2160, intent.getIntExtra("fps", 30))
+                "hd" -> VideoSpec(1080, intent.getIntExtra("fps", 30))
+                else -> null
+            },
         )
         StackJob.start(this, spec)
     }

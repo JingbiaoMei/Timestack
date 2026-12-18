@@ -1,12 +1,16 @@
 //! Stacking a sequence of same-size frames: star trails (lighten), comet trails and a mean.
 //!
-//! Frames are added in shooting order. Several JPEGs are decoded at once ([`Stacker::add_jpegs`]) and
-//! then added one by one, because comet trails depend on the order. A stack can be saved part way
+//! Frames are added in shooting order. JPEGs are decoded on every core at once ([`Stacker::add_jpegs`])
+//! and added one by one as they are ready, in order, because comet trails depend on the order. A stack
+//! can be saved part way
 //! ([`Stacker::save`]) and loaded again ([`Stacker::load`]) to carry on after the app was stopped.
 
+use std::collections::BTreeMap;
 use std::fs::File;
 use std::io::{BufRead, BufReader, BufWriter, Read, Write};
 use std::path::Path;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Condvar, Mutex, mpsc};
 
 use rayon::prelude::*;
 use serde_json::{Value, json};
@@ -16,8 +20,9 @@ use crate::decode::decode_jpeg;
 use crate::image::Rgb;
 
 const CHUNK: usize = 1 << 16;
-/// Memory for frames decoded at once, on top of the stack itself.
-const BATCH_BYTES: usize = 1 << 30;
+/// Memory for decoded frames waiting to be added, on top of the stack itself, unless the caller sets
+/// another with [`Stacker::set_decode_memory`].
+const DECODE_MEMORY: usize = 1 << 30;
 /// In comet mode a trail fades to this fraction of its brightness over `length` frames.
 const COMET_FADE: f64 = 0.02;
 const MAGIC: &[u8] = b"NightStack checkpoint 1\n";
@@ -73,6 +78,7 @@ pub struct Stacker {
     height: usize,
     frames: usize,
     acc: Acc,
+    decode_memory: usize,
     /// The caller's notes, saved and loaded with checkpoints (for example which files are done).
     pub note: Value,
 }
@@ -83,7 +89,13 @@ impl Stacker {
             Mode::Comet { length } => (COMET_FADE.powf(1.0 / length.max(1.0) as f64) * 65536.0).round().min(65535.0) as u32,
             _ => 0,
         };
-        Stacker { mode, decay, width: 0, height: 0, frames: 0, acc: Acc::Empty, note: Value::Null }
+        Stacker { mode, decay, width: 0, height: 0, frames: 0, acc: Acc::Empty, decode_memory: DECODE_MEMORY, note: Value::Null }
+    }
+
+    /// Sets the memory decoded frames may use while they wait to be added (1 GB unless set). More lets
+    /// more cores decode at once.
+    pub fn set_decode_memory(&mut self, bytes: usize) {
+        self.decode_memory = bytes;
     }
 
     pub fn mode(&self) -> Mode {
@@ -143,17 +155,79 @@ impl Stacker {
     /// Decodes JPEG files in parallel, then adds them in order. Returns one result per file: a file
     /// that cannot be decoded, or has the wrong size, is skipped and the others are still added.
     pub fn add_jpegs(&mut self, files: &[Vec<u8>]) -> Vec<Result<(), String>> {
-        let decoded: Vec<Result<Rgb<u8>, String>> = files.par_iter().map(|bytes| decode_jpeg(bytes)).collect();
-        decoded.into_iter().map(|frame| frame.and_then(|f| self.add(&f))).collect()
+        self.add_jpegs_then(files, |_| {})
     }
 
-    /// How many frames to decode at once: one per core, within about 1 GB. Before the first frame the
-    /// size is unknown, so one.
-    pub fn batch_size(&self) -> usize {
+    /// [`Stacker::add_jpegs`], calling `after_each` with the stack after each frame is added (to make a
+    /// video of the stack growing).
+    ///
+    /// One decoder per core takes the next file as soon as it is free, and each frame is added as soon
+    /// as it and the frames before it are decoded, so fast cores are not held up by slow ones. At most
+    /// [`Stacker::window`] frames are decoded or waiting at once.
+    pub fn add_jpegs_then(&mut self, files: &[Vec<u8>], mut after_each: impl FnMut(&Stacker)) -> Vec<Result<(), String>> {
+        let n = files.len();
+        let window = self.window();
+        let decoders = rayon::current_num_threads().max(1).min(window).min(n);
+        if decoders <= 1 {
+            return files
+                .iter()
+                .map(|bytes| {
+                    let added = decode_jpeg(bytes).and_then(|f| self.add(&f));
+                    if added.is_ok() {
+                        after_each(self);
+                    }
+                    added
+                })
+                .collect();
+        }
+        let slots = Slots::new(window);
+        let next = AtomicUsize::new(0);
+        let (sender, decoded) = mpsc::channel::<(usize, Result<Rgb<u8>, String>)>();
+        std::thread::scope(|scope| {
+            for _ in 0..decoders {
+                let (sender, slots, next) = (sender.clone(), &slots, &next);
+                scope.spawn(move || {
+                    while slots.take() {
+                        let i = next.fetch_add(1, Ordering::Relaxed);
+                        if i >= n || sender.send((i, decode_jpeg(&files[i]))).is_err() {
+                            break;
+                        }
+                    }
+                });
+            }
+            drop(sender);
+            // If adding panics, the decoders must not wait for slots forever.
+            let _close = CloseOnDrop(&slots);
+            let mut waiting = BTreeMap::new();
+            let mut results = Vec::with_capacity(n);
+            for (i, frame) in decoded {
+                waiting.insert(i, frame);
+                while let Some(frame) = waiting.remove(&results.len()) {
+                    let added = frame.and_then(|f| self.add(&f));
+                    slots.give_back();
+                    if added.is_ok() {
+                        after_each(self);
+                    }
+                    results.push(added);
+                }
+            }
+            results
+        })
+    }
+
+    /// How many frames to decode or keep waiting at once: one per core and one being added, within the
+    /// decode memory.
+    fn window(&self) -> usize {
         if self.frames == 0 {
             return 1;
         }
-        (BATCH_BYTES / (self.width * self.height * 3).max(1)).clamp(1, rayon::current_num_threads().max(1))
+        (self.decode_memory / (self.width * self.height * 3).max(1)).clamp(1, rayon::current_num_threads().max(1) + 1)
+    }
+
+    /// How many files to hand [`Stacker::add_jpegs`] at once: twice the frames decoded at once, so the
+    /// decoders rarely wait between calls. Before the first frame the size is unknown, so one.
+    pub fn batch_size(&self) -> usize {
+        if self.frames == 0 { 1 } else { self.window() * 2 }
     }
 
     /// The stack as 8-bit RGB, rounded.
@@ -178,6 +252,25 @@ impl Stacker {
             Acc::Sum(acc) => acc.par_iter().map(|&s| ((s as u64 * 257 + n / 2) / n) as u16).collect(),
         };
         Some(Rgb { width: self.width, height: self.height, data })
+    }
+
+    /// Adds `weight` times row `y`, columns `x0..x1`, to `out` (RGB, as levels from 0 to 255 with
+    /// fractions).
+    pub(crate) fn add_row_levels(&self, y: usize, x0: usize, x1: usize, weight: f32, out: &mut [f32]) {
+        let row = y * self.width;
+        let range = (row + x0) * 3..(row + x1) * 3;
+        match &self.acc {
+            Acc::Max(acc) => out.iter_mut().zip(&acc[range]).for_each(|(o, &v)| *o += weight * v as f32),
+            Acc::Comet(acc) => {
+                let w = weight / 256.0;
+                out.iter_mut().zip(&acc[range]).for_each(|(o, &v)| *o += w * v as f32);
+            }
+            Acc::Sum(acc) => {
+                let w = weight / self.frames.max(1) as f32;
+                out.iter_mut().zip(&acc[range]).for_each(|(o, &v)| *o += w * v as f32);
+            }
+            Acc::Empty => {}
+        }
     }
 
     /// A small 8-bit copy of the stack, at most `max_side` pixels wide and high, for showing progress.
@@ -306,6 +399,51 @@ impl Stacker {
     }
 }
 
+/// Counts frames decoded or waiting to be added, so decoders stop when the window is full.
+struct Slots {
+    state: Mutex<(usize, bool)>,
+    changed: Condvar,
+}
+
+impl Slots {
+    fn new(free: usize) -> Slots {
+        Slots { state: Mutex::new((free, false)), changed: Condvar::new() }
+    }
+
+    /// Waits for a free slot and takes it; false once closed.
+    fn take(&self) -> bool {
+        let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
+        loop {
+            if state.1 {
+                return false;
+            }
+            if state.0 > 0 {
+                state.0 -= 1;
+                return true;
+            }
+            state = self.changed.wait(state).unwrap_or_else(|e| e.into_inner());
+        }
+    }
+
+    fn give_back(&self) {
+        self.state.lock().unwrap_or_else(|e| e.into_inner()).0 += 1;
+        self.changed.notify_one();
+    }
+
+    fn close(&self) {
+        self.state.lock().unwrap_or_else(|e| e.into_inner()).1 = true;
+        self.changed.notify_all();
+    }
+}
+
+struct CloseOnDrop<'a>(&'a Slots);
+
+impl Drop for CloseOnDrop<'_> {
+    fn drop(&mut self) {
+        self.0.close();
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -375,6 +513,40 @@ mod tests {
         assert!(results[0].is_ok() && results[1].is_err() && results[2].is_ok(), "{results:?}");
         assert_eq!(s.frames(), 2);
         assert_eq!(s.size(), Some((32, 24)));
+    }
+
+    #[test]
+    fn decoding_on_every_core_keeps_the_order() {
+        // Comet trails depend on the order, so any frame added out of turn changes the result.
+        let jpeg = |k: usize| {
+            let (w, h) = (24u16, 16u16);
+            let data: Vec<u8> = (0..w as usize * h as usize * 3).map(|i| ((i * 7 + k * 53) % 256) as u8).collect();
+            let mut bytes = Vec::new();
+            jpeg_encoder::Encoder::new(&mut bytes, 90).encode(&data, w, h, jpeg_encoder::ColorType::Rgb).unwrap();
+            bytes
+        };
+        let mut files: Vec<Vec<u8>> = (0..40).map(jpeg).collect();
+        files[7] = b"not a jpeg".to_vec();
+        files[23] = Vec::new();
+        let mode = Mode::Comet { length: 5.0 };
+
+        let mut one_by_one = Stacker::new(mode);
+        let mut frames_seen = Vec::new();
+        for f in &files {
+            if let Ok(frame) = decode_jpeg(f) {
+                one_by_one.add(&frame).unwrap();
+            }
+        }
+        let mut piped = Stacker::new(mode);
+        piped.set_decode_memory(1 << 20);
+        let first = piped.add_jpegs(&files[..1]);
+        let rest = piped.add_jpegs_then(&files[1..], |s| frames_seen.push(s.frames()));
+        let results: Vec<bool> = first.iter().chain(&rest).map(|r| r.is_ok()).collect();
+
+        assert_eq!(results.iter().filter(|ok| !**ok).count(), 2);
+        assert!(!results[7] && !results[23], "{results:?}");
+        assert_eq!(frames_seen, (2..=38).collect::<Vec<_>>(), "one call after each frame, in order");
+        assert_eq!(piped.result_u16(), one_by_one.result_u16());
     }
 
     #[test]

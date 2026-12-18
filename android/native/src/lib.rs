@@ -3,15 +3,17 @@
 //! Results cross into Kotlin as JSON strings, so this layer stays thin. A panic in the engine is
 //! caught here and returned as `{"error": ...}` instead of crashing the app.
 
+use std::collections::VecDeque;
 use std::ffi::{CStr, CString};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::Path;
 use std::sync::Mutex;
 
-use jni_sys::{JNIEnv, jdouble, jfloat, jint, jintArray, jlong, jobject, jstring};
+use jni_sys::{JNIEnv, jboolean, jdouble, jfloat, jint, jintArray, jlong, jobject, jstring};
 use nightstack_core::bench;
 use nightstack_core::output::{write_jpeg, write_tiff16};
 use nightstack_core::stack::{Mode, Stacker};
+use nightstack_core::video::{FrameMaker, Yuv420, video_size};
 use rayon::prelude::*;
 use serde_json::json;
 
@@ -182,18 +184,45 @@ pub unsafe extern "system" fn Java_io_github_jingbiaomei_nightstack_Native_heatS
 
 // --- Stacking ---------------------------------------------------------------------------------
 //
-// A stack lives on the Rust side. Kotlin holds it as a handle (a pointer to a boxed Stacker), uses
-// it from one thread at a time, and frees it with stackFree.
+// A stack lives on the Rust side. Kotlin holds it as a handle (a pointer to a boxed Job), uses it
+// from one thread at a time, and frees it with stackFree.
+
+/// A stack and, while a video is being made, its frames waiting for the phone's video encoder.
+struct Job {
+    stacker: Stacker,
+    video: Option<Video>,
+}
+
+struct Video {
+    maker: FrameMaker,
+    waiting: VecDeque<Yuv420>,
+    /// The frame given to the encoder last, to give again (to hold the end of the video).
+    last: Option<Yuv420>,
+}
+
+impl Video {
+    fn push(&mut self, s: &Stacker) {
+        if let Some(frame) = self.maker.frame(s) {
+            self.waiting.push_back(frame);
+        }
+    }
+}
 
 /// # Safety
 /// `handle` must be 0 or come from stackNew/stackLoad and not have been freed.
-unsafe fn stacker<'a>(handle: jlong) -> Option<&'a mut Stacker> {
+unsafe fn job<'a>(handle: jlong) -> Option<&'a mut Job> {
     // SAFETY: per the contract above.
-    (handle != 0).then(|| unsafe { &mut *(handle as *mut Stacker) })
+    (handle != 0).then(|| unsafe { &mut *(handle as *mut Job) })
+}
+
+/// # Safety
+/// As for [`job`].
+unsafe fn stacker<'a>(handle: jlong) -> Option<&'a mut Stacker> {
+    unsafe { job(handle) }.map(|j| &mut j.stacker)
 }
 
 fn into_handle(stacker: Stacker) -> jlong {
-    Box::into_raw(Box::new(stacker)) as jlong
+    Box::into_raw(Box::new(Job { stacker, video: None })) as jlong
 }
 
 fn info(s: &Stacker) -> serde_json::Value {
@@ -233,6 +262,23 @@ pub unsafe extern "system" fn Java_io_github_jingbiaomei_nightstack_Native_stack
     catch_unwind(|| Stacker::load(Path::new(&path))).ok().and_then(|r| r.ok()).map(into_handle).unwrap_or(0)
 }
 
+/// Sets the memory decoded photos may use while they wait to be added; more lets more cores decode at
+/// once.
+///
+/// # Safety
+/// Called by the JVM with a live handle.
+#[unsafe(no_mangle)]
+pub unsafe extern "system" fn Java_io_github_jingbiaomei_nightstack_Native_stackSetDecodeMemory(
+    _env: *mut JNIEnv,
+    _this: jobject,
+    handle: jlong,
+    bytes: jlong,
+) {
+    if let Some(st) = unsafe { stacker(handle) } {
+        st.set_decode_memory(bytes.max(0) as usize);
+    }
+}
+
 /// # Safety
 /// Called by the JVM with a live handle.
 #[unsafe(no_mangle)]
@@ -263,7 +309,7 @@ pub unsafe extern "system" fn Java_io_github_jingbiaomei_nightstack_Native_stack
         ((**env).v1_1.GetIntArrayRegion)(env, fds, 0, n, buf.as_mut_ptr());
         buf
     };
-    let st = unsafe { stacker(handle) };
+    let job = unsafe { job(handle) };
     let s = guarded(move || {
         // Read every file first, so each descriptor is closed even if there is no stack.
         let files: Vec<Result<Vec<u8>, String>> = fds
@@ -276,7 +322,7 @@ pub unsafe extern "system" fn Java_io_github_jingbiaomei_nightstack_Native_stack
                 unsafe { read_fd(fd) }.map_err(|e| format!("reading the file: {e}"))
             })
             .collect();
-        let Some(st) = st else {
+        let Some(Job { stacker: st, video }) = job else {
             return json!({ "error": "no stack" }).to_string();
         };
         let mut readable = Vec::new();
@@ -290,7 +336,13 @@ pub unsafe extern "system" fn Java_io_github_jingbiaomei_nightstack_Native_stack
                 Err(e) => read_errors.push(Some(e)),
             }
         }
-        let mut added = st.add_jpegs(&readable).into_iter();
+        let mut added = st
+            .add_jpegs_then(&readable, |s| {
+                if let Some(v) = video.as_mut() {
+                    v.push(s);
+                }
+            })
+            .into_iter();
         drop(readable);
         let errors: Vec<Option<String>> = read_errors
             .into_iter()
@@ -402,7 +454,164 @@ pub unsafe extern "system" fn Java_io_github_jingbiaomei_nightstack_Native_stack
 pub unsafe extern "system" fn Java_io_github_jingbiaomei_nightstack_Native_stackFree(_env: *mut JNIEnv, _this: jobject, handle: jlong) {
     if handle != 0 {
         // SAFETY: the handle came from Box::into_raw and is freed only here.
-        drop(unsafe { Box::from_raw(handle as *mut Stacker) });
+        drop(unsafe { Box::from_raw(handle as *mut Job) });
+    }
+}
+
+// --- Video -------------------------------------------------------------------------------------
+//
+// Once the first photo is in, Kotlin asks for the video size (videoSize), sets up its encoder and
+// calls stackVideoStart. From then on every photo stackAdd adds leaves a frame waiting, and Kotlin
+// hands each to the encoder with stackVideoNext, straight into the encoder's own buffers.
+
+/// The video size for photos of `width` x `height`: `{"width", "height"}`, or an error if they are too
+/// small. `short_side` is 2160 for 4K or 1080 for HD; see `video_size` in the engine.
+///
+/// # Safety
+/// Called by the JVM.
+#[unsafe(no_mangle)]
+pub unsafe extern "system" fn Java_io_github_jingbiaomei_nightstack_Native_videoSize(
+    env: *mut JNIEnv,
+    _this: jobject,
+    width: jint,
+    height: jint,
+    short_side: jint,
+) -> jstring {
+    let s = match video_size(width.max(0) as usize, height.max(0) as usize, short_side.max(0) as usize) {
+        Some((w, h)) => json!({ "width": w, "height": h }),
+        None => json!({ "error": format!("{width}x{height} photos are too small for a video") }),
+    };
+    unsafe { to_jstring(env, &s.to_string()) }
+}
+
+/// Starts making a `width` x `height` video of the stack growing: the stack so far becomes the first
+/// frame, and each photo added after it another. Starting again replaces any frames still waiting.
+///
+/// # Safety
+/// Called by the JVM with a live handle.
+#[unsafe(no_mangle)]
+pub unsafe extern "system" fn Java_io_github_jingbiaomei_nightstack_Native_stackVideoStart(
+    env: *mut JNIEnv,
+    _this: jobject,
+    handle: jlong,
+    width: jint,
+    height: jint,
+) -> jstring {
+    let job = unsafe { job(handle) };
+    let s = guarded(move || {
+        let Some(job) = job else {
+            return json!({ "error": "no stack" }).to_string();
+        };
+        let Some((w, h)) = job.stacker.size() else {
+            return json!({ "error": "nothing stacked yet" }).to_string();
+        };
+        match FrameMaker::new(w, h, width.max(0) as usize, height.max(0) as usize) {
+            Ok(maker) => {
+                let mut video = Video { maker, waiting: VecDeque::new(), last: None };
+                video.push(&job.stacker);
+                job.video = Some(video);
+                json!({ "waiting": 1 }).to_string()
+            }
+            Err(e) => json!({ "error": e }).to_string(),
+        }
+    });
+    unsafe { to_jstring(env, &s) }
+}
+
+/// Video frames waiting for stackVideoNext.
+///
+/// # Safety
+/// Called by the JVM with a live handle.
+#[unsafe(no_mangle)]
+pub unsafe extern "system" fn Java_io_github_jingbiaomei_nightstack_Native_stackVideoWaiting(_env: *mut JNIEnv, _this: jobject, handle: jlong) -> jint {
+    unsafe { job(handle) }.and_then(|j| j.video.as_ref()).map_or(0, |v| v.waiting.len() as jint)
+}
+
+/// One plane of an encoder's input image: a direct buffer and how far apart its rows and pixels are.
+struct Plane {
+    ptr: *mut u8,
+    len: usize,
+    row: usize,
+    pixel: usize,
+}
+
+impl Plane {
+    /// # Safety
+    /// `env` must be the JNIEnv of the calling thread and `buffer` a live direct ByteBuffer.
+    unsafe fn new(env: *mut JNIEnv, buffer: jobject, row: jint, pixel: jint) -> Result<Plane, String> {
+        // SAFETY: per the contract above.
+        let (ptr, len) = unsafe {
+            (((**env).v1_4.GetDirectBufferAddress)(env, buffer) as *mut u8, ((**env).v1_4.GetDirectBufferCapacity)(env, buffer))
+        };
+        if ptr.is_null() || len <= 0 || row <= 0 || pixel <= 0 {
+            return Err("the video encoder's image is not a direct buffer".into());
+        }
+        Ok(Plane { ptr, len: len as usize, row: row as usize, pixel: pixel as usize })
+    }
+
+    /// Writes `w` x `h` samples, row by row, from `src`. The U and V planes of an encoder image may
+    /// interleave in the same memory, so this writes through the raw pointer and never makes a slice.
+    fn write(&self, src: &[u8], w: usize, h: usize) -> Result<(), String> {
+        if w == 0 || h == 0 || src.len() < w * h || (h - 1) * self.row + (w - 1) * self.pixel >= self.len || self.row < (w - 1) * self.pixel + 1 {
+            return Err(format!("a {w}x{h} frame does not fit the video encoder's image"));
+        }
+        for (y, line) in src.chunks_exact(w).take(h).enumerate() {
+            // SAFETY: every offset written is below `len` (checked above), inside the buffer.
+            unsafe {
+                let row = self.ptr.add(y * self.row);
+                if self.pixel == 1 {
+                    std::ptr::copy_nonoverlapping(line.as_ptr(), row, w);
+                } else {
+                    for (x, &v) in line.iter().enumerate() {
+                        *row.add(x * self.pixel) = v;
+                    }
+                }
+            }
+        }
+        Ok(())
+    }
+}
+
+/// Writes the next waiting video frame into an encoder input image (YUV 4:2:0 planes as direct
+/// buffers, with their row and pixel strides), or the last frame again if `again`. Returns null when
+/// written, otherwise why not.
+///
+/// # Safety
+/// Called by the JVM with a live handle and the planes of an image the caller holds.
+#[unsafe(no_mangle)]
+#[allow(clippy::too_many_arguments)]
+pub unsafe extern "system" fn Java_io_github_jingbiaomei_nightstack_Native_stackVideoNext(
+    env: *mut JNIEnv,
+    _this: jobject,
+    handle: jlong,
+    y: jobject,
+    y_row: jint,
+    y_pixel: jint,
+    u: jobject,
+    v: jobject,
+    uv_row: jint,
+    uv_pixel: jint,
+    again: jboolean,
+) -> jstring {
+    let planes = unsafe { (Plane::new(env, y, y_row, y_pixel), Plane::new(env, u, uv_row, uv_pixel), Plane::new(env, v, uv_row, uv_pixel)) };
+    let job = unsafe { job(handle) };
+    let result = catch_unwind(AssertUnwindSafe(move || -> Result<(), String> {
+        let video = job.and_then(|j| j.video.as_mut()).ok_or("no video started")?;
+        if !again {
+            let next = video.waiting.pop_front().ok_or("no video frame waiting")?;
+            video.last = Some(next);
+        }
+        let frame = video.last.as_ref().ok_or("no video frame yet")?;
+        let (y, u, v) = (planes.0?, planes.1?, planes.2?);
+        let (w, h) = (frame.width, frame.height);
+        y.write(&frame.y, w, h)?;
+        u.write(&frame.u, w / 2, h / 2)?;
+        v.write(&frame.v, w / 2, h / 2)
+    }))
+    .unwrap_or_else(|_| Err("engine crashed making a video frame".into()));
+    match result {
+        Ok(()) => std::ptr::null_mut(),
+        Err(e) => unsafe { to_jstring(env, &e) },
     }
 }
 
@@ -415,6 +624,29 @@ mod tests {
         assert_eq!(ascii("{\"f\":\"Sunset \u{fc} \u{1f319}\"}"), concat!(r#"{"f":"Sunset "#, "\\u00fc ", "\\ud83c", "\\udf19", r#""}"#));
         let parsed: serde_json::Value = serde_json::from_str(&ascii(r#"{"f":"ü🌙"}"#)).unwrap();
         assert_eq!(parsed["f"], "ü🌙");
+    }
+
+    #[test]
+    fn frames_fit_interleaved_encoder_images() {
+        // NV12, as most encoders take it: a 4x2 Y plane with rows 6 apart, then U and V interleaved.
+        let mut y = vec![0u8; 6 + 4];
+        let mut uv = vec![0u8; 4];
+        let plane = |buf: &mut Vec<u8>, offset: usize, row: usize, pixel: usize| Plane {
+            // SAFETY: tests only; offset is inside the buffer.
+            ptr: unsafe { buf.as_mut_ptr().add(offset) },
+            len: buf.len() - offset,
+            row,
+            pixel,
+        };
+        plane(&mut y, 0, 6, 1).write(&[1, 2, 3, 4, 5, 6, 7, 8], 4, 2).unwrap();
+        assert_eq!(y, [1, 2, 3, 4, 0, 0, 5, 6, 7, 8]);
+        let (u, v) = (plane(&mut uv, 0, 4, 2), plane(&mut uv, 1, 4, 2));
+        u.write(&[10, 11], 2, 1).unwrap();
+        v.write(&[20, 21], 2, 1).unwrap();
+        assert_eq!(uv, [10, 20, 11, 21]);
+        // Too small an image is refused, not overrun.
+        assert!(plane(&mut uv, 1, 4, 2).write(&[1, 2, 3], 3, 1).is_err());
+        assert!(plane(&mut y, 0, 3, 1).write(&[0; 8], 4, 2).is_err());
     }
 
     #[test]

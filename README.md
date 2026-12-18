@@ -4,7 +4,8 @@ Star-trail and nightscape stacking on an Android phone, from your camera's files
 photos.
 
 **Status: v1 in progress.** The app stacks a sequence of JPEGs into **star trails**, **comet
-trails** or a **mean**, and saves a JPEG or a 16-bit TIFF in Pictures/NightStack. It also keeps the
+trails** or a **mean**, and saves a JPEG or a 16-bit TIFF in Pictures/NightStack, and optionally a
+video of the stack growing in Movies/NightStack. It also keeps the
 step 0 **phone test**, which measures what a phone can do; results from a OnePlus 15 and a Galaxy
 S22 Ultra are in [docs/plan.md](docs/plan.md#measured-speeds).
 
@@ -13,7 +14,7 @@ S22 Ultra are in [docs/plan.md](docs/plan.md#measured-speeds).
 1. **Step 0 (done): the phone test.** It times the hard parts on your phone and reports what the
    cameras allow.
 2. **v1 (now): star trails from JPEGs.** Star trails, comet trails and mean from a folder of JPEGs,
-   saved as a JPEG or 16-bit TIFF (done). Next: a star-trail video.
+   saved as a JPEG or 16-bit TIFF, and a video of the trails growing (done; being tested on phones).
 3. **v2: nightscapes from raw files.** The sky is aligned on the stars and the foreground is kept
    sharp, using a sky mask. The result is a 16-bit TIFF or DNG.
 4. **Later:** shooting inside the app, on phones that allow long exposures (the OnePlus 15 allows
@@ -32,15 +33,24 @@ The reasoning behind the plan is in [docs/plan.md](docs/plan.md).
    photos**.
 3. Pick **Star trails**, **Comet trails** (with how many photos the trails take to fade) or **Mean**,
    and **JPEG** or **16-bit TIFF**.
-4. Tap **Stack**. A preview shows the stack building up. Stacking carries on with the screen off or in
-   another app, with its progress in a notification; if Android stops the app, it offers to carry on
-   from the last checkpoint.
-5. The result is saved in **Pictures/NightStack**, named after the first photo (for example
+4. Optionally turn on **Video**: 4K or HD, at 24, 30 or 60 frames a second. Each photo becomes one
+   frame of the trails growing, and the video ends on the finished picture for 2 s.
+5. Tap **Stack**. A preview shows the stack building up. Stacking carries on with the screen off or in
+   another app, with its progress in a notification. If Android stops the app, it offers to carry on
+   from the last checkpoint; a stack with a video starts again, because a video is made in one go.
+6. The picture is saved in **Pictures/NightStack**, named after the first photo (for example
    `DSC06943_startrails_300.jpg`). A JPEG keeps the first photo's camera, lens, settings, time and
-   place.
+   place. The video is saved in **Movies/NightStack** with the same name (`.mp4`).
 
 A photo that cannot be read, or has a different size from the first, is skipped and listed. On a
-Galaxy S22 Ultra, 60 photos of 51 MP stack in about 14 s.
+Galaxy S22 Ultra, 60 photos of 51 MP stack in about 14 s, or 18 s with a 4K video, with the app on
+screen. Stacking is slower with the phone locked, because Android then keeps the app off the fastest
+core: the same stack took 24 to 61 s.
+
+The video keeps the photos' shape up to 16:9 (wider photos are cropped to 16:9), 2160 pixels high
+for 4K or 1080 for HD, and is never larger than the photos. It is H.264 in an MP4, made by the phone's
+own video encoder at about 50 Mbit/s for 4K at 30 fps. If the phone cannot encode 4K at the chosen
+frame rate, the video is HD and the result says so.
 
 ## The phone test
 
@@ -64,7 +74,7 @@ With the phone connected over USB or wireless debugging, and unlocked:
 ```bash
 scripts/build_android.sh
 scripts/phone_test.sh [--heat 300] DSC00001.ARW DSC00001.JPG phone.dng
-scripts/phone_stack.sh [--mode lighten|comet|mean] [--format jpeg|tiff] DSC*.jpg
+scripts/phone_stack.sh [--mode lighten|comet|mean] [--format jpeg|tiff] [--video 4k|hd] DSC*.jpg
 ```
 
 `phone_test.sh` installs the APK and copies the files into the app's folder
@@ -73,11 +83,15 @@ there). It then starts the run and shows its progress. The results are saved in 
 the phone disconnects, the run carries on in the app: reconnect and run `phone_test.sh --fetch`.
 
 `phone_stack.sh` copies the JPEGs into the app's `stack-input` folder, stacks them on the phone and
-copies the result to `output/phone/`.
+copies the results (picture and video) to `output/phone/`. Without files, it stacks the JPEGs already
+in `stack-input` again. Over a slow connection, `--no-install` and `--no-pull` skip installing the APK
+and copying the results back.
 
 To pair a phone for wireless debugging, turn on **Developer options → Wireless debugging** and tap
 **Pair device with pairing code**. Then run `adb pair IP:PORT` with the address and code shown, and
-`adb connect IP:PORT` with the address on the Wireless debugging screen.
+`adb connect IP:PORT` with the address on the Wireless debugging screen. This also works through a
+VPN such as Tailscale, with the phone's VPN address and the ports shown on the phone. A phone already
+allowed over USB still needs pairing once.
 
 ### Install
 
@@ -108,7 +122,8 @@ Needs Linux or macOS (on Windows, use WSL), with:
 
 ```bash
 scripts/test.sh                  # engine tests on this computer
-scripts/stack_desktop.sh FILE…   # stack JPEGs on this computer with the same engine (output/stack.jpg)
+scripts/stack_desktop.sh FILE…   # stack JPEGs on this computer with the same engine (output/stack.jpg;
+                                 # --video FILE.y4m for the video frames)
 scripts/bench_desktop.sh FILE…   # the phone test's timings on this computer, for comparison
 scripts/build_android.sh         # APK in android/app/build/outputs/apk/debug/
 scripts/phone_test.sh FILE…      # install and run the phone test on a connected phone (adb)
@@ -121,7 +136,7 @@ Gradle builds the Rust engine itself (task `cargoNdkBuild`), always optimised.
 
 | Folder | What |
 |---|---|
-| `core/` | The engine, in Rust: decoding, stacking, JPEG and TIFF output, warp, sigma-clipped mean, timings. No platform code, so desktop tools can use it too |
+| `core/` | The engine, in Rust: decoding, stacking, JPEG and TIFF output, video frames, warp, sigma-clipped mean, timings. No platform code, so desktop tools can use it too |
 | `android/native/` | The bridge from Kotlin to the engine (JNI) |
 | `android/app/` | The Android app (Kotlin, Jetpack Compose) |
 | `scripts/` | Build, test and benchmark scripts |

@@ -29,6 +29,7 @@ import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderState
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -73,6 +74,9 @@ class StackViewModel(app: Application) : AndroidViewModel(app) {
     var mode by mutableStateOf("lighten")
     var cometLength by mutableFloatStateOf(30f)
     var format by mutableStateOf("jpeg")
+    var video by mutableStateOf(false)
+    var videoShortSide by mutableIntStateOf(2160)
+    var videoFps by mutableIntStateOf(30)
 
     var unfinished by mutableStateOf<Pair<StackSpec, Int>?>(null)
         private set
@@ -169,7 +173,8 @@ class StackViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun start() {
-        StackJob.start(getApplication(), StackSpec(mode, cometLength, format, inputs, grants))
+        val videoSpec = if (video) VideoSpec(videoShortSide, videoFps) else null
+        StackJob.start(getApplication(), StackSpec(mode, cometLength, format, inputs, grants, videoSpec))
         unfinished = null
     }
 
@@ -225,9 +230,18 @@ fun StackScreen(modifier: Modifier = Modifier, vm: StackViewModel = viewModel())
             item {
                 Section("Unfinished stack") {
                     val (spec, done) = unfinished
-                    Text("${StackJob.modeTitle(spec.mode)}: $done of ${spec.inputs.size} photos done when the app was stopped.")
+                    if (spec.video != null || done == 0) {
+                        Text(
+                            "${StackJob.modeTitle(spec.mode)} of ${spec.inputs.size} photos" +
+                                (if (spec.video != null) " with a video" else "") +
+                                ": the app was stopped before it finished. " +
+                                (if (spec.video != null) "A video is made in one go, so it starts again." else ""),
+                        )
+                    } else {
+                        Text("${StackJob.modeTitle(spec.mode)}: $done of ${spec.inputs.size} photos done when the app was stopped.")
+                    }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button(onClick = vm::resume) { Text("Carry on") }
+                        Button(onClick = vm::resume) { Text(if (spec.video != null || done == 0) "Start again" else "Carry on") }
                         TextButton(onClick = vm::discard) { Text("Discard") }
                     }
                 }
@@ -315,6 +329,44 @@ fun StackScreen(modifier: Modifier = Modifier, vm: StackViewModel = viewModel())
         }
 
         item {
+            Section("Video") {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Switch(checked = vm.video, onCheckedChange = { vm.video = it })
+                    Text("Also make a video of the stack growing")
+                }
+                if (vm.video) {
+                    val sizes = listOf(2160 to "4K", 1080 to "HD (1080p)")
+                    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                        sizes.forEachIndexed { i, (side, label) ->
+                            SegmentedButton(
+                                selected = vm.videoShortSide == side,
+                                onClick = { vm.videoShortSide = side },
+                                shape = SegmentedButtonDefaults.itemShape(i, sizes.size),
+                            ) { Text(label) }
+                        }
+                    }
+                    val rates = listOf(24, 30, 60)
+                    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                        rates.forEachIndexed { i, fps ->
+                            SegmentedButton(
+                                selected = vm.videoFps == fps,
+                                onClick = { vm.videoFps = fps },
+                                shape = SegmentedButtonDefaults.itemShape(i, rates.size),
+                            ) { Text("$fps fps") }
+                        }
+                    }
+                    val photos = vm.inputs.size
+                    val length = if (photos > 0) " %d photos make %.1f s,".format(photos, photos.toDouble() / vm.videoFps) else ""
+                    Text(
+                        "One photo per frame:$length then the finished picture for ${StackJob.VIDEO_HOLD_SECONDS} s. " +
+                            "Saved in Movies/NightStack. A video is made in one go: if Android stops the app, it starts again.",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+            }
+        }
+
+        item {
             Button(
                 enabled = vm.inputs.size >= 2 && !vm.listing,
                 onClick = startStacking,
@@ -358,22 +410,30 @@ private fun Result(s: StackState.Finished, context: Context) {
             Image(it.asImageBitmap(), "The result", Modifier.fillMaxWidth(), contentScale = ContentScale.FillWidth)
         }
         Text("${s.frames} photos stacked in %.0f s.".format(s.seconds))
-        Text("Saved to ${s.location}", style = MaterialTheme.typography.bodySmall)
+        Text("Saved to ${s.picture.location}", style = MaterialTheme.typography.bodySmall)
+        s.video?.let { Text("Video saved to ${it.location}", style = MaterialTheme.typography.bodySmall) }
+        s.videoNote?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
         if (s.skipped.isNotEmpty()) {
             Text("${s.skipped.size} skipped:", style = MaterialTheme.typography.bodySmall)
             s.skipped.take(5).forEach { Text("${it.name}: ${it.reason}", style = MaterialTheme.typography.bodySmall) }
             if (s.skipped.size > 5) Text("and ${s.skipped.size - 5} more", style = MaterialTheme.typography.bodySmall)
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(onClick = { open(context, s.uri, s.mime) }) { Text("Open") }
-            OutlinedButton(onClick = { share(context, s.uri, s.mime) }) { Text("Share") }
-            TextButton(onClick = StackJob::reset) { Text("New stack") }
+            Button(onClick = { open(context, s.picture) }) { Text("Open") }
+            OutlinedButton(onClick = { share(context, s.picture) }) { Text("Share") }
         }
+        s.video?.let { video ->
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = { open(context, video) }) { Text("Play video") }
+                OutlinedButton(onClick = { share(context, video) }) { Text("Share video") }
+            }
+        }
+        TextButton(onClick = StackJob::reset) { Text("New stack") }
     }
 }
 
-private fun open(context: Context, uri: Uri, mime: String) {
-    val view = Intent(Intent.ACTION_VIEW).setDataAndType(uri, mime).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+private fun open(context: Context, file: Saved) {
+    val view = Intent(Intent.ACTION_VIEW).setDataAndType(file.uri, file.mime).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
     try {
         context.startActivity(view)
     } catch (_: ActivityNotFoundException) {
@@ -381,7 +441,7 @@ private fun open(context: Context, uri: Uri, mime: String) {
     }
 }
 
-private fun share(context: Context, uri: Uri, mime: String) {
-    val send = Intent(Intent.ACTION_SEND).setType(mime).putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+private fun share(context: Context, file: Saved) {
+    val send = Intent(Intent.ACTION_SEND).setType(file.mime).putExtra(Intent.EXTRA_STREAM, file.uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
     context.startActivity(Intent.createChooser(send, "Share"))
 }

@@ -39,6 +39,9 @@ object Native {
     /** A stack saved with [stackSave]; 0 if it cannot be loaded. */
     external fun stackLoad(path: String): Long
 
+    /** Memory decoded photos may use while waiting to be added (1 GB unless set); more lets more cores decode. */
+    external fun stackSetDecodeMemory(handle: Long, bytes: Long)
+
     /** `{"mode", "frames", "width", "height", "batch", "note"}`; `batch` is how many files to add at once. */
     external fun stackInfo(handle: Long): String
 
@@ -59,4 +62,32 @@ object Native {
     external fun stackWrite(handle: Long, path: String, format: String, quality: Int, orientation: Int): String
 
     external fun stackFree(handle: Long)
+
+    // Video of the stack growing. Once a photo is in: videoSize, set up the encoder, stackVideoStart.
+    // After that each photo stackAdd adds leaves a frame waiting for stackVideoNext.
+
+    /** `{"width", "height"}` of the video for photos of [width] x [height]; [shortSide] 2160 (4K) or 1080 (HD). */
+    external fun videoSize(width: Int, height: Int, shortSide: Int): String
+
+    /** Starts the video: the stack so far is its first frame, waiting for [stackVideoNext]. */
+    external fun stackVideoStart(handle: Long, width: Int, height: Int): String
+
+    /** Video frames waiting for [stackVideoNext]. */
+    external fun stackVideoWaiting(handle: Long): Int
+
+    /**
+     * Writes the next waiting frame, or the last one [again], into an encoder input image's YUV 4:2:0
+     * planes (direct buffers). Returns null when written, otherwise why not.
+     */
+    external fun stackVideoNext(
+        handle: Long,
+        y: java.nio.ByteBuffer,
+        yRowStride: Int,
+        yPixelStride: Int,
+        u: java.nio.ByteBuffer,
+        v: java.nio.ByteBuffer,
+        uvRowStride: Int,
+        uvPixelStride: Int,
+        again: Boolean,
+    ): String?
 }
