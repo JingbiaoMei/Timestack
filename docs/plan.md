@@ -44,24 +44,28 @@ and the [stacking strategy](https://github.com/JingbiaoMei/TimelapseStudio/blob/
      - Checked on the S22 Ultra (2026-12-18): 4K at 30 fps and HD at 60 fps both came out as
        designed (H.264 High, BT.709 limited range, 2 s on the finished picture), and the last frame
        matches the still (mean difference 1.7 levels of 255). 60 photos with a 4K video took 18.4 s
-       with the app on screen; finishing the video took 1.3 s of that.
+       with the app on screen; finishing the video took 1.3 s of that. The same checks passed on the
+       OnePlus 15 (2026-12-21), whose encoder is Qualcomm's (mean difference 1.5 levels); there the
+       stack with a 4K video took 8.3 s. Timings are under "Measured speeds".
      - Decoding is a pipeline: one decoder per core takes the next photo as soon as it is free, and
        photos are added in order as soon as they are ready, instead of in batches that wait for
        their slowest core. The memory for decoded photos is an eighth of the phone's RAM (512 MB
-       to 2 GB); the 1 GB used before let only 6 photos of 51 MP decode at once. Its speed on a
-       phone, against the 12.5 to 14 s of batches on the S22 Ultra, is still to be timed with the
-       app on screen.
+       to 2 GB); the 1 GB used before let only 6 photos of 51 MP decode at once. It has not been
+       timed against the batches on the same phone: the S22 Ultra took 12.5 to 14 s with batches,
+       and the OnePlus 15 never ran them.
    - Moved to v2: median. It needs every frame at once, so it is done strip by strip, like the
      sigma-clipped mean.
    - A locked phone is slower: Android then treats the app as a background service and, on the
      S22 Ultra, runs it on cores 0 to 6, without the fast X2 core (and probably at lower clocks).
-     The same stacks took 24 to 61 s locked, against 18 s on screen. The wake lock is held, so the
-     phone is not sleeping. Worth timing on the OnePlus 15, and telling users to keep the app open
-     for speed.
+     Lighten took 24 to 40 s locked, against 12.5 to 14 s on screen, and 61 s with a 4K video
+     against 18 s. The wake lock is held, so the phone is not sleeping. The OnePlus 15 lets background work use all 8 cores, and a locked stack
+     was only about 15% slower there (6.8 s against 5.7 to 6.0 s). Worth telling S22-class users to
+     keep the app open.
    - Saving a TIFF is slow because of the gallery, not the copy: on the S22 Ultra copying the
      214 MB mean TIFF took 0.3 s, and making it visible in the gallery 15.4 s (Android reads the
-     file then). Writing it straight into the gallery would not help. Instead, the result could be
-     shown while the gallery finishes.
+     file then). Writing it straight into the gallery would not help. On the OnePlus 15 the same
+     step took 0.2 s for a 116 MB TIFF, so the slow scan is the S22 Ultra's (or Samsung's). There,
+     the result could be shown while the gallery finishes.
    - Possible speed-up: reuse decode buffers instead of allocating 150 MB per photo.
 3. **v2: nightscapes from raw files.**
    - Star detection, triangle matching and a similarity or homography fit.
@@ -114,8 +118,9 @@ What the OnePlus 15 showed:
 - **Camera2:** every camera allows RAW and manual control at the top support level ("level 3"),
   with exposures up to **30 s** and ISO up to 6400 (16000 on the telephoto). The 50 MP sensors are
   offered at 12.6 MP (4096 x 3072). Shooting inside the app is possible on this phone.
-- **Heat:** the 5-minute heat test ran without problems (the numbers are still on the phone:
-  `scripts/phone_test.sh --fetch`).
+- **Heat:** in the 5-minute heat test each 61 MP warp went from 150 ms to 159 ms (6% slower),
+  Android never reported any thermal status, and the battery warmed from 28.1 to 31.9 C. The S22
+  Ultra lost a third of its speed in the same test.
 
 What the S22 Ultra showed:
 
@@ -129,6 +134,25 @@ What the S22 Ultra showed:
   the highest ISO 3200. The 108 MP main camera is only offered at 12 MP (4000 x 3000). Samsung's own
   camera app goes far longer, but other apps cannot. On this phone, shooting inside the app would be
   far worse than importing.
+
+### v1 in the app
+
+60 JPEGs of 51 MP (9504 x 5346), stacked by the app from its `stack-input` folder with
+`scripts/phone_stack.sh`; time from start to the picture saved in the gallery. The S22 Ultra stacked
+60 different photos of one sequence (2026-12-12 with batches, 2026-12-18 with the pipeline); the
+OnePlus 15 stacked 60 copies of one of them (2026-12-21, over a link too slow to copy 818 MB), which
+costs the same to decode.
+
+| Run | OnePlus 15 | S22 Ultra |
+|---|---|---|
+| Lighten, JPEG | 5.7 to 6.0 s (12 photos/s) | 12.5 to 14.1 s (batches) |
+| Lighten with a 4K 30 fps video | 8.3 s | 18.4 s |
+| Lighten with an HD 60 fps video | 6.8 s | |
+| Comet trails (length 10) | 6.3 s | 13 to 14 s (batches) |
+| Mean, 16-bit TIFF | 8.0 s (writing 2.1 s, gallery 0.2 s) | 28 to 35 s (gallery about 15 s) |
+| Lighten, phone locked | 6.8 s | 24 to 40 s (61 s with a 4K video) |
+
+The OnePlus 15 is two to three times as fast as the S22 Ultra here.
 
 ## Open questions
 

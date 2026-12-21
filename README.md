@@ -43,9 +43,9 @@ The reasoning behind the plan is in [docs/plan.md](docs/plan.md).
    place. The video is saved in **Movies/NightStack** with the same name (`.mp4`).
 
 A photo that cannot be read, or has a different size from the first, is skipped and listed. On a
-Galaxy S22 Ultra, 60 photos of 51 MP stack in about 14 s, or 18 s with a 4K video, with the app on
-screen. Stacking is slower with the phone locked, because Android then keeps the app off the fastest
-core: the same stack took 24 to 61 s.
+OnePlus 15, 60 photos of 51 MP stack in about 6 s (8 s with a 4K video), and in 7 s with the phone
+locked. On a Galaxy S22 Ultra they take about 14 s (18 s with a 4K video) with the app on screen;
+locked, the same stack took 24 to 40 s, because Android then keeps the app off its fastest core.
 
 The video keeps the photos' shape up to 16:9 (wider photos are cropped to 16:9), 2160 pixels high
 for 4K or 1080 for HD, and is never larger than the photos. It is H.264 in an MP4, made by the phone's
