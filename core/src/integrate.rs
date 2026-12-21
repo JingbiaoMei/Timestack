@@ -57,11 +57,16 @@ pub(crate) fn clipped_mean(values: &[f32], kappa: f32, passes: u32) -> f32 {
 }
 
 /// Mean of the values within `kappa` robust standard deviations of their median, the deviation
-/// taken from the median absolute deviation (times 1.4826; at least 1). Unlike the kappa-sigma
-/// clipping above, one satellite among a handful of frames cannot widen the spread enough to hide
-/// itself: with N values, a lone outlier lies at most (N - 1) / sqrt(N) standard deviations from
-/// the plain mean, which never reaches 2.5 for 7 frames or fewer. `values` is used as scratch.
-pub fn median_clipped_mean(values: &mut [f32], kappa: f32) -> f32 {
+/// taken from the median absolute deviation (times 1.4826) but never below `noise`. Unlike the
+/// kappa-sigma clipping above, one satellite among a handful of frames cannot widen the spread
+/// enough to hide itself: with N values, a lone outlier lies at most (N - 1) / sqrt(N) standard
+/// deviations from the plain mean, which never reaches 2.5 for 7 frames or fewer.
+///
+/// `noise` gives the standard deviation the frames' noise alone has at a brightness. A spread
+/// measured from a handful of values is often far smaller than that and would reject good values
+/// (a quarter of the frames' worth with 3 frames); with `noise` as its floor, about 1 good value in
+/// 300 is lost at kappa 3. `values` is used as scratch.
+pub fn median_clipped_mean(values: &mut [f32], kappa: f32, noise: impl Fn(f32) -> f32) -> f32 {
     let n = values.len();
     if n == 0 {
         return 0.0;
@@ -100,7 +105,7 @@ pub fn median_clipped_mean(values: &mut [f32], kappa: f32) -> f32 {
             above += 1;
         }
     }
-    let limit = kappa * (1.4826 * mad).max(1.0);
+    let limit = kappa * (1.4826 * mad).max(noise(median)).max(1.0);
     // The values kept are a run of the sorted values.
     let lo = values.partition_point(|&v| v < median - limit);
     let hi = values.partition_point(|&v| v <= median + limit);
@@ -114,11 +119,12 @@ pub fn median_clipped_mean(values: &mut [f32], kappa: f32) -> f32 {
 /// and standard deviation of the others (leave one out, so an outlier cannot hide by widening the
 /// spread), rejecting up to a quarter of the values; this is a few passes over the values. Fewer
 /// values than that give too rough a standard deviation, so [`median_clipped_mean`] is used.
-/// `values` is used as scratch.
-pub fn robust_mean(values: &mut [f32], kappa: f32) -> f32 {
+/// Either way the standard deviation is never taken below `noise`, the frames' own noise by
+/// brightness (see [`median_clipped_mean`]). `values` is used as scratch.
+pub fn robust_mean(values: &mut [f32], kappa: f32, noise: impl Fn(f32) -> f32) -> f32 {
     let n = values.len();
     if n < 7 {
-        return median_clipped_mean(values, kappa);
+        return median_clipped_mean(values, kappa, noise);
     }
     let mut len = n;
     for _ in 0..n / 4 {
@@ -140,7 +146,7 @@ pub fn robust_mean(values: &mut [f32], kappa: f32) -> f32 {
             let v = kept[i] as f64;
             let m = (sum - v) / (len - 1) as f64;
             let ss = squares - (v - mean).powi(2) - (len - 1) as f64 * (m - mean).powi(2);
-            (m, (ss.max(0.0) / (len - 2) as f64).sqrt().max(1.0))
+            (m, (ss.max(0.0) / (len - 2) as f64).sqrt().max(noise(m as f32) as f64).max(1.0))
         };
         let (m_hi, sd_hi) = without(hi);
         let (m_lo, sd_lo) = without(lo);
@@ -186,21 +192,21 @@ mod tests {
         let mut values = [1000.0, 1010.0, 990.0, 1005.0, 995.0, 1002.0, 40000.0];
         // Plain kappa-sigma clipping cannot reject it: 7 values, kappa 2.5.
         assert!(clipped_mean(&values, 2.5, 3) > 6000.0);
-        let m = median_clipped_mean(&mut values, 3.0);
+        let m = median_clipped_mean(&mut values, 3.0, |_| 1.0);
         assert!((m - 1000.3).abs() < 1.0, "got {m}");
         let mut two = [100.0, 300.0];
-        assert_eq!(median_clipped_mean(&mut two, 3.0), 200.0);
+        assert_eq!(median_clipped_mean(&mut two, 3.0, |_| 1.0), 200.0);
         let mut same = [7.0; 6];
-        assert_eq!(median_clipped_mean(&mut same, 3.0), 7.0);
+        assert_eq!(median_clipped_mean(&mut same, 3.0, |_| 1.0), 7.0);
         let mut even = [10.0, 12.0, 11.0, 13.0, 9.0, 500.0];
-        assert!((median_clipped_mean(&mut even, 3.0) - 11.0).abs() < 1e-4);
+        assert!((median_clipped_mean(&mut even, 3.0, |_| 1.0) - 11.0).abs() < 1e-4);
     }
 
     #[test]
     fn robust_mean_drops_outliers_at_any_count() {
         // 7 values: one satellite.
         let mut seven = [1000.0, 1010.0, 990.0, 1005.0, 995.0, 1002.0, 40000.0];
-        assert!((robust_mean(&mut seven, 3.0) - 1000.33).abs() < 0.1);
+        assert!((robust_mean(&mut seven, 3.0, |_| 1.0) - 1000.33).abs() < 0.1);
         // 20 values with noise, a plane and a dark dropout.
         let mut twenty: Vec<f32> = (0..20).map(|i| 2000.0 + ((i * 37) % 11) as f32 * 4.0 - 20.0).collect();
         let clean = twenty.iter().sum::<f32>() / 20.0;
@@ -208,14 +214,34 @@ mod tests {
         dirty[3] = 30000.0;
         dirty[11] = 100.0;
         let kept_mean = (clean * 20.0 - twenty[3] - twenty[11]) / 18.0;
-        assert!((robust_mean(&mut dirty, 3.0) - kept_mean).abs() < 0.01);
+        assert!((robust_mean(&mut dirty, 3.0, |_| 1.0) - kept_mean).abs() < 0.01);
         // Nothing to reject: the plain mean.
-        assert!((robust_mean(&mut twenty, 3.0) - clean).abs() < 0.01);
+        assert!((robust_mean(&mut twenty, 3.0, |_| 1.0) - clean).abs() < 0.01);
         // Fewer than 7 goes through the median.
         let mut five = [10.0, 11.0, 9.0, 10.0, 900.0];
-        assert!((robust_mean(&mut five, 3.0) - 10.0).abs() < 1e-4);
+        assert!((robust_mean(&mut five, 3.0, |_| 1.0) - 10.0).abs() < 1e-4);
         let mut flat = [42.0f32; 30];
-        assert_eq!(robust_mean(&mut flat, 3.0), 42.0);
+        assert_eq!(robust_mean(&mut flat, 3.0, |_| 1.0), 42.0);
+    }
+
+    #[test]
+    fn the_noise_floor_keeps_good_values_and_still_drops_satellites() {
+        // Three frames, noise 30: 1060 is two standard deviations out, but the three values alone
+        // look far tighter than that.
+        let mut values = [1000.0, 1003.0, 1060.0];
+        assert!((median_clipped_mean(&mut values, 3.0, |_| 1.0) - 1001.5).abs() < 1e-3);
+        let mut values = [1000.0, 1003.0, 1060.0];
+        assert!((median_clipped_mean(&mut values, 3.0, |_| 30.0) - 1021.0).abs() < 1e-3);
+        let mut values = [1000.0, 1003.0, 9000.0];
+        assert!((median_clipped_mean(&mut values, 3.0, |_| 30.0) - 1001.5).abs() < 1e-3);
+        // The floor is asked for at the pixel's brightness.
+        let mut values = [1000.0, 1003.0, 1060.0];
+        assert!((median_clipped_mean(&mut values, 3.0, |level| if level > 900.0 { 30.0 } else { 1.0 }) - 1021.0).abs() < 1e-3);
+        // Leave one out, from 7 values: the same.
+        let mut seven = [1000.0, 1003.0, 997.0, 1001.0, 999.0, 1002.0, 1075.0];
+        assert!((robust_mean(&mut seven, 3.0, |_| 30.0) - 1011.0).abs() < 1e-3);
+        let mut seven = [1000.0, 1003.0, 997.0, 1001.0, 999.0, 1002.0, 9000.0];
+        assert!((robust_mean(&mut seven, 3.0, |_| 30.0) - 1000.333).abs() < 1e-2);
     }
 
     #[test]

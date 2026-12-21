@@ -234,16 +234,21 @@ pub fn refine(reference: &[Star], frame: &[Star], start: &Homography, p: &Params
 
 fn refine_with(rp: &[Point], fp: &[Point], grid: &Grid, mut t: Homography, p: &Params) -> Result<Alignment, String> {
     let residual = |t: &Homography, m: &(usize, usize, f64)| distance(t.apply(rp[m.0]), fp[m.1]);
-    for round in 0..4 {
+    let median = |d: &mut Vec<f64>| {
+        d.sort_by(f64::total_cmp);
+        d.get(d.len() / 2).copied()
+    };
+    for round in 0..6 {
         let matched = pairs(rp, fp, grid, &t);
         // Fit only the pairs the transform already fits well. The first round allows for a rough
-        // guess (three times the median distance); later rounds keep to `fit`.
+        // guess (three times the median distance, at least `fit`). Later rounds keep to three
+        // times the median distance of the pairs within `fit` (at least half a pixel): stars fit to
+        // a tenth or two of a pixel, so points on the ground, which in neighbouring frames sit a
+        // pixel or so from where the sky's motion puts them, drop out round by round.
         let limit = if round == 0 {
-            let mut d: Vec<f64> = matched.iter().map(|m| m.2).collect();
-            d.sort_by(f64::total_cmp);
-            d.get(d.len() / 2).map_or(p.fit, |m| (3.0 * m).max(p.fit))
+            median(&mut matched.iter().map(|m| m.2).collect()).map_or(p.fit, |m| (3.0 * m).max(p.fit))
         } else {
-            p.fit
+            median(&mut matched.iter().map(|m| m.2).filter(|&d| d <= p.fit).collect()).map_or(p.fit, |m| (3.0 * m).clamp(MIN_FIT, p.fit))
         };
         let good: Vec<&(usize, usize, f64)> = matched.iter().filter(|m| m.2 <= limit).collect();
         let from: Vec<Point> = good.iter().map(|m| rp[m.0]).collect();
@@ -298,6 +303,9 @@ pub fn align_sequence(frames: &[Vec<Star>], reference: usize, p: &Params) -> Vec
     }
     out
 }
+
+/// The closest the refinement ever keeps to: centroids of faint stars wander by a few tenths.
+const MIN_FIT: f64 = 0.5;
 
 /// Within this many pixels, a point in the first, reference and last frames is the same point.
 const STILL: f64 = 1.0;

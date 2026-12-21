@@ -70,9 +70,11 @@ and the [stacking strategy](https://github.com/JingbiaoMei/TimelapseStudio/blob/
 3. **v2: nightscapes from raw files.** Started 2026-12-21. A nightscape is 10 to 30 frames of the
    same view from a tripod; the sky turns between frames and the ground does not, so the two are
    stacked apart and joined along the horizon. The pipeline:
-   1. **Develop** each raw to linear camera RGB with rawler: black and white levels, PPG demosaic,
-      the camera's default crop. White balance and the colour matrix are left for the result, so
-      bright stars keep their headroom. Each developed frame goes to the app's cache as 16-bit
+   1. **Develop** each raw to linear camera RGB: rawler decodes it; for Bayer sensors the engine
+      applies the black and white levels and demosaics in 16-bit integers itself (Malvar, He and
+      Cutler's filter, on white-balanced values), cropped to the camera's default area; other
+      sensors go through rawler's develop. White balance and the colour matrix are left for the
+      result, so bright stars keep their headroom. Each developed frame goes to the app's cache as 16-bit
       (366 MB for 61 MP), so memory holds one frame at a time.
    2. **Find stars** on a 2x2-binned luminance image: subtract the background (a median per tile,
       interpolated), smooth lightly, keep local maxima above 5 sigma of the local noise, and
@@ -85,9 +87,8 @@ and the [stacking strategy](https://github.com/JingbiaoMei/TimelapseStudio/blob/
       lights on the ground do not move with the sky and drop out as outliers. Wide-angle distortion
       gets a correction (a low-order polynomial or a grid of homographies) if residuals show it.
    4. **Stack in strips:** for each band of rows, read the rows each frame needs from the cache, warp
-      them onto the reference and take the sigma-clipped mean (the sky); take the sigma-clipped
-      mean of the same rows unwarped (the ground). This needs a few MB per frame. Median comes here
-      too.
+      them onto the reference and take the mean without outliers (the sky); take the same mean of
+      the same rows unwarped (the ground). This needs a few MB per frame. Median comes here too.
    5. **Join and save:** blend sky and ground with a feathered mask, apply white balance and the
       colour matrix, and save a 16-bit TIFF, or a linear DNG that Lightroom develops like a raw
       (rawler writes DNG).
@@ -120,11 +121,39 @@ and the [stacking strategy](https://github.com/JingbiaoMei/TimelapseStudio/blob/
      tested against the others (leave one out); below that the spread is taken around the median.
    - **Real frames** (Sony A7CR at 35 mm and 150 mm, from Turkey, not a proper nightscape
      sequence): 500 stars a frame, matched at 0.3 to 1 px; stars in the stack are as narrow as in
-     one frame (FWHM 5.1 against 5.2 px). Developing a 61 MP raw with rawler takes 3 to 4 s on the
-     desktop, too slow for a phone: a demosaic straight to 16-bit, in strips, is the next speed-up.
+     one frame (FWHM 5.1 against 5.2 px).
+
+   Progress on 2026-12-22, speed and synthetic tests:
+   - **Our own demosaic.** rawler's develop works in 32-bit floats through several frame-sized
+     copies: 0.5 to 0.9 s for a 61 MP A7CR frame on the desktop, after a 0.1 s decode. Levels and
+     a Malvar-He-Cutler demosaic in 16-bit integers, with one padded copy, take the whole develop
+     (decode included) to 0.12 s. On a Turkey frame the stars agree with rawler's PPG: the same
+     494 of 500 found, 0.03 px apart (median), FWHM 5.16 against 5.21 px, flux within 1%.
+     Demosaicing on white-balanced values keeps the gradient correction from mixing up colours of
+     different strength; the balance comes back out afterwards. Tests: flat colour comes back
+     exactly in all four Bayer patterns at odd and even crops; a star's centre moves by under
+     0.03 px.
+   - **TIFF strips compressed on all cores:** 3.7 s to 0.6 s for a 61 MP 16-bit TIFF, the same size,
+     read back identically by ffmpeg. v1's mean TIFF uses the same writer.
+   - **A noise floor for the clipping.** A synthetic test showed the robust mean losing 5 to 25%
+     of the frames' worth (75% left with 3 frames, 84% with 7, 93% with 20): a spread measured from
+     a few values per pixel is often too small, so good values get rejected. Each strip now
+     measures its noise by brightness (the median difference between two frames over many pixels,
+     a line of variance against level), and the clipping never assumes less spread than that.
+     Efficiency is now 95 to 98% at every count; satellites go as before.
+   - **Tighter refinement.** An end-to-end synthetic test (a 14 mm wide-angle sky turning 0.5
+     degrees a frame through an RGGB sensor with shot and read noise, a checkered ground that
+     makes 60-odd false stars per frame, a satellite) found the frames next to the reference worst
+     aligned, up to 0.6 px off: the sky moves only 1.5 px between them, so ground points still fell
+     within the 2 px fit. Refinement now keeps to three times the median residual (0.5 to 2 px), and
+     every frame lines up within 0.12 px of the true motion. The same test checks that stars stay
+     as sharp as in one frame, noise drops by the square root of the frame count, the satellite
+     goes and lights on the ground keep their brightness.
+   - **Three Turkey frames start to end: 14.4 s before, 5.2 s now** on the desktop: develop 0.37 s
+     a frame, stack 2.3 s, both TIFFs and previews 1.6 s.
    - Still to do for v2.1: a real nightscape sequence (10 or more frames of one view, with ground)
      to check the whole result and the join along a mask; hot pixels in the ground stack (they do
-     not move, so clipping keeps them).
+     not move, so clipping keeps them); the engine's timings on the OnePlus 15.
 4. **Later:** shooting inside the app. Step 0 says it is worth it on the OnePlus 15 (30 s exposures
    through Camera2) but not on the S22 Ultra (0.1 s).
 

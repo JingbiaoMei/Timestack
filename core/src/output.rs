@@ -1,12 +1,12 @@
 //! Writing results: JPEG to view and share, 16-bit TIFF to edit further.
 
 use std::fs::File;
-use std::io::{BufWriter, Write};
+use std::io::{BufWriter, Seek, SeekFrom, Write};
 use std::path::Path;
 
+use flate2::write::ZlibEncoder;
 use jpeg_encoder::{ColorType, Encoder, SamplingFactor};
-use tiff::encoder::{Compression, DeflateLevel, TiffEncoder, colortype};
-use tiff::tags::{Predictor, Tag};
+use rayon::prelude::*;
 
 use crate::image::Rgb;
 
@@ -28,26 +28,125 @@ fn jpeg_size(img: &Rgb<u8>) -> Result<(u16, u16), String> {
     }
 }
 
+/// Rows per TIFF strip: strips are compressed in parallel.
+const STRIP_ROWS: usize = 32;
+
 /// Saves `img` as a 16-bit RGB TIFF, compressed without loss (Deflate with a horizontal predictor).
 /// `orientation` is the EXIF/TIFF orientation of the source photos (1 = upright), so viewers turn the
 /// picture the same way as the photos.
+///
+/// The strips are compressed on all cores, a batch at a time, and written in order, so memory stays
+/// at a few strips beyond the picture itself.
 pub fn write_tiff16(img: &Rgb<u16>, path: &Path, orientation: u16) -> Result<(), String> {
-    if img.data.len() != img.width * img.height * 3 {
-        return Err(format!("{} samples for a {}x{} RGB image", img.data.len(), img.width, img.height));
+    let (w, h) = (img.width, img.height);
+    if img.data.len() != w * h * 3 || w == 0 || h == 0 {
+        return Err(format!("{} samples for a {}x{} RGB image", img.data.len(), w, h));
     }
-    let err = |e: String| format!("saving the TIFF: {e}");
-    let mut w = BufWriter::with_capacity(1 << 20, File::create(path).map_err(|e| err(e.to_string()))?);
-    let mut encoder = TiffEncoder::new(&mut w)
-        .map_err(|e| err(e.to_string()))?
-        .with_compression(Compression::Deflate(DeflateLevel::Fast))
-        .with_predictor(Predictor::Horizontal);
-    let mut image = encoder.new_image::<colortype::RGB16>(img.width as u32, img.height as u32).map_err(|e| err(e.to_string()))?;
+    if w > u32::MAX as usize || h > u32::MAX as usize {
+        return Err(format!("a TIFF cannot hold a {w}x{h} image"));
+    }
+    let err = |e: std::io::Error| format!("saving the TIFF: {e}");
+    let mut out = BufWriter::with_capacity(1 << 20, File::create(path).map_err(err)?);
+    // Header: little-endian, TIFF 42, the directory's offset (filled in at the end).
+    out.write_all(b"II\x2a\x00\x00\x00\x00\x00").map_err(err)?;
+    let mut at: u64 = 8;
+    let strips = h.div_ceil(STRIP_ROWS);
+    let (mut offsets, mut counts) = (Vec::with_capacity(strips), Vec::with_capacity(strips));
+    let batch = rayon::current_num_threads().max(1) * 2;
+    for first in (0..strips).step_by(batch) {
+        let packed: Vec<Vec<u8>> = (first..(first + batch).min(strips)).into_par_iter().map(|s| deflate_strip(img, s * STRIP_ROWS, ((s + 1) * STRIP_ROWS).min(h))).collect();
+        for bytes in packed {
+            offsets.push(at);
+            counts.push(bytes.len() as u64);
+            out.write_all(&bytes).map_err(err)?;
+            at += bytes.len() as u64;
+        }
+    }
+    // Values too long for a directory entry, then the directory, each on an even offset.
+    let too_big = || "saving the TIFF: over 4 GB, too big for a TIFF".to_string();
+    // `tail` is written from `at` on.
+    let mut tail = Vec::new();
+    if at % 2 == 1 {
+        tail.push(0);
+    }
+    let base = at;
+    let place = |tail: &mut Vec<u8>, bytes: &[u8]| -> u64 {
+        let offset = base + tail.len() as u64;
+        tail.extend_from_slice(bytes);
+        if tail.len() % 2 == 1 {
+            tail.push(0);
+        }
+        offset
+    };
+    let le32 = |v: &[u64]| -> Option<Vec<u8>> { v.iter().map(|&x| u32::try_from(x).ok().map(u32::to_le_bytes)).collect::<Option<Vec<_>>>().map(|v| v.concat()) };
+    let bits = place(&mut tail, &[16, 0, 16, 0, 16, 0]);
+    let resolution = place(&mut tail, &[72, 0, 0, 0, 1, 0, 0, 0]);
+    let strip_offsets = if strips == 1 { offsets[0] } else { place(&mut tail, &le32(&offsets).ok_or_else(too_big)?) };
+    let strip_counts = if strips == 1 { counts[0] } else { place(&mut tail, &le32(&counts).ok_or_else(too_big)?) };
+    const SHORT: u16 = 3;
+    const LONG: u16 = 4;
+    const RATIONAL: u16 = 5;
+    // (tag, type, count, value or offset), in tag order.
+    let mut entries: Vec<(u16, u16, u32, u64)> = vec![
+        (256, LONG, 1, w as u64),
+        (257, LONG, 1, h as u64),
+        (258, SHORT, 3, bits),
+        (259, SHORT, 1, 8), // Deflate
+        (262, SHORT, 1, 2), // RGB
+        (273, LONG, strips as u32, strip_offsets),
+    ];
     if (2..=8).contains(&orientation) {
-        image.encoder().write_tag(Tag::Orientation, orientation).map_err(|e| err(e.to_string()))?;
+        entries.push((274, SHORT, 1, orientation as u64));
     }
-    image.write_data(&img.data).map_err(|e| err(e.to_string()))?;
-    drop(encoder);
-    w.flush().map_err(|e| err(e.to_string()))
+    entries.extend([
+        (277, SHORT, 1, 3),
+        (278, LONG, 1, STRIP_ROWS.min(h) as u64),
+        (279, LONG, strips as u32, strip_counts),
+        (282, RATIONAL, 1, resolution),
+        (283, RATIONAL, 1, resolution),
+        (284, SHORT, 1, 1), // samples interleaved
+        (296, SHORT, 1, 2), // inches
+        (317, SHORT, 1, 2), // horizontal predictor
+    ]);
+    let directory = base + tail.len() as u64;
+    tail.extend_from_slice(&(entries.len() as u16).to_le_bytes());
+    for (tag, kind, count, value) in entries {
+        let value = u32::try_from(value).map_err(|_| too_big())?;
+        tail.extend_from_slice(&tag.to_le_bytes());
+        tail.extend_from_slice(&kind.to_le_bytes());
+        tail.extend_from_slice(&count.to_le_bytes());
+        // A single SHORT sits in the first two bytes of the value field.
+        if kind == SHORT && count == 1 {
+            tail.extend_from_slice(&(value as u16).to_le_bytes());
+            tail.extend_from_slice(&[0, 0]);
+        } else {
+            tail.extend_from_slice(&value.to_le_bytes());
+        }
+    }
+    tail.extend_from_slice(&[0; 4]); // no further directories
+    let directory = u32::try_from(directory).map_err(|_| too_big())?;
+    out.write_all(&tail).map_err(err)?;
+    let mut file = out.into_inner().map_err(|e| err(e.into_error()))?;
+    file.seek(SeekFrom::Start(4)).map_err(err)?;
+    file.write_all(&directory.to_le_bytes()).map_err(err)?;
+    file.flush().map_err(err)
+}
+
+/// Rows `y0..y1`, each sample replaced by its difference from the one to its left (the TIFF
+/// horizontal predictor), little-endian and zlib-compressed.
+fn deflate_strip(img: &Rgb<u16>, y0: usize, y1: usize) -> Vec<u8> {
+    let row = img.width * 3;
+    let mut raw = Vec::with_capacity((y1 - y0) * row * 2);
+    for y in y0..y1 {
+        let line = &img.data[y * row..][..row];
+        for (i, &v) in line.iter().enumerate() {
+            let left = if i >= 3 { line[i - 3] } else { 0 };
+            raw.extend_from_slice(&v.wrapping_sub(left).to_le_bytes());
+        }
+    }
+    let mut z = ZlibEncoder::new(Vec::with_capacity(raw.len() / 2), flate2::Compression::fast());
+    z.write_all(&raw).expect("compressing into memory");
+    z.finish().expect("compressing into memory")
 }
 
 #[cfg(test)]
@@ -55,6 +154,7 @@ mod tests {
     use super::*;
     use crate::decode::decode_jpeg;
     use tiff::decoder::{Decoder, DecodingResult};
+    use tiff::tags::Tag;
 
     fn temp_path(name: &str) -> std::path::PathBuf {
         std::env::temp_dir().join(format!("nightstack-test-{}-{name}", std::process::id()))
@@ -79,20 +179,35 @@ mod tests {
         assert!(write_jpeg(&img, &temp_path("huge.jpg"), 90).unwrap_err().contains("cannot hold"));
     }
 
-    #[test]
-    fn tiff_round_trip_is_exact() {
-        let (w, h) = (37, 11);
-        let img = Rgb { width: w, height: h, data: (0..w * h * 3).map(|i| (i * 977 % 65536) as u16).collect() };
-        let path = temp_path("out.tif");
-        write_tiff16(&img, &path, 6).unwrap();
-        let mut decoder = Decoder::new(File::open(&path).unwrap()).unwrap();
-        assert_eq!(decoder.dimensions().unwrap(), (w as u32, h as u32));
-        assert_eq!(decoder.get_tag_u32(Tag::Orientation).unwrap(), 6);
+    fn read_tiff(path: &Path) -> (u32, u32, Option<u32>, Vec<u16>) {
+        let mut decoder = Decoder::new(File::open(path).unwrap()).unwrap();
+        let (w, h) = decoder.dimensions().unwrap();
+        let orientation = decoder.get_tag_u32(Tag::Orientation).ok();
         let data = match decoder.read_image().unwrap() {
             DecodingResult::U16(d) => d,
             _ => panic!("not 16-bit"),
         };
-        std::fs::remove_file(&path).unwrap();
-        assert_eq!(data, img.data);
+        (w, h, orientation, data)
+    }
+
+    #[test]
+    fn tiff_round_trip_is_exact() {
+        // One strip, several with a short last one, and a single row.
+        for (w, h, orientation) in [(37, 11, 6), (53, STRIP_ROWS * 3 + 5, 1), (5, 1, 8)] {
+            let img = Rgb { width: w, height: h, data: (0..w * h * 3).map(|i| (i * 977 % 65536) as u16).collect() };
+            let path = temp_path(&format!("out-{w}x{h}.tif"));
+            write_tiff16(&img, &path, orientation).unwrap();
+            let (rw, rh, ro, data) = read_tiff(&path);
+            std::fs::remove_file(&path).unwrap();
+            assert_eq!((rw, rh), (w as u32, h as u32));
+            assert_eq!(ro, (orientation != 1).then_some(orientation as u32));
+            assert_eq!(data, img.data);
+        }
+    }
+
+    #[test]
+    fn tiff_refuses_a_wrong_size() {
+        let img = Rgb { width: 4, height: 4, data: vec![0u16; 47] };
+        assert!(write_tiff16(&img, &temp_path("bad.tif"), 1).is_err());
     }
 }

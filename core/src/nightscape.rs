@@ -161,10 +161,85 @@ fn warp_rows(band: &[u16], b0: usize, w: usize, h: usize, t: &Homography, y0: us
     (values, have)
 }
 
-/// Mean without outliers ([`robust_mean`]) per sample of the frames that have each pixel; a pixel
-/// no frame has is black.
+/// How noisy one frame is by brightness, per colour: variance = `slope` x level + `offset` (shot
+/// noise grows with the light, read noise does not).
+#[derive(Clone, Copy, Debug)]
+struct Noise {
+    slope: [f32; 3],
+    offset: [f32; 3],
+}
+
+impl Noise {
+    /// Too little to go on: a standard deviation of 1 everywhere.
+    const UNKNOWN: Noise = Noise { slope: [0.0; 3], offset: [1.0; 3] };
+
+    fn sd(&self, c: usize, level: f32) -> f32 {
+        (self.slope[c] * level.max(0.0) + self.offset[c]).max(1.0).sqrt()
+    }
+
+    /// Measured on a strip from the difference between two frames at every few pixels: binned by
+    /// brightness, each bin's spread taken from its median absolute difference (so satellites and
+    /// stars that moved barely count), and a line fitted to the bins.
+    fn measure(frames: &[(&[u16], Option<&[bool]>)], pixels: usize) -> Noise {
+        const STEP: usize = 5;
+        const BINS: usize = 128;
+        const ENOUGH: usize = 64;
+        if frames.len() < 2 {
+            return Noise::UNKNOWN;
+        }
+        let fits: Vec<(f32, f32)> = (0..3)
+            .into_par_iter()
+            .map(|c| {
+                let mut bins: Vec<Vec<f32>> = vec![Vec::new(); BINS];
+                let mut level_sums = [0f64; BINS];
+                for p in (0..pixels).step_by(STEP) {
+                    let mut two = frames.iter().filter(|(_, have)| have.is_none_or(|h| h[p])).map(|(v, _)| v[p * 3 + c] as f32);
+                    let (Some(a), Some(b)) = (two.next(), two.next()) else { continue };
+                    let level = (a + b) / 2.0;
+                    // Bins on the square root of the level, as wide as the noise there grows.
+                    let bin = ((level.sqrt() * 0.5) as usize).min(BINS - 1);
+                    bins[bin].push((a - b).abs());
+                    level_sums[bin] += level as f64;
+                }
+                // Weighted least squares of variance on level; a bin's variance is as uncertain as
+                // its square, over its count.
+                let (mut sw, mut sx, mut sy, mut sxx, mut sxy) = (0f64, 0f64, 0f64, 0f64, 0f64);
+                for (bin, diffs) in bins.iter_mut().enumerate() {
+                    if diffs.len() < ENOUGH {
+                        continue;
+                    }
+                    let mid = diffs.len() / 2;
+                    let median = *diffs.select_nth_unstable_by(mid, f32::total_cmp).1 as f64;
+                    // The difference of two frames has twice one frame's variance.
+                    let variance = (1.4826 * median).powi(2) / 2.0;
+                    let level = level_sums[bin] / diffs.len() as f64;
+                    let w = diffs.len() as f64 / variance.max(1.0).powi(2);
+                    (sw, sx, sy, sxx, sxy) = (sw + w, sx + w * level, sy + w * variance, sxx + w * level * level, sxy + w * level * variance);
+                }
+                if sw == 0.0 {
+                    return (0.0, 1.0);
+                }
+                let det = sw * sxx - sx * sx;
+                let (mut slope, mut offset) = if det > 1e-9 * sw * sxx { ((sw * sxy - sx * sy) / det, (sxx * sy - sx * sxy) / det) } else { (0.0, sy / sw) };
+                if offset < 0.0 {
+                    // No read noise to see: a line through zero.
+                    (slope, offset) = (if sxx > 0.0 { sxy / sxx } else { 0.0 }, 0.0);
+                }
+                if slope < 0.0 {
+                    (slope, offset) = (0.0, sy / sw);
+                }
+                (slope as f32, offset as f32)
+            })
+            .collect();
+        Noise { slope: std::array::from_fn(|c| fits[c].0), offset: std::array::from_fn(|c| fits[c].1) }
+    }
+}
+
+/// Mean without outliers ([`robust_mean`]) per sample of the frames that have each pixel, with the
+/// strip's own noise ([`Noise`]) as the least spread; a pixel no frame has is black.
 fn combine(frames: &[(&[u16], Option<&[bool]>)], kappa: f32, out: &mut [u16], mut counts: Option<&mut [u8]>) {
     const CHUNK: usize = 2048;
+    let noise = Noise::measure(frames, out.len() / 3);
     let combine_chunk = |ci: usize, chunk: &mut [u16], count: Option<&mut [u8]>| {
         let mut values = [0f32; MAX_FRAMES];
         let mut count = count;
@@ -178,7 +253,7 @@ fn combine(frames: &[(&[u16], Option<&[bool]>)], kappa: f32, out: &mut [u16], mu
                         n += 1;
                     }
                 }
-                px[c] = if n == 0 { 0 } else { (robust_mean(&mut values[..n], kappa) + 0.5) as u16 };
+                px[c] = if n == 0 { 0 } else { (robust_mean(&mut values[..n], kappa, |level| noise.sd(c, level)) + 0.5) as u16 };
                 if c == 0
                     && let Some(cnt) = count.as_deref_mut()
                 {
@@ -403,6 +478,238 @@ mod tests {
         // Every frame covers the middle; near the top corners the sky has moved out of some.
         assert_eq!(stacks.sky_frames.at(200, 150), n as u8);
         assert!(stacks.sky_frames.at(0, 0) < n as u8);
+    }
+
+    /// `n` frames of `pixels` pixels whose levels run from 300 to 40000, each value with noise of
+    /// variance `slope[c]` x level + `offset[c]`; every 97th pixel of frame 1 is a satellite.
+    fn noisy_frames(n: usize, pixels: usize, slope: [f64; 3], offset: [f64; 3], rng: &mut Rng) -> (Vec<Vec<u16>>, Vec<f64>) {
+        let level: Vec<f64> = (0..pixels).map(|p| 300.0 + 39700.0 * (p as f64 / pixels as f64).powi(2)).collect();
+        let frames = (0..n)
+            .map(|i| {
+                (0..pixels * 3)
+                    .map(|k| {
+                        let (p, c) = (k / 3, k % 3);
+                        if i == 1 && p % 97 == 0 {
+                            return 60000;
+                        }
+                        (level[p] + (slope[c] * level[p] + offset[c]).sqrt() * rng.normal()).round().clamp(0.0, 65535.0) as u16
+                    })
+                    .collect()
+            })
+            .collect();
+        (frames, level)
+    }
+
+    #[test]
+    fn noise_is_measured_by_brightness() {
+        let (slope, offset) = ([0.3, 0.5, 0.8], [400.0, 250.0, 900.0]);
+        let (frames, _) = noisy_frames(3, 200_000, slope, offset, &mut Rng(5));
+        let refs: Vec<(&[u16], Option<&[bool]>)> = frames.iter().map(|f| (f.as_slice(), None)).collect();
+        let noise = Noise::measure(&refs, 200_000);
+        for c in 0..3 {
+            for level in [500.0, 5000.0, 30000.0] {
+                let want = (slope[c] * level as f64 + offset[c]).sqrt();
+                let got = noise.sd(c, level) as f64;
+                assert!((got / want - 1.0).abs() < 0.06, "colour {c} at {level}: {got:.1} for {want:.1} ({noise:?})");
+            }
+        }
+        assert_eq!(Noise::measure(&refs[..1], 200_000).sd(0, 5000.0), 1.0);
+    }
+
+    #[test]
+    fn few_frames_keep_their_noise_reduction() {
+        // The stacked noise against the ideal (one frame's over the square root of the count): the
+        // spread of 3 to 8 values alone would throw away up to a quarter of the frames' worth.
+        let (slope, offset) = ([0.4; 3], [300.0; 3]);
+        for n in [3, 4, 5, 8] {
+            let pixels = 60_000;
+            let (frames, level) = noisy_frames(n, pixels, slope, offset, &mut Rng(17 + n as u64));
+            let refs: Vec<(&[u16], Option<&[bool]>)> = frames.iter().map(|f| (f.as_slice(), None)).collect();
+            let mut out = vec![0u16; pixels * 3];
+            combine(&refs, 3.0, &mut out, None);
+            let (mut ratio, mut count) = (0.0, 0.0);
+            for p in (0..pixels).filter(|p| p % 97 != 0) {
+                let ideal = (0.4 * level[p] + 300.0).sqrt() / (n as f64).sqrt();
+                for c in 0..3 {
+                    ratio += ((out[p * 3 + c] as f64 - level[p]) / ideal).powi(2);
+                    count += 1.0;
+                }
+            }
+            let ratio = (ratio / count).sqrt();
+            assert!(ratio < 1.04, "{n} frames: noise {ratio:.3} times the ideal");
+            // The satellites are gone.
+            for p in (0..pixels).step_by(97) {
+                assert!((out[p * 3] as f64 - level[p]).abs() < 6.0 * (0.4 * level[p] + 300.0).sqrt(), "{n} frames: satellite at {p}");
+            }
+        }
+    }
+
+    /// The sky turning by `degrees` about a pole up and to the left, through a lens of focal length
+    /// `f` pixels centred on `(cx, cy)`: K R K^-1.
+    fn sky_turn(degrees: f64, f: f64, cx: f64, cy: f64) -> Homography {
+        let (ax, ay, az) = (-0.35f64, -0.6f64, 0.72f64);
+        let norm = (ax * ax + ay * ay + az * az).sqrt();
+        let (x, y, z) = (ax / norm, ay / norm, az / norm);
+        let (s, c) = degrees.to_radians().sin_cos();
+        let t = 1.0 - c;
+        let r = Homography { h: [t * x * x + c, t * x * y - s * z, t * x * z + s * y, t * x * y + s * z, t * y * y + c, t * y * z - s * x, t * x * z - s * y, t * y * z + s * x, t * z * z + c] };
+        let k = Homography { h: [f, 0.0, cx, 0.0, f, cy, 0.0, 0.0, 1.0] };
+        k.after(&r.after(&k.inverse().unwrap()))
+    }
+
+    #[test]
+    fn a_wide_angle_nightscape_through_the_sensor() {
+        use crate::develop::{Area, Mosaic, demosaic};
+        // 640 x 420 pixels with a 14 mm lens's field of view (on full frame), ground below row 300
+        // with a checkered texture and two lights; 10 frames 0.5 degrees of sky turn apart; a
+        // satellite in frame 3. A Bayer sensor (RGGB) records them with shot and read noise.
+        const W: usize = 640;
+        const H: usize = 420;
+        const HORIZON: usize = 300;
+        const N: usize = 10;
+        const MID: usize = 5;
+        let f = 14.0 / 36.0 * W as f64;
+        let mut rng = Rng(2024);
+        let stars: Vec<(f64, f64, f64, [f64; 3])> = (0..260)
+            .map(|_| {
+                let tint = 0.8 + 0.4 * rng.next();
+                (rng.next() * W as f64, rng.next() * HORIZON as f64 * 1.3 - 60.0, 0.02 + 0.5 * rng.next().powi(3), [tint, 1.0, 2.0 - tint])
+            })
+            .collect();
+        let lights = [(150.5, 340.0), (470.2, 365.7)];
+        let sky_colour = [0.010, 0.014, 0.018];
+        // Sony's levels; 4 raw units per photo-electron and 3 electrons of read noise.
+        let (black, white, raw_gain) = (512.0, 15360.0, 4.0);
+        let wb = [2.0f32, 1.0, 1.6];
+        let settings = Settings { stars: stars::Params { tile: 32, ..Default::default() }, strip_rows: 50, ..Default::default() };
+        let scratch = Scratch::new("wide");
+        let (mut frames, mut truth, mut singles) = (Vec::new(), Vec::new(), Vec::new());
+        for i in 0..N {
+            let t = sky_turn((i as f64 - MID as f64) * 0.5, f, W as f64 / 2.0, H as f64 / 2.0);
+            // Linear light per colour, 0..1 of white.
+            let mut light = vec![[0f64; 3]; W * H];
+            for y in 0..H {
+                for x in 0..W {
+                    light[y * W + x] = if y >= HORIZON { let v = 0.020 + 0.012 * (((x / 12) + (y / 12)) % 2) as f64; [v * 1.2, v, v * 0.8] } else { sky_colour };
+                }
+            }
+            for &(sx, sy, bright, tint) in &stars {
+                let (x0, y0) = t.apply((sx, sy));
+                if y0 > HORIZON as f64 - 3.0 || x0 < -5.0 || y0 < -5.0 || x0 > W as f64 + 5.0 {
+                    continue;
+                }
+                for y in (y0 as i64 - 5).max(0)..(y0 as i64 + 6).min(HORIZON as i64) {
+                    for x in (x0 as i64 - 5).max(0)..(x0 as i64 + 6).min(W as i64) {
+                        let g = bright * (-((x as f64 - x0).powi(2) + (y as f64 - y0).powi(2)) / (2.0 * 1.3f64.powi(2))).exp();
+                        for c in 0..3 {
+                            light[y as usize * W + x as usize][c] += g * tint[c];
+                        }
+                    }
+                }
+            }
+            for &(lx, ly) in &lights {
+                for y in ly as usize - 4..ly as usize + 5 {
+                    for x in lx as usize - 4..lx as usize + 5 {
+                        let g = 0.4 * (-((x as f64 - lx).powi(2) + (y as f64 - ly).powi(2)) / 2.0).exp();
+                        light[y * W + x] = [light[y * W + x][0] + g, light[y * W + x][1] + 0.8 * g, light[y * W + x][2] + 0.5 * g];
+                    }
+                }
+            }
+            if i == 3 {
+                for x in 40..600 {
+                    let y = 30 + x / 8;
+                    light[y * W + x] = [0.3; 3];
+                }
+            }
+            // Through the colour filters: photo-electrons with shot noise, plus read noise.
+            let raw: Vec<u16> = (0..W * H)
+                .map(|p| {
+                    let (x, y) = (p % W, p / W);
+                    let c = [[0, 1], [1, 2]][y & 1][x & 1];
+                    let signal = light[p][c].min(1.0) * (white - black);
+                    let noisy = signal + (signal / raw_gain + 9.0).sqrt() * raw_gain * rng.normal();
+                    (black + noisy).round().clamp(0.0, 16383.0) as u16
+                })
+                .collect();
+            let mosaic = Mosaic { data: &raw, width: W, height: H, pattern: [[0, 1], [1, 2]], black: [[black as f32; 2]; 2], white: [[white as f32; 2]; 2], active: Area { x: 0, y: 0, width: W, height: H } };
+            let image = demosaic(&mosaic, mosaic.active, wb);
+            if i == MID {
+                singles.push(image.clone());
+            }
+            let dev = Developed { image, white_balance: wb, xyz_to_camera: None, orientation: 1, make: "Test".into(), model: "Bayer".into() };
+            frames.push(prepare_developed(dev, &scratch.0.join(format!("{i}.cache")), &settings).unwrap());
+            truth.push(t);
+        }
+        let single = &singles[0];
+
+        // Every frame lines up with the true turn to a tenth of a pixel over the sky, though 60-odd
+        // corners of the ground's checkers pass for stars in each frame.
+        let star_lists: Vec<Vec<Star>> = frames.iter().map(|f| f.stars.clone()).collect();
+        let aligned = align::align_sequence(&star_lists, MID, &settings.align);
+        let reference_inverse = truth[MID].inverse().unwrap();
+        for (i, a) in aligned.iter().enumerate() {
+            let a = a.as_ref().unwrap_or_else(|e| panic!("frame {i}: {e}"));
+            let want = truth[i].after(&reference_inverse);
+            for (x, y) in [(20.0, 20.0), (620.0, 20.0), (320.0, 150.0), (20.0, 280.0), (620.0, 280.0)] {
+                let (p, q) = (a.transform.apply((x, y)), want.apply((x, y)));
+                assert!((p.0 - q.0).hypot(p.1 - q.1) < 0.15, "frame {i} at ({x}, {y}): {p:?} for {q:?}");
+            }
+        }
+        let transforms: Vec<Option<Homography>> = aligned.iter().map(|a| a.as_ref().ok().map(|a| a.transform)).collect();
+        let stacks = stack(&frames, &transforms, &settings, |_, _| {}).unwrap();
+
+        // Stars as sharp as in one frame.
+        let fwhm = |img: &Rgb<u16>| {
+            let found = stars::detect(&stars::luminance(img, settings.bin), &settings.stars);
+            let mut w: Vec<f32> = found.iter().map(|s| stars::unbin(s, settings.bin)).filter(|s| s.y < HORIZON as f64 - 20.0 && s.x > 20.0 && s.x < W as f64 - 20.0 && s.y > 20.0).map(|s| s.fwhm).collect();
+            w.sort_by(f32::total_cmp);
+            (w[w.len() / 2], w.len())
+        };
+        let ((one, n_one), (stacked, n_stacked)) = (fwhm(single), fwhm(&stacks.sky));
+        assert!(stacked < one * 1.08, "stars {stacked:.2} px wide in the stack, {one:.2} px in a frame");
+        assert!(n_stacked + 5 >= n_one, "{n_stacked} stars in the stack, {n_one} in a frame");
+        // Noise: a patch of empty sky and one of ground, in green, against one frame's.
+        let spread = |img: &Rgb<u16>, x0: usize, y0: usize| {
+            let v: Vec<f64> = (y0..y0 + 24).flat_map(|y| (x0..x0 + 24).map(move |x| (x, y))).filter(|&(x, y)| !stars.iter().any(|s| { let (sx, sy) = truth[MID].apply((s.0, s.1)); (sx - x as f64).abs() < 6.0 && (sy - y as f64).abs() < 6.0 })).map(|(x, y)| img.data[(y * W + x) * 3 + 1] as f64).collect();
+            let m = v.iter().sum::<f64>() / v.len() as f64;
+            ((v.iter().map(|a| (a - m).powi(2)).sum::<f64>() / v.len() as f64).sqrt(), v.len())
+        };
+        let mut sky_ratios = Vec::new();
+        for (x0, y0) in [(100, 60), (300, 120), (500, 200)] {
+            let ((a, n), (b, _)) = (spread(single, x0, y0), spread(&stacks.sky, x0, y0));
+            if n > 200 {
+                sky_ratios.push(b / a);
+            }
+        }
+        assert!(!sky_ratios.is_empty());
+        for r in &sky_ratios {
+            assert!(*r < 1.1 / (N as f64).sqrt(), "sky noise {r:.3} of one frame's");
+        }
+        // The ground's checkers are 12 px: measure inside one square.
+        let ground_patch = |img: &Rgb<u16>| {
+            let v: Vec<f64> = (314..322).flat_map(|y| (242..250).map(move |x| img.data[(y * W + x) * 3 + 1] as f64)).collect();
+            let m = v.iter().sum::<f64>() / v.len() as f64;
+            (v.iter().map(|a| (a - m).powi(2)).sum::<f64>() / v.len() as f64).sqrt()
+        };
+        let ratio = ground_patch(&stacks.ground) / ground_patch(single);
+        assert!(ratio < 1.25 / (N as f64).sqrt(), "ground noise {ratio:.3} of one frame's");
+        // The satellite is gone; the lights on the ground keep their brightness.
+        let back = truth[3].after(&reference_inverse).inverse().unwrap();
+        for sx in (60..580).step_by(40) {
+            let (x, y) = back.apply((sx as f64, (30 + sx / 8) as f64));
+            let (x, y) = (x.round() as usize, y.round() as usize);
+            if y + 10 >= HORIZON || x >= W {
+                continue;
+            }
+            let near = stars.iter().any(|s| { let (px, py) = truth[MID].apply((s.0, s.1)); (px - x as f64).abs() < 6.0 && (py - y as f64).abs() < 6.0 });
+            let g = stacks.sky.data[(y * W + x) * 3 + 1] as f64;
+            assert!(near || g < 0.03 * 65535.0, "satellite left at ({x}, {y}): {g}");
+        }
+        for &(lx, ly) in &lights {
+            let at = |img: &Rgb<u16>| img.data[((ly.round() as usize) * W + lx.round() as usize) * 3 + 1] as f64;
+            let (a, b) = (at(single), at(&stacks.ground));
+            assert!((b / a - 1.0).abs() < 0.1, "light at ({lx}, {ly}): {b:.0} in the stack, {a:.0} in a frame");
+        }
     }
 
     #[test]
