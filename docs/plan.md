@@ -67,11 +67,64 @@ and the [stacking strategy](https://github.com/JingbiaoMei/TimelapseStudio/blob/
      step took 0.2 s for a 116 MB TIFF, so the slow scan is the S22 Ultra's (or Samsung's). There,
      the result could be shown while the gallery finishes.
    - Possible speed-up: reuse decode buffers instead of allocating 150 MB per photo.
-3. **v2: nightscapes from raw files.**
-   - Star detection, triangle matching and a similarity or homography fit.
-   - Warp the sky, then combine with a sigma-clipped mean; mean-stack the foreground.
-   - A sky mask from a small on-device model, with a brush to fix it.
-   - Save as 16-bit TIFF or DNG.
+3. **v2: nightscapes from raw files.** Started 2026-12-21. A nightscape is 10 to 30 frames of the
+   same view from a tripod; the sky turns between frames and the ground does not, so the two are
+   stacked apart and joined along the horizon. The pipeline:
+   1. **Develop** each raw to linear camera RGB with rawler: black and white levels, PPG demosaic,
+      the camera's default crop. White balance and the colour matrix are left for the result, so
+      bright stars keep their headroom. Each developed frame goes to the app's cache as 16-bit
+      (366 MB for 61 MP), so memory holds one frame at a time.
+   2. **Find stars** on a 2x2-binned luminance image: subtract the background (a median per tile,
+      interpolated), smooth lightly, keep local maxima above 5 sigma of the local noise, and
+      centroid them. Drop hot pixels (too sharp) and trails (too long). Keep the brightest few
+      hundred.
+   3. **Match** each frame to a reference (the middle frame, so no frame is far from it) with
+      triangles of neighbouring stars, as astroalign does: triangle shapes give candidate matches,
+      RANSAC keeps the transform most stars agree with, and a homography is fitted to all matched
+      stars. A homography is exact for a camera turning on a tripod with a distortion-free lens;
+      lights on the ground do not move with the sky and drop out as outliers. Wide-angle distortion
+      gets a correction (a low-order polynomial or a grid of homographies) if residuals show it.
+   4. **Stack in strips:** for each band of rows, read the rows each frame needs from the cache, warp
+      them onto the reference and take the sigma-clipped mean (the sky); take the sigma-clipped
+      mean of the same rows unwarped (the ground). This needs a few MB per frame. Median comes here
+      too.
+   5. **Join and save:** blend sky and ground with a feathered mask, apply white balance and the
+      colour matrix, and save a 16-bit TIFF, or a linear DNG that Lightroom develops like a raw
+      (rawler writes DNG).
+
+   Milestones:
+   - **v2.1, the engine on the desktop:** steps 1 to 4 and a desktop example, with tests on
+     synthetic star fields of known motion and checks on real frames.
+   - **v2.2, in the app:** import ARW and DNG files, run in the foreground service, progress and
+     preview, TIFF output.
+   - **v2.3, the sky mask:** a small on-device segmentation model, and a brush to fix it.
+   - **v2.4, quality:** DNG output, distortion correction, better resampling than bilinear, frame
+     weighting.
+
+   Progress on v2.1 (2026-12-21): the engine modules are written and tested (`develop`, `stars`,
+   `align`, `geometry`, `nightscape`, `color`), with `scripts/nightscape_desktop.sh` to run them.
+   What the tests and real frames taught so far:
+   - **Spread the triangle stars.** Triangles from the brightest stars alone can all come from
+     bright lights on the ground, which agree on "no motion". The stars for triangles are the
+     brightest in each cell of a 7 x 7 grid instead.
+   - **Chain, then refine.** Through a 14 mm lens the sky's motion over a few minutes is far from
+     a turn and a shift (over 20 px off at the corners), so each frame is matched to its neighbour
+     and the chained guess is refined against the reference.
+   - **Leave out what stands still.** Between neighbouring frames the sky moves only a few pixels,
+     so still points on the ground would pull the fit towards a compromise. Points at the same
+     place in the first, middle and last frames are dropped, and a transform is scored by how many
+     stars it fits within 2 px, which a compromise fits poorly.
+   - **Clip around the median for few frames.** With N frames a lone satellite lies at most
+     (N - 1) / sqrt(N) standard deviations from the plain mean, under 2.5 for 7 frames, so plain
+     kappa-sigma clipping never removes it. From 7 frames up the brightest and faintest values are
+     tested against the others (leave one out); below that the spread is taken around the median.
+   - **Real frames** (Sony A7CR at 35 mm and 150 mm, from Turkey, not a proper nightscape
+     sequence): 500 stars a frame, matched at 0.3 to 1 px; stars in the stack are as narrow as in
+     one frame (FWHM 5.1 against 5.2 px). Developing a 61 MP raw with rawler takes 3 to 4 s on the
+     desktop, too slow for a phone: a demosaic straight to 16-bit, in strips, is the next speed-up.
+   - Still to do for v2.1: a real nightscape sequence (10 or more frames of one view, with ground)
+     to check the whole result and the join along a mask; hot pixels in the ground stack (they do
+     not move, so clipping keeps them).
 4. **Later:** shooting inside the app. Step 0 says it is worth it on the OnePlus 15 (30 s exposures
    through Camera2) but not on the S22 Ultra (0.1 s).
 

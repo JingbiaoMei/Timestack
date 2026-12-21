@@ -3,20 +3,23 @@
 Star-trail and nightscape stacking on an Android phone, from your camera's files and the phone's own
 photos.
 
-**Status: v1 in progress.** The app stacks a sequence of JPEGs into **star trails**, **comet
+**Status: v1 done, v2 started.** The app stacks a sequence of JPEGs into **star trails**, **comet
 trails** or a **mean**, and saves a JPEG or a 16-bit TIFF in Pictures/NightStack, and optionally a
 video of the stack growing in Movies/NightStack. It also keeps the
 step 0 **phone test**, which measures what a phone can do; results from a OnePlus 15 and a Galaxy
-S22 Ultra are in [docs/plan.md](docs/plan.md#measured-speeds).
+S22 Ultra are in [docs/plan.md](docs/plan.md#measured-speeds). The engine for v2 (nightscapes from
+raw files) runs on a desktop so far.
 
 ## What is planned
 
 1. **Step 0 (done): the phone test.** It times the hard parts on your phone and reports what the
    cameras allow.
-2. **v1 (now): star trails from JPEGs.** Star trails, comet trails and mean from a folder of JPEGs,
-   saved as a JPEG or 16-bit TIFF, and a video of the trails growing (done; being tested on phones).
-3. **v2: nightscapes from raw files.** The sky is aligned on the stars and the foreground is kept
-   sharp, using a sky mask. The result is a 16-bit TIFF or DNG.
+2. **v1 (done): star trails from JPEGs.** Star trails, comet trails and mean from a folder of JPEGs,
+   saved as a JPEG or 16-bit TIFF, and a video of the trails growing. Tested on a OnePlus 15 and a
+   Galaxy S22 Ultra.
+3. **v2 (now): nightscapes from raw files.** The sky is aligned on the stars and the foreground is
+   kept sharp, using a sky mask. The result is a 16-bit TIFF or DNG. The engine (star finding,
+   matching, stacking in strips) runs on a desktop; the app and the sky mask come next.
 4. **Later:** shooting inside the app, on phones that allow long exposures (the OnePlus 15 allows
    30 s; the S22 Ultra only 0.1 s).
 
@@ -124,6 +127,8 @@ Needs Linux or macOS (on Windows, use WSL), with:
 scripts/test.sh                  # engine tests on this computer
 scripts/stack_desktop.sh FILE…   # stack JPEGs on this computer with the same engine (output/stack.jpg;
                                  # --video FILE.y4m for the video frames)
+scripts/nightscape_desktop.sh RAW…  # v2: stack a nightscape from raw files on this computer
+                                 # (output/nightscape/: sky.tif, ground.tif; --mask FILE.jpg joins them)
 scripts/bench_desktop.sh FILE…   # the phone test's timings on this computer, for comparison
 scripts/build_android.sh         # APK in android/app/build/outputs/apk/debug/
 scripts/phone_test.sh FILE…      # install and run the phone test on a connected phone (adb)
@@ -136,7 +141,7 @@ Gradle builds the Rust engine itself (task `cargoNdkBuild`), always optimised.
 
 | Folder | What |
 |---|---|
-| `core/` | The engine, in Rust: decoding, stacking, JPEG and TIFF output, video frames, warp, sigma-clipped mean, timings. No platform code, so desktop tools can use it too |
+| `core/` | The engine, in Rust: decoding and raw development, stacking, JPEG and TIFF output, video frames; for nightscapes, finding and matching stars, warping and stacking in strips. No platform code, so desktop tools can use it too |
 | `android/native/` | The bridge from Kotlin to the engine (JNI) |
 | `android/app/` | The Android app (Kotlin, Jetpack Compose) |
 | `scripts/` | Build, test and benchmark scripts |

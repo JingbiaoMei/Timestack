@@ -26,7 +26,7 @@ pub fn sigma_clip_mean(frames: &[&[u16]], kappa: f32, passes: u32, out: &mut [f3
     });
 }
 
-fn clipped_mean(values: &[f32], kappa: f32, passes: u32) -> f32 {
+pub(crate) fn clipped_mean(values: &[f32], kappa: f32, passes: u32) -> f32 {
     let (mut lo, mut hi) = (f32::MIN, f32::MAX);
     let mut mean = 0.0;
     for _ in 0..=passes {
@@ -56,6 +56,108 @@ fn clipped_mean(values: &[f32], kappa: f32, passes: u32) -> f32 {
     mean
 }
 
+/// Mean of the values within `kappa` robust standard deviations of their median, the deviation
+/// taken from the median absolute deviation (times 1.4826; at least 1). Unlike the kappa-sigma
+/// clipping above, one satellite among a handful of frames cannot widen the spread enough to hide
+/// itself: with N values, a lone outlier lies at most (N - 1) / sqrt(N) standard deviations from
+/// the plain mean, which never reaches 2.5 for 7 frames or fewer. `values` is used as scratch.
+pub fn median_clipped_mean(values: &mut [f32], kappa: f32) -> f32 {
+    let n = values.len();
+    if n == 0 {
+        return 0.0;
+    }
+    if n <= 2 {
+        return values.iter().sum::<f32>() / n as f32;
+    }
+    // A stack has few frames, and insertion sort is the quickest way to order a few values.
+    if n <= 32 {
+        for i in 1..n {
+            let v = values[i];
+            let mut j = i;
+            while j > 0 && values[j - 1] > v {
+                values[j] = values[j - 1];
+                j -= 1;
+            }
+            values[j] = v;
+        }
+    } else {
+        values.sort_unstable_by(f32::total_cmp);
+    }
+    let mid = n / 2;
+    let median = if n % 2 == 1 { values[mid] } else { (values[mid - 1] + values[mid]) / 2.0 };
+    // The median distance from the median: distances grow outwards on both sides of it in the
+    // sorted values, so walking out from the middle meets them in order.
+    let (mut below, mut above) = (mid as isize - 1, mid);
+    let mut mad = 0.0;
+    for _ in 0..=mid {
+        let down = if below >= 0 { median - values[below as usize] } else { f32::INFINITY };
+        let up = if above < n { values[above] - median } else { f32::INFINITY };
+        if down <= up {
+            mad = down;
+            below -= 1;
+        } else {
+            mad = up;
+            above += 1;
+        }
+    }
+    let limit = kappa * (1.4826 * mad).max(1.0);
+    // The values kept are a run of the sorted values.
+    let lo = values.partition_point(|&v| v < median - limit);
+    let hi = values.partition_point(|&v| v <= median + limit);
+    if hi <= lo { median } else { values[lo..hi].iter().sum::<f32>() / (hi - lo) as f32 }
+}
+
+/// Mean of a pixel's values across frames without its outliers (satellites, planes, hot pixels),
+/// for any number of frames.
+///
+/// From 7 values up, the brightest and faintest values are tested one at a time against the mean
+/// and standard deviation of the others (leave one out, so an outlier cannot hide by widening the
+/// spread), rejecting up to a quarter of the values; this is a few passes over the values. Fewer
+/// values than that give too rough a standard deviation, so [`median_clipped_mean`] is used.
+/// `values` is used as scratch.
+pub fn robust_mean(values: &mut [f32], kappa: f32) -> f32 {
+    let n = values.len();
+    if n < 7 {
+        return median_clipped_mean(values, kappa);
+    }
+    let mut len = n;
+    for _ in 0..n / 4 {
+        let kept = &values[..len];
+        let (mut sum, mut lo, mut hi) = (0f64, 0usize, 0usize);
+        for (i, &v) in kept.iter().enumerate() {
+            sum += v as f64;
+            if v < kept[lo] {
+                lo = i;
+            }
+            if v > kept[hi] {
+                hi = i;
+            }
+        }
+        let mean = sum / len as f64;
+        let squares: f64 = kept.iter().map(|&v| (v as f64 - mean).powi(2)).sum();
+        // Mean and standard deviation of the others, leaving out the value at `i`.
+        let without = |i: usize| {
+            let v = kept[i] as f64;
+            let m = (sum - v) / (len - 1) as f64;
+            let ss = squares - (v - mean).powi(2) - (len - 1) as f64 * (m - mean).powi(2);
+            (m, (ss.max(0.0) / (len - 2) as f64).sqrt().max(1.0))
+        };
+        let (m_hi, sd_hi) = without(hi);
+        let (m_lo, sd_lo) = without(lo);
+        let reject = if kept[hi] as f64 - m_hi > kappa as f64 * sd_hi {
+            hi
+        } else if m_lo - kept[lo] as f64 > kappa as f64 * sd_lo {
+            lo
+        } else {
+            // Nothing (more) to reject: the usual case, and the mean is already known.
+            return mean as f32;
+        };
+        values.swap(reject, len - 1);
+        len -= 1;
+    }
+    (values[..len].iter().map(|&v| v as f64).sum::<f64>() / len as f64) as f32
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -77,6 +179,43 @@ mod tests {
         let mut out = [0f32; 2];
         sigma_clip_mean(&refs, 1.0, 0, &mut out);
         assert_eq!(out, [40.0, 2.0]);
+    }
+
+    #[test]
+    fn median_clipping_drops_a_lone_satellite_in_few_frames() {
+        let mut values = [1000.0, 1010.0, 990.0, 1005.0, 995.0, 1002.0, 40000.0];
+        // Plain kappa-sigma clipping cannot reject it: 7 values, kappa 2.5.
+        assert!(clipped_mean(&values, 2.5, 3) > 6000.0);
+        let m = median_clipped_mean(&mut values, 3.0);
+        assert!((m - 1000.3).abs() < 1.0, "got {m}");
+        let mut two = [100.0, 300.0];
+        assert_eq!(median_clipped_mean(&mut two, 3.0), 200.0);
+        let mut same = [7.0; 6];
+        assert_eq!(median_clipped_mean(&mut same, 3.0), 7.0);
+        let mut even = [10.0, 12.0, 11.0, 13.0, 9.0, 500.0];
+        assert!((median_clipped_mean(&mut even, 3.0) - 11.0).abs() < 1e-4);
+    }
+
+    #[test]
+    fn robust_mean_drops_outliers_at_any_count() {
+        // 7 values: one satellite.
+        let mut seven = [1000.0, 1010.0, 990.0, 1005.0, 995.0, 1002.0, 40000.0];
+        assert!((robust_mean(&mut seven, 3.0) - 1000.33).abs() < 0.1);
+        // 20 values with noise, a plane and a dark dropout.
+        let mut twenty: Vec<f32> = (0..20).map(|i| 2000.0 + ((i * 37) % 11) as f32 * 4.0 - 20.0).collect();
+        let clean = twenty.iter().sum::<f32>() / 20.0;
+        let mut dirty = twenty.clone();
+        dirty[3] = 30000.0;
+        dirty[11] = 100.0;
+        let kept_mean = (clean * 20.0 - twenty[3] - twenty[11]) / 18.0;
+        assert!((robust_mean(&mut dirty, 3.0) - kept_mean).abs() < 0.01);
+        // Nothing to reject: the plain mean.
+        assert!((robust_mean(&mut twenty, 3.0) - clean).abs() < 0.01);
+        // Fewer than 7 goes through the median.
+        let mut five = [10.0, 11.0, 9.0, 10.0, 900.0];
+        assert!((robust_mean(&mut five, 3.0) - 10.0).abs() < 1e-4);
+        let mut flat = [42.0f32; 30];
+        assert_eq!(robust_mean(&mut flat, 3.0), 42.0);
     }
 
     #[test]
