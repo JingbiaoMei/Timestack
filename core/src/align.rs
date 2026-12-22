@@ -17,6 +17,10 @@ pub struct Params {
     /// over the frame, so that bright lights in one part (a town, the ground) cannot crowd out the
     /// sky.
     pub triangle_stars: usize,
+    /// If that finds no transform, the match is tried again with this many. After a big jump (the
+    /// sky turned a few degrees, say after a gap in the sequence) the brightest star of a cell is
+    /// often a different star in each frame, and more stars give more triangles both frames share.
+    pub retry_triangle_stars: usize,
     /// Each of them makes triangles with this many nearest neighbours.
     pub neighbours: usize,
     /// Triangles match when both side ratios differ by less than this.
@@ -29,6 +33,10 @@ pub struct Params {
     pub fit: f64,
     /// Fewer matched stars than this is a failure.
     pub min_matches: usize,
+    /// So is matching fewer than this fraction of the stars of the frame with fewer. A homography
+    /// fitted to a few chance pairs can match ten to forty stars of 500 and be hundreds of pixels
+    /// wrong; a real match finds most of the sky's stars.
+    pub min_match_fraction: f64,
     /// Frames from one camera and lens keep their scale: a guess scaling by more than this (as a
     /// fraction) is wrong.
     pub max_scale_change: f64,
@@ -36,7 +44,17 @@ pub struct Params {
 
 impl Default for Params {
     fn default() -> Self {
-        Self { triangle_stars: 49, neighbours: 5, shape_tolerance: 0.01, tolerance: 5.0, fit: 2.0, min_matches: 8, max_scale_change: 0.03 }
+        Self {
+            triangle_stars: 100,
+            retry_triangle_stars: 300,
+            neighbours: 5,
+            shape_tolerance: 0.01,
+            tolerance: 5.0,
+            fit: 2.0,
+            min_matches: 8,
+            min_match_fraction: 0.2,
+            max_scale_change: 0.03,
+        }
     }
 }
 
@@ -175,8 +193,17 @@ pub fn align(reference: &[Star], frame: &[Star], p: &Params) -> Result<Alignment
         return Err(format!("too few stars to match ({} and {})", rp.len(), fp.len()));
     }
     let grid = Grid::new(&fp, p.tolerance);
-    let rt = triangles(&rp, &spread(&rp, p.triangle_stars), p.neighbours);
-    let ft = triangles(&fp, &spread(&fp, p.triangle_stars), p.neighbours);
+    let first = match_triangles(&rp, &fp, &grid, p.triangle_stars, p);
+    if first.is_err() && p.retry_triangle_stars > p.triangle_stars && rp.len().max(fp.len()) > p.triangle_stars {
+        return match_triangles(&rp, &fp, &grid, p.retry_triangle_stars, p);
+    }
+    first
+}
+
+/// [`align`] with triangles from `stars` stars of each frame.
+fn match_triangles(rp: &[Point], fp: &[Point], grid: &Grid, stars: usize, p: &Params) -> Result<Alignment, String> {
+    let rt = triangles(rp, &spread(rp, stars), p.neighbours);
+    let ft = triangles(fp, &spread(fp, stars), p.neighbours);
 
     // Candidate triangle pairs, most alike first.
     let mut candidates: Vec<(f64, usize, usize)> = Vec::new();
@@ -201,7 +228,7 @@ pub fn align(reference: &[Star], frame: &[Star], p: &Params) -> Result<Alignment
         if (scale - 1.0).abs() > p.max_scale_change || from.iter().zip(&to).any(|(&f, &q)| distance(t.apply(f), q) > p.tolerance) {
             continue;
         }
-        let agree = rp.iter().filter(|&&q| grid.nearest(&fp, t.apply(q)).is_some()).count();
+        let agree = rp.iter().filter(|&&q| grid.nearest(fp, t.apply(q)).is_some()).count();
         if agree >= p.min_matches.min(3) {
             guesses.push((agree, t));
         }
@@ -214,7 +241,7 @@ pub fn align(reference: &[Star], frame: &[Star], p: &Params) -> Result<Alignment
     guesses.sort_by(|x, y| y.0.cmp(&x.0));
     let mut best: Option<Alignment> = None;
     for (_, t) in guesses.iter().take(8) {
-        if let Ok(a) = refine_with(&rp, &fp, &grid, *t, p) {
+        if let Ok(a) = refine_with(rp, fp, grid, *t, p) {
             if best.as_ref().is_none_or(|b| (a.matches, -a.rms) > (b.matches, -b.rms)) {
                 best = Some(a);
             }
@@ -260,8 +287,9 @@ fn refine_with(rp: &[Point], fp: &[Point], grid: &Grid, mut t: Homography, p: &P
         }
     }
     let fitting: Vec<f64> = pairs(rp, fp, grid, &t).iter().map(|m| residual(&t, m)).filter(|&d| d <= p.fit).collect();
-    if fitting.len() < p.min_matches {
-        return Err(format!("only {} stars matched", fitting.len()));
+    let needed = p.min_matches.max((p.min_match_fraction * rp.len().min(fp.len()) as f64).ceil() as usize);
+    if fitting.len() < needed {
+        return Err(format!("only {} stars matched (needs {needed})", fitting.len()));
     }
     let rms = (fitting.iter().map(|d| d * d).sum::<f64>() / fitting.len() as f64).sqrt();
     Ok(Alignment { transform: t, matches: fitting.len(), rms })
@@ -470,6 +498,28 @@ mod tests {
         for i in [0, 1, 2, 3, 4, 6] {
             let a = result[i].as_ref().unwrap_or_else(|e| panic!("frame {i}: {e}"));
             assert!(worst_error(&a.transform, &truth[i].after(&truth[3].inverse().unwrap())) < 0.3, "frame {i}");
+        }
+    }
+
+    /// After a gap, a frame may have to be matched straight to one the sky has turned degrees
+    /// from (here 5 and 7 degrees through a 14 mm lens: the corners move 370 to 1340 px). It should
+    /// be lined up, or refused, but never matched wrongly.
+    #[test]
+    fn a_big_jump_is_matched_or_refused_never_wrong() {
+        for (degrees, at_least) in [(5.0, 20), (7.0, 18)] {
+            let truth = wide_turn(degrees);
+            let mut right = 0;
+            for seed in 31..51 {
+                let mut rng = Rng(seed);
+                let sky = field(500, &mut rng);
+                let frame = later(&sky, &truth, &mut rng);
+                if let Ok(a) = align(&sky, &frame, &Params::default()) {
+                    let worst = worst_error(&a.transform, &truth);
+                    assert!(worst < 0.5, "{degrees} degrees, seed {seed}: {} matches, off by up to {worst:.1} px", a.matches);
+                    right += 1;
+                }
+            }
+            assert!(right >= at_least, "{degrees} degrees: only {right} of 20 lined up");
         }
     }
 

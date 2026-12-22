@@ -151,9 +151,31 @@ and the [stacking strategy](https://github.com/JingbiaoMei/TimelapseStudio/blob/
      goes and lights on the ground keep their brightness.
    - **Three Turkey frames start to end: 14.4 s before, 5.2 s now** on the desktop: develop 0.37 s
      a frame, stack 2.3 s, both TIFFs and previews 1.6 s.
+   - **On the OnePlus 15** (the desktop example built for Android, run over adb on the three Turkey
+     frames and copies of them): 3 frames take 12.5 to 14.3 s start to end, 6 take 18.2 s and 12
+     take 27.9 s. Develop and star finding take 0.9 to 1.1 s a frame, alignment 0.02 to 0.11 s in
+     all, and stacking 8.2, 10.1 and 14.2 s: about 0.67 s for each frame more. A 300-frame sequence
+     would take around 8 minutes before heat slows it. Peak memory was 1.18, 1.19 and 1.46 GB, about
+     45 MB more per frame with 256-row strips, so long sequences need strips sized to a memory budget.
+     The alignment matches the desktop's to the last digit shown.
+   - **Big jumps in alignment.** The 6- and 12-frame runs repeated the Turkey frames, so the
+     sequence jumped 7 degrees between neighbours, and copies of one frame failed to line up
+     straight to the reference. Two causes, both found again in a synthetic test of direct matches
+     across 5 and 7 degrees through a 14 mm lens:
+     - The triangles came from the brightest star in each of 49 grid cells. When the sky turns a
+       few degrees, the corners move hundreds of pixels (370 to 1340 px in the test) and most cells
+       pick a different star, so the frames share few triangles: 8 of 20 matched at 5 degrees, 4 of
+       20 at 7. Matching now uses
+       100 stars and tries 300 if that fails: 20 of 20 at 5 degrees and 18 or more of 20 at 7, at a
+       few milliseconds more per hard pair. Neighbouring frames still match on the first try.
+     - Worse, a transform fitted to a few chance pairs was accepted. It had 10 to 42 matches of 500
+       stars and was up to 900 px wrong, and that frame would have been stacked into the sky. A match
+       now needs 20% of the stars of the frame with fewer. Real matches find 75% or more on the
+       synthetic skies and 49% on the hardest real pair. A refused frame still goes into the ground
+       stack.
    - Still to do for v2.1: a real nightscape sequence (10 or more frames of one view, with ground)
      to check the whole result and the join along a mask; hot pixels in the ground stack (they do
-     not move, so clipping keeps them); the engine's timings on the OnePlus 15.
+     not move, so clipping keeps them).
 4. **Later:** shooting inside the app. Step 0 says it is worth it on the OnePlus 15 (30 s exposures
    through Camera2) but not on the S22 Ultra (0.1 s).
 
