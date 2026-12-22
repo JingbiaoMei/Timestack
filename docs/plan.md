@@ -73,9 +73,11 @@ and the [stacking strategy](https://github.com/JingbiaoMei/TimelapseStudio/blob/
    1. **Develop** each raw to linear camera RGB: rawler decodes it; for Bayer sensors the engine
       applies the black and white levels and demosaics in 16-bit integers itself (Malvar, He and
       Cutler's filter, on white-balanced values), cropped to the camera's default area; other
-      sensors go through rawler's develop. White balance and the colour matrix are left for the
-      result, so bright stars keep their headroom. Each developed frame goes to the app's cache as 16-bit
-      (366 MB for 61 MP), so memory holds one frame at a time.
+      sensors go through rawler's develop. Hot pixels are found first, in the average of up to five
+      raw frames spread through the sequence, and replaced in every frame by the median of their
+      nearest pixels of the same colour before the demosaic. White balance and the colour matrix
+      are left for the result, so bright stars keep their headroom. Each developed frame goes to
+      the app's cache as 16-bit (366 MB for 61 MP), so memory holds one frame at a time.
    2. **Find stars** on a 2x2-binned luminance image: subtract the background (a median per tile,
       interpolated), smooth lightly, keep local maxima above 5 sigma of the local noise, and
       centroid them. Drop hot pixels (too sharp) and trails (too long). Keep the brightest few
@@ -173,9 +175,41 @@ and the [stacking strategy](https://github.com/JingbiaoMei/TimelapseStudio/blob/
        now needs 20% of the stars of the frame with fewer. Real matches find 75% or more on the
        synthetic skies and 49% on the hardest real pair. A refused frame still goes into the ground
        stack.
-   - Still to do for v2.1: a real nightscape sequence (10 or more frames of one view, with ground)
-     to check the whole result and the join along a mask; hot pixels in the ground stack (they do
-     not move, so clipping keeps them).
+   - **Hot pixels.** The ground stack kept them: they sit in the same place in every frame, so the
+     clipping takes them for signal. They are now found before developing, in the average of up to
+     five raw frames spread through the sequence. Averaging lowers the noise, so warm pixels a few
+     standard deviations above the sky in each frame stand out, as they would in a stack of many.
+     A hot pixel is a lone spike of one pixel, and steady:
+
+     - well above the median of its 8 nearest pixels of its colour, and above the second
+       brightest of them;
+     - with those 8 no brighter than the same colour further out;
+     - with the 8 pixels touching it (the other colours) dark;
+     - with its brightest frame not far above the average.
+
+     Each frame then has them replaced by the median of their 8 nearest of the same colour before
+     the demosaic, so no coloured dot is left.
+
+     - On the three Turkey frames, about 26,700 were found (0.04% of the sensor), in 0.6 to 0.9 s
+       on the desktop and 1.3 to 1.5 s on the OnePlus 15. 94% stand above one standard deviation
+       in every frame (median 3.9), and none comes from one frame alone. In the ground stack they
+       stood 4.9 standard deviations above their surroundings (median, 77% above 4); now they
+       stand 0.5, as random pixels do. The stars are unchanged. Smoothing them over adds about
+       10 ms to a frame's develop.
+     - The synthetic tests found three things that passed for hot pixels, now handled:
+       - corners of sharp shapes that do not move (a checkered ground): in the average their
+         contrast passes for a spike, but they have pixels as bright as themselves among their 8
+         nearest;
+       - faint stars right at the threshold: they are now judged by the average of the pixels
+         touching them, not the brightest;
+       - light in one frame only, which the steadiness test removes.
+     - Over 40 synthetic skies with 5 frames, nothing was taken wrongly. Warm pixels of 4 to 5
+       standard deviations a frame were found 70 to 100% of the time, less where stars crowd.
+       Stronger ones were always found unless a bright star crossed them (3 skies of 40).
+     - The end-to-end test now has six hot pixels, from 6 standard deviations to burnt out: all are
+       found, nothing else is, and no dot is left in the ground stack.
+   - v2.1 is done apart from a real nightscape sequence (10 or more frames of one view, with
+     ground) to check the whole result and the join along a mask. That waits until there is one.
 4. **Later:** shooting inside the app. Step 0 says it is worth it on the OnePlus 15 (30 s exposures
    through Camera2) but not on the S22 Ultra (0.1 s).
 

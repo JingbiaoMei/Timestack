@@ -9,6 +9,10 @@
 //!
 //! White balance and the camera's colour matrix are not applied to the result but kept for the
 //! stacked picture, so a bright star does not clip in one channel before the frames are combined.
+//!
+//! Hot pixels (sensor pixels that read high whatever light they get) can be found from a few frames
+//! of a sequence ([`find_hot_pixels`]) and smoothed over before demosaicing ([`develop_fixing`]). In
+//! a stack of the ground they would otherwise stay, as they are in the same place in every frame.
 
 use rawler::RawImageData;
 use rawler::imgop::develop::{Intermediate, ProcessingStep, RawDevelop};
@@ -17,8 +21,10 @@ use rawler::imgop::xyz::Illuminant;
 use rawler::rawimage::{RawImage, RawPhotometricInterpretation};
 use rawler::rawsource::RawSource;
 use rayon::prelude::*;
+use std::borrow::Cow;
 
 use crate::image::Rgb;
+use crate::integrate::variance_line;
 
 /// A developed raw frame.
 #[derive(Clone, Debug)]
@@ -37,10 +43,17 @@ pub struct Developed {
 
 /// Develops a raw file held in memory.
 pub fn develop(bytes: &[u8]) -> Result<Developed, String> {
+    develop_fixing(bytes, &HotPixels::default())
+}
+
+/// As [`develop`], with `hot` pixels (from [`find_hot_pixels`]) replaced by the median of their
+/// nearest pixels of the same colour before demosaicing. Sensors this module does not demosaic
+/// itself are developed as they are.
+pub fn develop_fixing(bytes: &[u8], hot: &HotPixels) -> Result<Developed, String> {
     let raw = decode(bytes)?;
     let white_balance = white_balance(&raw);
     let image = match Mosaic::of(&raw) {
-        Some(mosaic) => demosaic(&mosaic, default_crop(&raw), white_balance),
+        Some(mosaic) => demosaic(&mosaic, default_crop(&raw), white_balance, hot),
         None => develop_with_rawler(&raw)?,
     };
     Ok(finish(raw, image, white_balance))
@@ -187,8 +200,9 @@ fn mirror(v: isize, lo: usize, hi: usize) -> usize {
 
 /// Demosaics `crop` (in sensor pixels, inside the active area) to linear camera RGB, black 0 and
 /// white 65535. `white_balance` (R, G, B multipliers) evens the colours out while demosaicing and
-/// is taken back out of the result.
-pub fn demosaic(m: &Mosaic, crop: Area, white_balance: [f32; 3]) -> Rgb<u16> {
+/// is taken back out of the result. `hot` pixels are first replaced by the median of their 8
+/// nearest of the same colour.
+pub fn demosaic(m: &Mosaic, crop: Area, white_balance: [f32; 3], hot: &HotPixels) -> Rgb<u16> {
     let crop = crop.within(m.active).unwrap_or(m.active);
     let (w, h) = (crop.width, crop.height);
     let strongest = white_balance.iter().copied().fold(f32::MIN, f32::max).max(f32::MIN_POSITIVE);
@@ -197,9 +211,15 @@ pub fn demosaic(m: &Mosaic, crop: Area, white_balance: [f32; 3]) -> Rgb<u16> {
     let gain: [[f32; 2]; 2] = std::array::from_fn(|r| std::array::from_fn(|c| 65535.0 / (m.white[r][c] - m.black[r][c]) * white_balance[m.pattern[r][c]] / strongest));
     let (pw, ph) = (w + 4, h + 4);
     let mut padded = vec![0u16; pw * ph];
+    let fixes = hot.fixes(m);
     padded.par_chunks_mut(pw).enumerate().for_each(|(py, row)| {
         let sy = mirror(crop.y as isize + py as isize - 2, m.active.y, m.active.y + m.active.height);
-        let line = &m.data[sy * m.width..][..m.width];
+        let start = sy * m.width;
+        let mut line = Cow::Borrowed(&m.data[start..][..m.width]);
+        let (lo, hi) = (fixes.partition_point(|f| f.0 < start), fixes.partition_point(|f| f.0 < start + m.width));
+        for &(i, v) in &fixes[lo..hi] {
+            line.to_mut()[i - start] = v;
+        }
         let (black, gain) = (m.black[sy & 1], gain[sy & 1]);
         for (px, out) in row.iter_mut().enumerate() {
             let sx = mirror(crop.x as isize + px as isize - 2, m.active.x, m.active.x + m.active.width);
@@ -243,6 +263,272 @@ pub fn demosaic(m: &Mosaic, crop: Area, white_balance: [f32; 3]) -> Rgb<u16> {
     out
 }
 
+/// Sensor pixels that read high whatever light falls on them (hot and warm pixels), found by
+/// [`find_hot_pixels`].
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct HotPixels {
+    /// The size of the raw image the positions are in; other sizes are left alone.
+    pub width: usize,
+    pub height: usize,
+    /// Row x width + column of each, in order.
+    pub at: Vec<u32>,
+}
+
+impl HotPixels {
+    pub fn len(&self) -> usize {
+        self.at.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.at.is_empty()
+    }
+
+    /// What to put in place of each hot pixel in `m`'s active area, by position in the raw data: the
+    /// median of its 8 nearest of the same colour.
+    fn fixes(&self, m: &Mosaic) -> Vec<(usize, u16)> {
+        if (self.width, self.height) != (m.width, m.height) {
+            return Vec::new();
+        }
+        let a = m.active;
+        self.at
+            .iter()
+            .map(|&i| (i as usize / m.width, i as usize % m.width))
+            .filter(|&(y, x)| (a.y..a.y + a.height).contains(&y) && (a.x..a.x + a.width).contains(&x))
+            .map(|(y, x)| {
+                let mut v = [0u16; 8];
+                let mut k = 0;
+                for dy in [-2isize, 0, 2] {
+                    for dx in [-2isize, 0, 2] {
+                        if (dy, dx) != (0, 0) {
+                            v[k] = m.data[mirror(y as isize + dy, a.y, a.y + a.height) * m.width + mirror(x as isize + dx, a.x, a.x + a.width)];
+                            k += 1;
+                        }
+                    }
+                }
+                v.sort_unstable();
+                (y * m.width + x, ((v[3] as u32 + v[4] as u32 + 1) / 2) as u16)
+            })
+            .collect()
+    }
+}
+
+/// Finds the hot pixels of a sequence from a few of its raw files, spread through it: the lone
+/// spikes of one pixel in their average (see `hot_pixels_in` for the tests). Averaging lowers the
+/// noise, so a warm pixel a few standard deviations above its surroundings in each frame, which
+/// would stand out in a stack of many, stands out here too. Stars move between the frames and stay
+/// spread out in the average. Sensors this module does not demosaic itself have none found.
+pub fn find_hot_pixels(raws: &[&[u8]]) -> Result<HotPixels, String> {
+    let mut search = HotPixelSearch::default();
+    for bytes in raws {
+        let raw = decode(bytes)?;
+        let Some(m) = Mosaic::of(&raw) else { return Ok(HotPixels::default()) };
+        search.add(&m)?;
+    }
+    Ok(search.finish())
+}
+
+/// [`find_hot_pixels`] a frame at a time: the frames' sum and each pixel's brightest value, and
+/// the first frame's layout.
+#[derive(Default)]
+pub struct HotPixelSearch {
+    sum: Vec<u32>,
+    brightest: Vec<u16>,
+    frames: usize,
+    layout: Option<(usize, usize, [[usize; 2]; 2], [[f32; 2]; 2], [[f32; 2]; 2], Area)>,
+}
+
+impl HotPixelSearch {
+    /// Adds a frame, the same size as those before it.
+    pub fn add(&mut self, m: &Mosaic) -> Result<(), String> {
+        let data = &m.data[..m.width * m.height];
+        match self.layout {
+            None => {
+                (self.sum, self.brightest) = (data.iter().map(|&v| v as u32).collect(), data.to_vec());
+                self.layout = Some((m.width, m.height, m.pattern, m.black, m.white, m.active));
+            }
+            Some((w, h, ..)) if (w, h) == (m.width, m.height) => {
+                self.sum.par_iter_mut().zip(self.brightest.par_iter_mut()).zip(data.par_iter()).for_each(|((s, b), &v)| {
+                    *s += v as u32;
+                    *b = (*b).max(v);
+                });
+            }
+            Some(_) => return Err("the raw files are not all the same size".into()),
+        }
+        self.frames += 1;
+        Ok(())
+    }
+
+    /// The hot pixels in the frames added.
+    pub fn finish(self) -> HotPixels {
+        let Some((width, height, pattern, black, white, active)) = self.layout else { return HotPixels::default() };
+        let mean = average(&self.sum, self.frames as u32);
+        drop(self.sum);
+        hot_pixels_in(&Mosaic { data: &mean, width, height, pattern, black, white, active }, Some((&self.brightest, self.frames)))
+    }
+}
+
+/// `sum` of `n` frames' raw values over `n`, rounded.
+fn average(sum: &[u32], n: u32) -> Vec<u16> {
+    sum.par_iter().map(|&s| ((s + n / 2) / n) as u16).collect()
+}
+
+/// A hot pixel stands at least this many standard deviations above the median of its 8 nearest of
+/// the same colour.
+const HOT_SIGMA: f32 = 5.0;
+
+/// The pixels of a mosaic (one frame or the average of several) that look hot: a lone spike in
+/// one pixel. Each must
+/// - stand [`HOT_SIGMA`] standard deviations (for its colour and brightness, see [`CfaNoise`])
+///   above the median of its 8 nearest of the same colour, two pixels away, and above the second
+///   brightest of them by half as much: the corner of something bright, or a bright line through
+///   it, has pixels as bright as itself among them (a hot pixel next to another, or to a star, has
+///   one);
+/// - have those 8 no brighter than the same colour four pixels away, give or take an eighth of its
+///   own excess and the noise: light from a star or a lamp spreads over several pixels, so a
+///   coloured light, which barely shows in the other colours, still fails here;
+/// - have the 8 pixels touching it (the other colours) dark: in standard deviations above their own
+///   surroundings, on average no more than a tenth of its own plus a half, and none more than half
+///   of its own plus three.
+///
+/// A star a few pixels wide fails the last two: its light reaches all the pixels around its peak.
+///
+/// If `m` is the average of several frames, `brightest` gives each pixel's highest value among
+/// them and how many there were. A hot pixel is then also steady: its brightest frame is no further
+/// above the average than three and a half standard deviations of one frame, or half its excess
+/// (hot pixels warm up through a night). Light in one frame alone, a faint star passing or a cosmic
+/// ray, lifts the brightest frame above the average by the excess times one less than the number
+/// of frames.
+///
+/// Pixels within four of the edge of the active area are not looked at.
+fn hot_pixels_in(m: &Mosaic, brightest: Option<(&[u16], usize)>) -> HotPixels {
+    let (w, a, d) = (m.width, m.active, m.data);
+    let mut hot = HotPixels { width: m.width, height: m.height, at: Vec::new() };
+    if a.width < 12 || a.height < 12 || m.width * m.height > u32::MAX as usize {
+        return hot;
+    }
+    let noise = CfaNoise::measure(m);
+    let level = |y: usize, x: usize, median: f32| median - m.black[y & 1][x & 1];
+    hot.at = (a.y + 4..a.y + a.height - 4)
+        .into_par_iter()
+        .flat_map_iter(|y| {
+            let mut found = Vec::new();
+            for x in a.x + 4..a.x + a.width - 4 {
+                let i = y * w + x;
+                let v = d[i];
+                // Quickly: brighter than at least three of its four nearest of the same colour.
+                if [d[i - 2 * w], d[i + 2 * w], d[i - 2], d[i + 2]].iter().filter(|&&n| n >= v).count() > 1 {
+                    continue;
+                }
+                let (near, second) = median_and_second8(d, i, w);
+                let excess = v as f32 - near;
+                let sd = noise.sd(m.pattern[y & 1][x & 1], level(y, x, near));
+                if excess <= HOT_SIGMA * sd || v as f32 - second as f32 <= excess / 2.0 || near - median16(d, i, w) > excess / 8.0 + sd {
+                    continue;
+                }
+                let z = excess / sd;
+                let (mut sum, mut most) = (0f32, f32::MIN);
+                for (dy, dx) in [(-1isize, -1isize), (-1, 0), (-1, 1), (0, -1), (0, 1), (1, -1), (1, 0), (1, 1)] {
+                    let (ny, nx) = ((y as isize + dy) as usize, (x as isize + dx) as usize);
+                    let j = ny * w + nx;
+                    let around = median8(d, j, w);
+                    let zn = (d[j] as f32 - around) / noise.sd(m.pattern[ny & 1][nx & 1], level(ny, nx, around));
+                    (sum, most) = (sum + zn, most.max(zn));
+                }
+                if sum / 8.0 > z / 10.0 + 0.5 || most > z / 2.0 + 3.0 {
+                    continue;
+                }
+                if let Some((brightest, frames)) = brightest {
+                    if brightest[i] as f32 - v as f32 > (3.5 * sd * (frames as f32).sqrt()).max(excess / 2.0) {
+                        continue;
+                    }
+                }
+                found.push(i as u32);
+            }
+            found
+        })
+        .collect();
+    hot
+}
+
+/// The median of the 8 pixels of `i`'s colour two away in a row-major mosaic `w` wide.
+fn median8(d: &[u16], i: usize, w: usize) -> f32 {
+    median_and_second8(d, i, w).0
+}
+
+/// [`median8`] and the second brightest of those 8.
+fn median_and_second8(d: &[u16], i: usize, w: usize) -> (f32, u16) {
+    let mut v = [d[i - 2 * w - 2], d[i - 2 * w], d[i - 2 * w + 2], d[i - 2], d[i + 2], d[i + 2 * w - 2], d[i + 2 * w], d[i + 2 * w + 2]];
+    v.sort_unstable();
+    ((v[3] as f32 + v[4] as f32) / 2.0, v[6])
+}
+
+/// The median of the 16 pixels of `i`'s colour four away.
+fn median16(d: &[u16], i: usize, w: usize) -> f32 {
+    let mut v = [0u16; 16];
+    let mut k = 0;
+    for dy in [-4isize, -2, 0, 2, 4] {
+        for dx in [-4isize, -2, 0, 2, 4] {
+            if dy.abs() == 4 || dx.abs() == 4 {
+                v[k] = d[(i as isize + dy * w as isize + dx) as usize];
+                k += 1;
+            }
+        }
+    }
+    v.sort_unstable();
+    (v[7] as f32 + v[8] as f32) / 2.0
+}
+
+/// How far a pixel strays from the median of its 8 nearest of the same colour, by brightness, per
+/// colour: variance = slope x level + offset, level in raw units above black.
+struct CfaNoise {
+    slope: [f32; 3],
+    offset: [f32; 3],
+}
+
+impl CfaNoise {
+    fn sd(&self, colour: usize, level: f32) -> f32 {
+        (self.slope[colour] * level.max(0.0) + self.offset[colour]).max(1.0).sqrt()
+    }
+
+    /// Measured at every 7th row and 3rd column: binned by brightness, each bin's spread from its
+    /// median absolute difference (so stars and hot pixels barely count), and a line fitted.
+    fn measure(m: &Mosaic) -> CfaNoise {
+        const ROW_STEP: usize = 7;
+        const COL_STEP: usize = 3;
+        const BINS: usize = 128;
+        const ENOUGH: usize = 64;
+        let (w, a, d) = (m.width, m.active, m.data);
+        let rows: Vec<usize> = (a.y + 4..a.y + a.height - 4).step_by(ROW_STEP).collect();
+        let samples: Vec<(u8, u8, f32, f32)> = rows
+            .par_iter()
+            .flat_map_iter(|&y| {
+                (a.x + 4..a.x + a.width - 4).step_by(COL_STEP).map(move |x| {
+                    let i = y * w + x;
+                    let near = median8(d, i, w);
+                    let level = (near - m.black[y & 1][x & 1]).max(0.0);
+                    // Bins on the square root of the level, as wide as the noise there grows.
+                    let bin = ((level.sqrt() * 0.5) as usize).min(BINS - 1);
+                    (m.pattern[y & 1][x & 1] as u8, bin as u8, (d[i] as f32 - near).abs(), level)
+                })
+            })
+            .collect();
+        let mut bins = vec![vec![Vec::<f32>::new(); BINS]; 3];
+        let mut level_sums = [[0f64; BINS]; 3];
+        for (c, bin, diff, level) in samples {
+            bins[c as usize][bin as usize].push(diff);
+            level_sums[c as usize][bin as usize] += level as f64;
+        }
+        let fits: [(f32, f32); 3] = std::array::from_fn(|c| {
+            variance_line(bins[c].iter_mut().enumerate().filter(|(_, diffs)| diffs.len() >= ENOUGH).map(|(bin, diffs)| {
+                let mid = diffs.len() / 2;
+                let median = *diffs.select_nth_unstable_by(mid, f32::total_cmp).1 as f64;
+                (level_sums[c][bin] / diffs.len() as f64, (1.4826 * median).powi(2), diffs.len())
+            }))
+        });
+        CfaNoise { slope: fits.map(|f| f.0), offset: fits.map(|f| f.1) }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -271,7 +557,7 @@ mod tests {
             let m = mosaic(&data, 48, 40, pattern);
             // Odd and even corners, one crop touching the edge of the active area.
             for crop in [Area { x: 8, y: 8, width: 32, height: 24 }, Area { x: 11, y: 13, width: 21, height: 17 }] {
-                let img = demosaic(&m, crop, [2.1, 1.0, 1.6]);
+                let img = demosaic(&m, crop, [2.1, 1.0, 1.6], &HotPixels::default());
                 assert_eq!((img.width, img.height), (crop.width, crop.height));
                 for px in img.data.chunks(3) {
                     for c in 0..3 {
@@ -289,7 +575,7 @@ mod tests {
         let m = mosaic(&data, 96, 80, PATTERNS[0]);
         // Two pixels in from the active area: at its very edge the filter can only mirror.
         let crop = Area { x: 10, y: 10, width: 76, height: 60 };
-        let img = demosaic(&m, crop, [1.0; 3]);
+        let img = demosaic(&m, crop, [1.0; 3], &HotPixels::default());
         let mut worst = 0.0f64;
         for y in 0..crop.height {
             for x in 0..crop.width {
@@ -312,7 +598,7 @@ mod tests {
             let data = sense(star, 64, 56, PATTERNS[0]);
             let m = mosaic(&data, 64, 56, PATTERNS[0]);
             let crop = Area { x: 8, y: 8, width: 48, height: 40 };
-            let img = demosaic(&m, crop, [1.0; 3]);
+            let img = demosaic(&m, crop, [1.0; 3], &HotPixels::default());
             let centre = |weight: [f64; 3]| {
                 let (mut sum, mut mx, mut my) = (0.0, 0.0, 0.0);
                 for y in 0..crop.height {
@@ -344,9 +630,107 @@ mod tests {
         data[16 * 32 + 16] = 16383;
         data[10 * 32 + 10] = 300;
         let m = Mosaic { active: Area { x: 0, y: 0, width: 32, height: 32 }, ..mosaic(&data, 32, 32, PATTERNS[0]) };
-        let img = demosaic(&m, m.active, [2.0, 1.0, 1.5]);
+        let img = demosaic(&m, m.active, [2.0, 1.0, 1.5], &HotPixels::default());
         assert_eq!(img.data[(16 * 32 + 16) * 3], 65535);
         assert_eq!(img.data[(10 * 32 + 10) * 3], 0);
+    }
+
+    /// Raw read noise and shot noise of the night sky in [`night`], in raw units.
+    const NIGHT_SD: f64 = 27.0;
+
+    /// A night on a 240 x 200 RGGB sensor (Sony's levels, 4 raw units per electron, 3 electrons of
+    /// read noise): dark sky with 40 stars (FWHM 3 px) moved `shift` px to the right, a white light
+    /// (FWHM 2.5 px) and a red one (FWHM 3 px) that stay put, and `hot` pixels (x, y, raw units)
+    /// that add to whatever light they get.
+    fn night(shift: f64, hot: &[(usize, usize, f64)], seed: u64) -> Vec<u16> {
+        use crate::stars::tests::Rng;
+        let (w, h) = (240, 200);
+        let mut sky = Rng(77);
+        let stars: Vec<(f64, f64, f64)> = (0..40).map(|_| (sky.next() * 200.0 + 12.0, sky.next() * 120.0 + 12.0, 0.01 + 0.3 * sky.next().powi(2))).collect();
+        let lights = [(60.3, 160.6, 1.06, [0.3, 0.3, 0.3]), (180.5, 170.2, 1.27, [0.4, 0.04, 0.02])];
+        let mut noise = Rng(seed);
+        (0..w * h)
+            .map(|p| {
+                let (x, y) = ((p % w) as f64, (p / w) as f64);
+                let c = PATTERNS[0][(p / w) & 1][p % w & 1];
+                let mut light = 0.01;
+                for &(sx, sy, peak) in &stars {
+                    light += peak * (-((x - sx - shift).powi(2) + (y - sy).powi(2)) / (2.0 * 1.27f64.powi(2))).exp();
+                }
+                for &(lx, ly, sigma, colour) in &lights {
+                    light += colour[c] * (-((x - lx).powi(2) + (y - ly).powi(2)) / (2.0 * sigma * sigma)).exp();
+                }
+                let signal = light.min(1.0) * (WHITE - BLACK);
+                let mut v = BLACK + signal + (signal / 4.0 + 9.0).sqrt() * 4.0 * noise.normal();
+                if let Some(&(_, _, add)) = hot.iter().find(|&&(hx, hy, _)| (hx, hy) == (p % w, p / w)) {
+                    v += add;
+                }
+                v.round().clamp(0.0, 16383.0) as u16
+            })
+            .collect()
+    }
+
+    /// Warm to burnt-out (in standard deviations of the sky's noise), on red, both greens and blue,
+    /// in empty sky and between stars' paths.
+    fn hot_list() -> Vec<(usize, usize, f64)> {
+        [(20, 180, 4.0), (41, 150, 5.0), (90, 183, 15.0), (131, 141, 50.0), (200, 100, 600.0), (150, 60, 4.0), (75, 35, 5.0), (220, 184, 15.0), (110, 171, 4.0), (33, 70, 50.0)]
+            .iter()
+            .map(|&(x, y, sd)| (x, y, sd * NIGHT_SD))
+            .collect()
+    }
+
+    #[test]
+    fn hot_pixels_are_found_but_not_stars_or_lights() {
+        // Five frames, the stars 3 px further each time. A warm pixel 4 standard deviations above the
+        // sky in each frame is lost in one frame's noise, but not in the average of five.
+        let hot = hot_list();
+        let mut search = HotPixelSearch::default();
+        for k in 0..5 {
+            search.add(&mosaic(&night(3.0 * k as f64, &hot, 100 + k), 240, 200, PATTERNS[0])).unwrap();
+        }
+        let found = search.finish();
+        let mut want: Vec<u32> = hot.iter().map(|&(x, y, _)| (y * 240 + x) as u32).collect();
+        want.sort_unstable();
+        assert_eq!(found.at, want, "found {:?}", found.at.iter().map(|&i| (i % 240, i / 240)).collect::<Vec<_>>());
+        assert_eq!((found.width, found.height), (240, 200));
+    }
+
+    #[test]
+    fn smoothing_over_hot_pixels_leaves_no_trace() {
+        // The same frame (same noise) with and without hot pixels.
+        let hot = hot_list();
+        let (clean, dirty) = (night(0.0, &[], 5), night(0.0, &hot, 5));
+        let crop = Area { x: 8, y: 8, width: 224, height: 184 };
+        let at: Vec<u32> = {
+            let mut v: Vec<u32> = hot.iter().map(|&(x, y, _)| (y * 240 + x) as u32).collect();
+            v.sort_unstable();
+            v
+        };
+        let list = HotPixels { width: 240, height: 200, at };
+        let want = demosaic(&mosaic(&clean, 240, 200, PATTERNS[0]), crop, [1.0; 3], &HotPixels::default());
+        let kept = demosaic(&mosaic(&dirty, 240, 200, PATTERNS[0]), crop, [1.0; 3], &HotPixels::default());
+        let fixed = demosaic(&mosaic(&dirty, 240, 200, PATTERNS[0]), crop, [1.0; 3], &list);
+        // The demosaic reaches two pixels; beyond that nothing changes. Within it, the fixed frame is
+        // as far from the clean one as a median of eight noisy neighbours is from the true value.
+        let unit = 65535.0 / (WHITE - BLACK);
+        let (mut worst_kept, mut worst_fixed) = (0f64, 0f64);
+        for y in 0..crop.height {
+            for x in 0..crop.width {
+                let near = hot.iter().any(|&(hx, hy, _)| (hx as isize - (crop.x + x) as isize).abs() <= 2 && (hy as isize - (crop.y + y) as isize).abs() <= 2);
+                for c in 0..3 {
+                    let i = (y * crop.width + x) * 3 + c;
+                    let (a, b, f) = (want.data[i] as f64, kept.data[i] as f64, fixed.data[i] as f64);
+                    if near {
+                        worst_kept = worst_kept.max((b - a).abs());
+                        worst_fixed = worst_fixed.max((f - a).abs());
+                    } else {
+                        assert_eq!(f, a, "changed at ({x}, {y}) away from any hot pixel");
+                    }
+                }
+            }
+        }
+        assert!(worst_fixed < 4.0 * NIGHT_SD * unit, "off by up to {:.1} sd once fixed", worst_fixed / (NIGHT_SD * unit));
+        assert!(worst_kept > 100.0 * NIGHT_SD * unit);
     }
 
     #[test]

@@ -164,6 +164,31 @@ pub fn robust_mean(values: &mut [f32], kappa: f32, noise: impl Fn(f32) -> f32) -
     (values[..len].iter().map(|&v| v as f64).sum::<f64>() / len as f64) as f32
 }
 
+/// A line through measured noise: variance = slope x level + offset (shot noise grows with the
+/// light, read noise does not), from `(level, variance, count)` per brightness bin. Weighted least
+/// squares, where a bin's variance is as uncertain as its square over its count. Returns
+/// `(slope, offset)`: a line through zero if the offset comes out below zero, a flat line if the
+/// slope does; with no bins, a variance of 1.
+pub(crate) fn variance_line(bins: impl IntoIterator<Item = (f64, f64, usize)>) -> (f32, f32) {
+    let (mut sw, mut sx, mut sy, mut sxx, mut sxy) = (0f64, 0f64, 0f64, 0f64, 0f64);
+    for (level, variance, count) in bins {
+        let w = count as f64 / variance.max(1.0).powi(2);
+        (sw, sx, sy, sxx, sxy) = (sw + w, sx + w * level, sy + w * variance, sxx + w * level * level, sxy + w * level * variance);
+    }
+    if sw == 0.0 {
+        return (0.0, 1.0);
+    }
+    let det = sw * sxx - sx * sx;
+    let (mut slope, mut offset) = if det > 1e-9 * sw * sxx { ((sw * sxy - sx * sy) / det, (sxx * sy - sx * sxy) / det) } else { (0.0, sy / sw) };
+    if offset < 0.0 {
+        (slope, offset) = (if sxx > 0.0 { sxy / sxx } else { 0.0 }, 0.0);
+    }
+    if slope < 0.0 {
+        (slope, offset) = (0.0, sy / sw);
+    }
+    (slope as f32, offset as f32)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

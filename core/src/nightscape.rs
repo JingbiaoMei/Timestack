@@ -15,10 +15,10 @@ use std::sync::Mutex;
 use rayon::prelude::*;
 
 use crate::align;
-use crate::develop::{Developed, develop};
+use crate::develop::{Developed, HotPixels, develop_fixing};
 use crate::geometry::Homography;
 use crate::image::{Plane, Rgb};
-use crate::integrate::{MAX_FRAMES, robust_mean};
+use crate::integrate::{MAX_FRAMES, robust_mean, variance_line};
 use crate::stars::{self, Star};
 
 #[derive(Clone, Debug)]
@@ -54,9 +54,11 @@ pub struct Prepared {
     pub orientation: u16,
 }
 
-/// Develops a raw file, finds its stars and writes it to `cache`.
-pub fn prepare(raw: &[u8], cache: &Path, s: &Settings) -> Result<Prepared, String> {
-    prepare_developed(develop(raw)?, cache, s)
+/// Develops a raw file with its `hot` pixels smoothed over (see
+/// [`find_hot_pixels`](crate::develop::find_hot_pixels); an empty list leaves the frame as it is),
+/// finds its stars and writes it to `cache`.
+pub fn prepare(raw: &[u8], cache: &Path, s: &Settings, hot: &HotPixels) -> Result<Prepared, String> {
+    prepare_developed(develop_fixing(raw, hot)?, cache, s)
 }
 
 /// As [`prepare`], for a frame already developed.
@@ -201,34 +203,12 @@ impl Noise {
                     bins[bin].push((a - b).abs());
                     level_sums[bin] += level as f64;
                 }
-                // Weighted least squares of variance on level; a bin's variance is as uncertain as
-                // its square, over its count.
-                let (mut sw, mut sx, mut sy, mut sxx, mut sxy) = (0f64, 0f64, 0f64, 0f64, 0f64);
-                for (bin, diffs) in bins.iter_mut().enumerate() {
-                    if diffs.len() < ENOUGH {
-                        continue;
-                    }
+                variance_line(bins.iter_mut().enumerate().filter(|(_, diffs)| diffs.len() >= ENOUGH).map(|(bin, diffs)| {
                     let mid = diffs.len() / 2;
                     let median = *diffs.select_nth_unstable_by(mid, f32::total_cmp).1 as f64;
                     // The difference of two frames has twice one frame's variance.
-                    let variance = (1.4826 * median).powi(2) / 2.0;
-                    let level = level_sums[bin] / diffs.len() as f64;
-                    let w = diffs.len() as f64 / variance.max(1.0).powi(2);
-                    (sw, sx, sy, sxx, sxy) = (sw + w, sx + w * level, sy + w * variance, sxx + w * level * level, sxy + w * level * variance);
-                }
-                if sw == 0.0 {
-                    return (0.0, 1.0);
-                }
-                let det = sw * sxx - sx * sx;
-                let (mut slope, mut offset) = if det > 1e-9 * sw * sxx { ((sw * sxy - sx * sy) / det, (sxx * sy - sx * sxy) / det) } else { (0.0, sy / sw) };
-                if offset < 0.0 {
-                    // No read noise to see: a line through zero.
-                    (slope, offset) = (if sxx > 0.0 { sxy / sxx } else { 0.0 }, 0.0);
-                }
-                if slope < 0.0 {
-                    (slope, offset) = (0.0, sy / sw);
-                }
-                (slope as f32, offset as f32)
+                    ((level_sums[bin] / diffs.len() as f64), (1.4826 * median).powi(2) / 2.0, diffs.len())
+                }))
             })
             .collect();
         Noise { slope: std::array::from_fn(|c| fits[c].0), offset: std::array::from_fn(|c| fits[c].1) }
@@ -559,10 +539,11 @@ mod tests {
 
     #[test]
     fn a_wide_angle_nightscape_through_the_sensor() {
-        use crate::develop::{Area, Mosaic, demosaic};
+        use crate::develop::{Area, HotPixelSearch, Mosaic, demosaic};
         // 640 x 420 pixels with a 14 mm lens's field of view (on full frame), ground below row 300
         // with a checkered texture and two lights; 10 frames 0.5 degrees of sky turn apart; a
-        // satellite in frame 3. A Bayer sensor (RGGB) records them with shot and read noise.
+        // satellite in frame 3. A Bayer sensor (RGGB) records them with shot and read noise, and
+        // has hot pixels.
         const W: usize = 640;
         const H: usize = 420;
         const HORIZON: usize = 300;
@@ -581,9 +562,15 @@ mod tests {
         // Sony's levels; 4 raw units per photo-electron and 3 electrons of read noise.
         let (black, white, raw_gain) = (512.0, 15360.0, 4.0);
         let wb = [2.0f32, 1.0, 1.6];
+        // Hot pixels (x, y, raw units added in every frame): four on the ground, inside a checker
+        // square, from 6 standard deviations of its noise to burnt out, and two in the sky.
+        let hot = [(66usize, 306usize, 250.0), (283, 331, 600.0), (402, 343, 1600.0), (535, 330, 16000.0), (300, 100, 600.0), (101, 201, 250.0)];
+        fn sensor(data: &[u16]) -> Mosaic<'_> {
+            Mosaic { data, width: W, height: H, pattern: [[0, 1], [1, 2]], black: [[512.0; 2]; 2], white: [[15360.0; 2]; 2], active: Area { x: 0, y: 0, width: W, height: H } }
+        }
         let settings = Settings { stars: stars::Params { tile: 32, ..Default::default() }, strip_rows: 50, ..Default::default() };
         let scratch = Scratch::new("wide");
-        let (mut frames, mut truth, mut singles) = (Vec::new(), Vec::new(), Vec::new());
+        let (mut raws, mut truth) = (Vec::new(), Vec::new());
         for i in 0..N {
             let t = sky_turn((i as f64 - MID as f64) * 0.5, f, W as f64 / 2.0, H as f64 / 2.0);
             // Linear light per colour, 0..1 of white.
@@ -628,17 +615,37 @@ mod tests {
                     let c = [[0, 1], [1, 2]][y & 1][x & 1];
                     let signal = light[p][c].min(1.0) * (white - black);
                     let noisy = signal + (signal / raw_gain + 9.0).sqrt() * raw_gain * rng.normal();
-                    (black + noisy).round().clamp(0.0, 16383.0) as u16
+                    let warm = hot.iter().find(|h| (h.0, h.1) == (x, y)).map_or(0.0, |h| h.2);
+                    (black + noisy + warm).round().clamp(0.0, 16383.0) as u16
                 })
                 .collect();
-            let mosaic = Mosaic { data: &raw, width: W, height: H, pattern: [[0, 1], [1, 2]], black: [[black as f32; 2]; 2], white: [[white as f32; 2]; 2], active: Area { x: 0, y: 0, width: W, height: H } };
-            let image = demosaic(&mosaic, mosaic.active, wb);
+            raws.push(raw);
+            truth.push(t);
+        }
+        // The hot pixels, from five frames through the sequence as the example finds them, and not
+        // the lights on the ground.
+        let mut search = HotPixelSearch::default();
+        for k in 0..5 {
+            search.add(&sensor(&raws[k * (N - 1) / 4])).unwrap();
+        }
+        let found = search.finish();
+        for &(x, y, _) in &hot {
+            assert!(found.at.contains(&((y * W + x) as u32)), "hot pixel at ({x}, {y}) not found");
+        }
+        assert!(found.len() <= hot.len() + 2, "{} hot pixels found, {} there", found.len(), hot.len());
+        for &i in &found.at {
+            let (x, y) = ((i as usize % W) as f64, (i as usize / W) as f64);
+            assert!(lights.iter().all(|&(lx, ly)| (lx - x).hypot(ly - y) > 6.0), "a light taken for a hot pixel at ({x}, {y})");
+        }
+        // Each frame developed with them smoothed over.
+        let (mut frames, mut singles) = (Vec::new(), Vec::new());
+        for (i, raw) in raws.iter().enumerate() {
+            let image = demosaic(&sensor(raw), Area { x: 0, y: 0, width: W, height: H }, wb, &found);
             if i == MID {
                 singles.push(image.clone());
             }
             let dev = Developed { image, white_balance: wb, xyz_to_camera: None, orientation: 1, make: "Test".into(), model: "Bayer".into() };
             frames.push(prepare_developed(dev, &scratch.0.join(format!("{i}.cache")), &settings).unwrap());
-            truth.push(t);
         }
         let single = &singles[0];
 
@@ -709,6 +716,23 @@ mod tests {
             let at = |img: &Rgb<u16>| img.data[((ly.round() as usize) * W + lx.round() as usize) * 3 + 1] as f64;
             let (a, b) = (at(single), at(&stacks.ground));
             assert!((b / a - 1.0).abs() < 0.1, "light at ({lx}, {ly}): {b:.0} in the stack, {a:.0} in a frame");
+        }
+        // No dot where the hot pixels are on the ground: the 5 x 5 pixels the demosaic would spread
+        // one over are within the noise of the rest of the 9 x 9 around (inside one checker square).
+        for &(x, y, _) in hot.iter().filter(|h| h.1 >= HORIZON) {
+            for c in 0..3 {
+                let (mut ring, mut centre) = (Vec::new(), Vec::new());
+                for yy in y - 4..=y + 4 {
+                    for xx in x - 4..=x + 4 {
+                        let v = stacks.ground.data[(yy * W + xx) * 3 + c] as f64;
+                        if yy.abs_diff(y) <= 2 && xx.abs_diff(x) <= 2 { centre.push(v) } else { ring.push(v) }
+                    }
+                }
+                let m = ring.iter().sum::<f64>() / ring.len() as f64;
+                let sd = (ring.iter().map(|v| (v - m).powi(2)).sum::<f64>() / ring.len() as f64).sqrt();
+                let worst = centre.iter().map(|v| (v - m).abs()).fold(0.0, f64::max);
+                assert!(worst < 4.5 * sd, "hot pixel at ({x}, {y}) shows in colour {c}: {worst:.0} off, the noise is {sd:.0}");
+            }
         }
     }
 

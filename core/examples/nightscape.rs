@@ -10,9 +10,11 @@
 //!   --look          also save each frame's stars (green: matched, red: not) in DIR/look
 //!   --align-only    stop after lining the frames up
 //!   --keep-cache    keep the developed frames (DIR/cache) for another run
+//!   --keep-hot      leave hot pixels in (they are found in the average of up to 5 frames)
 //! ```
 //!
-//! It develops each raw file into DIR/cache, finds its stars, lines every frame up with the middle
+//! It finds the sensor's hot pixels, develops each raw file into DIR/cache with them smoothed over,
+//! finds its stars, lines every frame up with the middle
 //! one, stacks the sky (lined up) and the ground (as taken), and saves both as 16-bit sRGB TIFFs
 //! with brightened JPEG previews. A JSON report of each step goes to DIR/report.json.
 
@@ -22,6 +24,7 @@ use std::time::Instant;
 use nightstack_core::align::{self, Alignment};
 use nightstack_core::color::{Look, to_srgb16};
 use nightstack_core::decode::decode_jpeg;
+use nightstack_core::develop::{HotPixels, find_hot_pixels};
 use nightstack_core::geometry::Homography;
 use nightstack_core::image::{Plane, Rgb};
 use nightstack_core::nightscape::{self, Prepared, Settings};
@@ -32,7 +35,7 @@ use serde_json::json;
 fn main() {
     let mut out_dir = PathBuf::from("output/nightscape");
     let (mut mask_file, mut feather, mut gain) = (None::<PathBuf>, 40usize, 1.0f32);
-    let (mut look, mut align_only, mut keep_cache) = (false, false, false);
+    let (mut look, mut align_only, mut keep_cache, mut keep_hot) = (false, false, false, false);
     let mut files = Vec::new();
     let mut args = std::env::args().skip(1);
     while let Some(a) = args.next() {
@@ -45,8 +48,9 @@ fn main() {
             "--look" => look = true,
             "--align-only" => align_only = true,
             "--keep-cache" => keep_cache = true,
+            "--keep-hot" => keep_hot = true,
             "-h" | "--help" => {
-                println!("{}", include_str!("nightscape.rs").lines().skip(2).take(11).map(|l| l.trim_start_matches("//! ")).collect::<Vec<_>>().join("\n"));
+                println!("{}", include_str!("nightscape.rs").lines().skip(2).take(12).map(|l| l.trim_start_matches("//! ")).collect::<Vec<_>>().join("\n"));
                 return;
             }
             _ => files.push(PathBuf::from(a)),
@@ -61,14 +65,30 @@ fn main() {
     let settings = Settings::default();
     let mut report = json!({ "files": files.len(), "frames": [] });
 
-    // 1. Develop, find stars, cache.
+    // 1. Hot pixels, from up to 5 frames spread through the sequence.
+    let mut hot = HotPixels::default();
+    if !keep_hot {
+        let t = Instant::now();
+        let samples = files.len().min(5);
+        let picks: Vec<usize> = (0..samples).map(|k| k * (files.len() - 1) / (samples - 1)).collect();
+        let raws: Vec<Vec<u8>> = picks.iter().map(|&i| std::fs::read(&files[i]).unwrap_or_else(|e| panic!("{}: {e}", files[i].display()))).collect();
+        match find_hot_pixels(&raws.iter().map(|r| r.as_slice()).collect::<Vec<_>>()) {
+            Ok(found) => hot = found,
+            Err(e) => println!("Hot pixels not looked for: {e}"),
+        }
+        println!("{} hot pixels found in {:.2} s\n", hot.len(), t.elapsed().as_secs_f64());
+        report["hot_pixels"] = json!(hot.len());
+        report["hot_s"] = json!(t.elapsed().as_secs_f64());
+    }
+
+    // 2. Develop, find stars, cache.
     let started = Instant::now();
     let mut frames: Vec<(String, Prepared)> = Vec::new();
     for (i, f) in files.iter().enumerate() {
         let name = f.file_name().unwrap().to_string_lossy().into_owned();
         let t = Instant::now();
         let bytes = std::fs::read(f).unwrap_or_else(|e| panic!("{}: {e}", f.display()));
-        match nightscape::prepare(&bytes, &cache_dir.join(format!("{i:03}.cache")), &settings) {
+        match nightscape::prepare(&bytes, &cache_dir.join(format!("{i:03}.cache")), &settings, &hot) {
             Ok(p) => {
                 println!("{name}: {}x{}, {} stars, {:.2} s", p.width, p.height, p.stars.len(), t.elapsed().as_secs_f64());
                 report["frames"].as_array_mut().unwrap().push(json!({ "file": name, "stars": p.stars.len(), "prepare_s": t.elapsed().as_secs_f64() }));
@@ -86,7 +106,7 @@ fn main() {
         std::process::exit(1);
     }
 
-    // 2. Line up with the middle frame.
+    // 3. Line up with the middle frame.
     let reference = frames.len() / 2;
     let t = Instant::now();
     let stars: Vec<Vec<Star>> = frames.iter().map(|(_, p)| p.stars.clone()).collect();
@@ -125,7 +145,7 @@ fn main() {
         return;
     }
 
-    // 3. Stack in strips.
+    // 4. Stack in strips.
     let t = Instant::now();
     let prepared: Vec<Prepared> = frames.iter().map(|(_, p)| p.clone()).collect();
     let stacks = match nightscape::stack(&prepared, &transforms, &settings, |_, _| {}) {
@@ -149,7 +169,7 @@ fn main() {
     println!("Star width (FWHM): {stacked:.2} px in the stack, {single:.2} px in the reference frame");
     report["fwhm_px"] = json!({ "stack": stacked, "reference": single });
 
-    // 4. Save.
+    // 5. Save.
     let r = &frames[reference].1;
     let look_at = |g: f32| Look::camera(r.white_balance, r.xyz_to_camera.as_ref(), g);
     let preview_gain = auto_gain(&stacks.sky);
