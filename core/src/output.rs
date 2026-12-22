@@ -157,7 +157,7 @@ mod tests {
     use tiff::tags::Tag;
 
     fn temp_path(name: &str) -> std::path::PathBuf {
-        std::env::temp_dir().join(format!("nightstack-test-{}-{name}", std::process::id()))
+        std::env::temp_dir().join(format!("timestack-test-{}-{name}", std::process::id()))
     }
 
     #[test]

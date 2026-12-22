@@ -708,31 +708,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "nightstack-core"
-version = "0.0.1"
-dependencies = [
- "flate2",
- "jpeg-encoder",
- "libc",
- "rawler",
- "rayon",
- "serde_json",
- "tiff",
- "zune-core",
- "zune-jpeg",
-]
-
-[[package]]
-name = "nightstack-jni"
-version = "0.0.1"
-dependencies = [
- "jni-sys",
- "nightstack-core",
- "rayon",
- "serde_json",
-]
-
-[[package]]
 name = "no_std_io2"
 version = "0.9.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1109,6 +1084,31 @@ dependencies = [
  "flate2",
  "half",
  "quick-error",
+]
+
+[[package]]
+name = "timestack-core"
+version = "0.0.1"
+dependencies = [
+ "flate2",
+ "jpeg-encoder",
+ "libc",
+ "rawler",
+ "rayon",
+ "serde_json",
+ "tiff",
+ "zune-core",
+ "zune-jpeg",
+]
+
+[[package]]
+name = "timestack-jni"
+version = "0.0.1"
+dependencies = [
+ "jni-sys",
+ "rayon",
+ "serde_json",
+ "timestack-core",
 ]
 
 [[package]]

@@ -1,4 +1,4 @@
-package io.github.jingbiaomei.nightstack
+package io.github.jingbiaomei.timestack
 
 import android.content.ActivityNotFoundException
 import android.content.Context
@@ -56,7 +56,7 @@ internal fun Section(title: String, content: @Composable () -> Unit) {
 internal fun BackBar(
     title: String,
     onBack: () -> Unit,
-    icon: ImageVector = NightIcons.Back,
+    icon: ImageVector = AppIcons.Back,
     iconDescription: String = "Back",
     actions: @Composable () -> Unit = {},
 ) {

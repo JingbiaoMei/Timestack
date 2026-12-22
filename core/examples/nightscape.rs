@@ -21,15 +21,15 @@
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
-use nightstack_core::align::{self, Alignment};
-use nightstack_core::color::{Look, to_srgb16};
-use nightstack_core::decode::decode_jpeg;
-use nightstack_core::develop::{HotPixels, find_hot_pixels};
-use nightstack_core::geometry::Homography;
-use nightstack_core::image::{Plane, Rgb};
-use nightstack_core::nightscape::{self, Prepared, Settings};
-use nightstack_core::output::{write_jpeg, write_tiff16};
-use nightstack_core::stars::{self, Star};
+use timestack_core::align::{self, Alignment};
+use timestack_core::color::{Look, to_srgb16};
+use timestack_core::decode::decode_jpeg;
+use timestack_core::develop::{HotPixels, find_hot_pixels};
+use timestack_core::geometry::Homography;
+use timestack_core::image::{Plane, Rgb};
+use timestack_core::nightscape::{self, Prepared, Settings};
+use timestack_core::output::{write_jpeg, write_tiff16};
+use timestack_core::stars::{self, Star};
 use serde_json::json;
 
 fn main() {

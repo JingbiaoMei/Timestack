@@ -1,6 +1,6 @@
 [package]
-name = "nightstack-jni"
-description = "The Android app's bridge to nightstack-core"
+name = "timestack-jni"
+description = "The Android app's bridge to timestack-core"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -12,6 +12,6 @@ crate-type = ["cdylib"]
 
 [dependencies]
 jni-sys = "0.4"
-nightstack-core = { path = "../../core" }
+timestack-core = { path = "../../core" }
 rayon = "1.12"
 serde_json = "1"

@@ -1,4 +1,4 @@
-package io.github.jingbiaomei.nightstack
+package io.github.jingbiaomei.timestack
 
 import android.app.Notification
 import android.app.NotificationChannel
@@ -49,7 +49,7 @@ class StackService : Service() {
 
         // Keep the processor running with the screen off; released when the job ends.
         wakeLock = (getSystemService(POWER_SERVICE) as PowerManager)
-            .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "NightStack:stacking")
+            .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "Timestack:stacking")
             .apply { acquire(6 * 60 * 60 * 1000L) }
         job = scope.launch {
             try {
@@ -141,7 +141,7 @@ class StackService : Service() {
         private const val CHANNEL = "stacking"
         private const val PROGRESS_ID = 1
         private const val OUTCOME_ID = 2
-        private const val ACTION_CANCEL = "io.github.jingbiaomei.nightstack.CANCEL"
+        private const val ACTION_CANCEL = "io.github.jingbiaomei.timestack.CANCEL"
 
         fun start(context: Context) {
             try {

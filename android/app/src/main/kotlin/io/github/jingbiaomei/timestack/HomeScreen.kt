@@ -1,4 +1,4 @@
-package io.github.jingbiaomei.nightstack
+package io.github.jingbiaomei.timestack
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -82,15 +82,15 @@ fun HomeScreen(nav: Navigator) {
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("NightStack") },
-                actions = { IconButton(onClick = { nav.go(Screen.Settings) }) { Icon(NightIcons.Settings, "Settings") } },
+                title = { Text("Timestack") },
+                actions = { IconButton(onClick = { nav.go(Screen.Settings) }) { Icon(AppIcons.Settings, "Settings") } },
             )
         },
         floatingActionButton = {
             if (!running) {
                 ExtendedFloatingActionButton(
                     onClick = { nav.go(Screen.NewStack) },
-                    icon = { Icon(NightIcons.Add, null) },
+                    icon = { Icon(AppIcons.Add, null) },
                     text = { Text("New stack") },
                 )
             }
@@ -174,7 +174,7 @@ private fun RunningCard(s: StackState.Running, onClick: () -> Unit) {
                 }
                 Text("${s.done} of ${photos(s.total)}" + (s.secondsLeft?.let { " · about ${duration(it)} left" } ?: ""), style = MaterialTheme.typography.bodySmall)
             }
-            Icon(NightIcons.ChevronRight, "Watch")
+            Icon(AppIcons.ChevronRight, "Watch")
         }
     }
 }
@@ -210,7 +210,7 @@ private fun Welcome() {
         Text("Many photos, one picture", style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center)
         Text(
             "Shoot a sequence from a tripod, one photo after another, and copy the JPEGs to this phone. " +
-                "NightStack stacks them into one picture: trails of stars, car lights or planes, or an average " +
+                "Timestack stacks them into one picture: trails of stars, car lights or planes, or an average " +
                 "with less noise and silky water and clouds. It can also make a video of the stack building up. " +
                 "Everything stays on this phone.",
             style = MaterialTheme.typography.bodyMedium,
@@ -240,7 +240,7 @@ private fun HistoryCard(entry: HistoryEntry, onClick: () -> Unit) {
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 if (entry.isTiff) Badge { Text("TIFF", style = MaterialTheme.typography.labelSmall) }
-                if (entry.video != null) Badge { Icon(NightIcons.Video, "With a video", Modifier.size(14.dp)) }
+                if (entry.video != null) Badge { Icon(AppIcons.Video, "With a video", Modifier.size(14.dp)) }
             }
         }
         Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {

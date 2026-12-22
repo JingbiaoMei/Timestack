@@ -1,6 +1,6 @@
 [package]
-name = "nightstack-core"
-description = "NightStack's engine: decoding, alignment, blending and stacking"
+name = "timestack-core"
+description = "Timestack's engine: decoding, alignment, blending and stacking"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

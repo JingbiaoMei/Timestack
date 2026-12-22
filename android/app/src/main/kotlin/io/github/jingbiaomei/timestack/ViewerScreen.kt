@@ -1,4 +1,4 @@
-package io.github.jingbiaomei.nightstack
+package io.github.jingbiaomei.timestack
 
 import android.app.Activity
 import android.graphics.Bitmap
@@ -100,12 +100,12 @@ fun ViewerScreen(nav: Navigator, id: String) {
                     Modifier.fillMaxWidth().background(Color(0x99000000)).statusBarsPadding().padding(4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    IconButton(onClick = nav::back) { Icon(NightIcons.Back, "Back", tint = Color.White) }
+                    IconButton(onClick = nav::back) { Icon(AppIcons.Back, "Back", tint = Color.White) }
                     Column(Modifier.weight(1f)) {
                         Text(StackJob.modeTitle(entry.mode), style = MaterialTheme.typography.titleMedium, color = Color.White)
                         Text(dateTime(context, entry.finished), style = MaterialTheme.typography.bodySmall, color = Color(0xFFC5CBE0))
                     }
-                    IconButton(onClick = delete) { Icon(NightIcons.Delete, "Delete", tint = Color.White) }
+                    IconButton(onClick = delete) { Icon(AppIcons.Delete, "Delete", tint = Color.White) }
                 }
             }
 
@@ -152,16 +152,16 @@ fun ViewerScreen(nav: Navigator, id: String) {
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             Button(onClick = { openFile(context, entry.picture) }, modifier = Modifier.weight(1f)) {
-                                Icon(NightIcons.Open, null)
+                                Icon(AppIcons.Open, null)
                                 Text("  Open")
                             }
                             FilledTonalButton(onClick = { shareFile(context, entry.picture) }, modifier = Modifier.weight(1f)) {
-                                Icon(NightIcons.Share, null)
+                                Icon(AppIcons.Share, null)
                                 Text("  Share")
                             }
                             entry.video?.let { video ->
                                 FilledTonalButton(onClick = { openFile(context, video) }, modifier = Modifier.weight(1f)) {
-                                    Icon(NightIcons.Play, null)
+                                    Icon(AppIcons.Play, null)
                                     Text("  Video")
                                 }
                             }

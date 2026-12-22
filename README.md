@@ -1,4 +1,6 @@
-# NightStack
+# Timestack
+
+(Called NightStack until 2026-12-22.)
 
 Photo stacking on an Android phone, made for the night: trails of stars or lights, averages that
 cut noise and smooth water and clouds, and next, nightscapes from raw files. From your camera's files
@@ -6,7 +8,7 @@ or the phone's own photos.
 
 **Status: v1 done, v2 started.** The app stacks a sequence of JPEGs into **trails** (of stars,
 car lights or planes), **comet trails** or an **average**, and saves a JPEG or a 16-bit TIFF in
-Pictures/NightStack, and optionally a video of the stack growing in Movies/NightStack. It also keeps
+Pictures/Timestack, and optionally a video of the stack growing in Movies/Timestack. It also keeps
 the step 0 **phone test**, which measures what a phone can do; results from a OnePlus 15 and a Galaxy
 S22 Ultra are in [docs/plan.md](docs/plan.md#measured-speeds). The engine for v2 (nightscapes from
 raw files) runs on a desktop so far.
@@ -54,9 +56,9 @@ The reasoning behind the plan is in [docs/plan.md](docs/plan.md).
 The app follows the phone's light or dark theme; **Settings → Appearance** can keep it light or dark.
 Pictures are always shown on black.
 
-The picture is saved in **Pictures/NightStack**, named after the first photo (for example
+The picture is saved in **Pictures/Timestack**, named after the first photo (for example
 `DSC06943_trails_300.jpg`). A JPEG keeps the first photo's camera, lens, settings, time and
-place. The video is saved in **Movies/NightStack** with the same name (`.mp4`).
+place. The video is saved in **Movies/Timestack** with the same name (`.mp4`).
 
 A photo that cannot be read, or has a different size from the first, is skipped and listed. On a
 OnePlus 15, 60 photos of 51 MP stack in about 6 s (8 s with a 4K video), and in 7 s with the phone
@@ -95,7 +97,7 @@ scripts/phone_stack.sh [--mode lighten|comet|mean] [--format jpeg|tiff] [--video
 ```
 
 `phone_test.sh` installs the APK and copies the files into the app's folder
-(`/sdcard/Android/data/io.github.jingbiaomei.nightstack/files/test-files/`; the app adds files found
+(`/sdcard/Android/data/io.github.jingbiaomei.timestack/files/test-files/`; the app adds files found
 there). It then starts the run and shows its progress. The results are saved in `output/phone/`. If
 the phone disconnects, the run carries on in the app: reconnect and run `phone_test.sh --fetch`.
 

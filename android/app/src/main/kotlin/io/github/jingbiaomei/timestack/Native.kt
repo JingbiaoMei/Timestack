@@ -1,4 +1,4 @@
-package io.github.jingbiaomei.nightstack
+package io.github.jingbiaomei.timestack
 
 /**
  * The Rust engine (`core/`, bridged by `android/native/`). Results come back as JSON strings.
@@ -6,7 +6,7 @@ package io.github.jingbiaomei.nightstack
  */
 object Native {
     init {
-        System.loadLibrary("nightstack_jni")
+        System.loadLibrary("timestack_jni")
     }
 
     external fun version(): String

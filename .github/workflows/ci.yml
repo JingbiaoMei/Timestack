@@ -42,6 +42,6 @@ jobs:
         run: ./gradlew --console=plain assembleDebug
       - uses: actions/upload-artifact@v7
         with:
-          name: nightstack-test-app-debug
+          name: timestack-debug
           path: android/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error

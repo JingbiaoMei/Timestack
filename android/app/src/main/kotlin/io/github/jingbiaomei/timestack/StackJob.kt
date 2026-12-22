@@ -1,4 +1,4 @@
-package io.github.jingbiaomei.nightstack
+package io.github.jingbiaomei.timestack
 
 import android.app.ActivityManager
 import android.content.ContentValues
@@ -121,7 +121,7 @@ sealed interface StackState {
  * Only one job runs at a time.
  */
 object StackJob {
-    const val TAG = "NightStack"
+    const val TAG = "Timestack"
     private const val CHECKPOINT_EVERY_MS = 30_000L
     private const val PREVIEW_EVERY_MS = 1_500L
     private const val PREVIEW_SIDE = 1600
@@ -374,7 +374,7 @@ object StackJob {
             val seconds = (SystemClock.elapsedRealtime() - started) / 1000.0
             // The photos are no longer needed: give back the permission to read them.
             clearFiles(context)
-            val picture = Saved(uri, mime, "Pictures/NightStack/$name")
+            val picture = Saved(uri, mime, "Pictures/Timestack/$name")
             val now = System.currentTimeMillis()
             val entry = HistoryEntry(
                 now.toString(), now, spec.mode, spec.cometLength, frames, skipped.toList(), seconds, picture, savedVideo, videoNote,
@@ -476,7 +476,7 @@ object StackJob {
         v.writer.close()
         v.file.close()
         val name = showInGallery(context, v.uri, v.name, finalName.takeIf { it != v.name })
-        return Saved(v.uri, "video/mp4", "Movies/NightStack/$name")
+        return Saved(v.uri, "video/mp4", "Movies/Timestack/$name")
     }
 
     private fun discardVideo(context: Context, v: VideoOutput) {
@@ -546,7 +546,7 @@ object StackJob {
                 target.setAttribute(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL.toString())
             }
             val version = runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull()
-            target.setAttribute(ExifInterface.TAG_SOFTWARE, "NightStack ${version ?: ""}".trim())
+            target.setAttribute(ExifInterface.TAG_SOFTWARE, "Timestack ${version ?: ""}".trim())
             target.setAttribute(ExifInterface.TAG_IMAGE_DESCRIPTION, "${modeTitle(spec.mode)}: a stack of $frames photos")
             target.saveAttributes()
         } catch (e: Exception) {
@@ -566,12 +566,12 @@ object StackJob {
         return "${first}_${what}_$frames"
     }
 
-    /** A new gallery item in Pictures/NightStack (or Movies/NightStack for a [video]), hidden until shown. */
+    /** A new gallery item in Pictures/Timestack (or Movies/Timestack for a [video]), hidden until shown. */
     private fun newGalleryItem(context: Context, name: String, mime: String, video: Boolean): Uri {
         val values = ContentValues().apply {
             put(MediaStore.MediaColumns.DISPLAY_NAME, name)
             put(MediaStore.MediaColumns.MIME_TYPE, mime)
-            put(MediaStore.MediaColumns.RELATIVE_PATH, (if (video) Environment.DIRECTORY_MOVIES else Environment.DIRECTORY_PICTURES) + "/NightStack")
+            put(MediaStore.MediaColumns.RELATIVE_PATH, (if (video) Environment.DIRECTORY_MOVIES else Environment.DIRECTORY_PICTURES) + "/Timestack")
             put(MediaStore.MediaColumns.IS_PENDING, 1)
         }
         val collection = if (video) {
@@ -599,7 +599,7 @@ object StackJob {
         return saved ?: rename.takeIf { renamed } ?: name
     }
 
-    /** Copies [file] into Pictures/NightStack; returns its URI and name. */
+    /** Copies [file] into Pictures/Timestack; returns its URI and name. */
     private fun saveToGallery(context: Context, file: File, name: String, mime: String): Pair<Uri, String> {
         val resolver = context.contentResolver
         val uri = newGalleryItem(context, name, mime, video = false)

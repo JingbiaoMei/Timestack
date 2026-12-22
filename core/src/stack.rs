@@ -25,7 +25,7 @@ const CHUNK: usize = 1 << 16;
 const DECODE_MEMORY: usize = 1 << 30;
 /// In comet mode a trail fades to this fraction of its brightness over `length` frames.
 const COMET_FADE: f64 = 0.02;
-const MAGIC: &[u8] = b"NightStack checkpoint 1\n";
+const MAGIC: &[u8] = b"Timestack checkpoint 1\n";
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Mode {
@@ -355,7 +355,7 @@ impl Stacker {
 
     /// Loads a stack saved with [`Stacker::save`].
     pub fn load(path: &Path) -> Result<Stacker, String> {
-        let bad = |what: &str| format!("{} is not a NightStack checkpoint ({what})", path.display());
+        let bad = |what: &str| format!("{} is not a Timestack checkpoint ({what})", path.display());
         let mut r = BufReader::with_capacity(1 << 20, File::open(path).map_err(|e| format!("opening the checkpoint: {e}"))?);
         let mut magic = vec![0u8; MAGIC.len()];
         r.read_exact(&mut magic).map_err(|_| bad("too short"))?;
@@ -453,7 +453,7 @@ mod tests {
     }
 
     fn temp_path(name: &str) -> std::path::PathBuf {
-        std::env::temp_dir().join(format!("nightstack-test-{}-{name}", std::process::id()))
+        std::env::temp_dir().join(format!("timestack-test-{}-{name}", std::process::id()))
     }
 
     #[test]
@@ -591,7 +591,7 @@ mod tests {
         std::fs::write(&path, b"hello").unwrap();
         let err = Stacker::load(&path).err().unwrap();
         std::fs::remove_file(&path).unwrap();
-        assert!(err.contains("not a NightStack checkpoint"), "{err}");
+        assert!(err.contains("not a Timestack checkpoint"), "{err}");
     }
 
     #[test]

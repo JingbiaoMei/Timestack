@@ -14,5 +14,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "NightStack"
+rootProject.name = "Timestack"
 include(":app")

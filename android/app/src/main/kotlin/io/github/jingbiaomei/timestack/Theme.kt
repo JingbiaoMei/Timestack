@@ -1,4 +1,4 @@
-package io.github.jingbiaomei.nightstack
+package io.github.jingbiaomei.timestack
 
 import android.content.Context
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -15,7 +15,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 
 /** Dark: easier on eyes used to the dark, and the colours of a night sky. */
-private val NightColors = darkColorScheme(
+private val DarkColors = darkColorScheme(
     primary = Color(0xFF9FB7FF),
     onPrimary = Color(0xFF0B1026),
     primaryContainer = Color(0xFF26335E),
@@ -46,7 +46,7 @@ private val NightColors = darkColorScheme(
 )
 
 /** Light: the same blues by day. */
-private val DayColors = lightColorScheme(
+private val LightColors = lightColorScheme(
     primary = Color(0xFF3B57A8),
     onPrimary = Color(0xFFFFFFFF),
     primaryContainer = Color(0xFFDCE2FF),
@@ -104,8 +104,8 @@ fun isAppDark(): Boolean = when (AppSettings.theme) {
 }
 
 @Composable
-fun NightStackTheme(dark: Boolean, content: @Composable () -> Unit) {
-    MaterialTheme(colorScheme = if (dark) NightColors else DayColors, content = content)
+fun TimestackTheme(dark: Boolean, content: @Composable () -> Unit) {
+    MaterialTheme(colorScheme = if (dark) DarkColors else LightColors, content = content)
 }
 
 /** How many screens showing a picture on black are open; the status bar's icons are light while any is. */
@@ -122,5 +122,5 @@ internal fun BlackScreen(content: @Composable () -> Unit) {
         count?.let { it.intValue++ }
         onDispose { count?.let { it.intValue-- } }
     }
-    NightStackTheme(dark = true, content = content)
+    TimestackTheme(dark = true, content = content)
 }

@@ -1,4 +1,4 @@
-package io.github.jingbiaomei.nightstack
+package io.github.jingbiaomei.timestack
 
 import android.content.Intent
 import android.graphics.Color
@@ -36,7 +36,7 @@ class MainActivity : ComponentActivity() {
                 onDispose {}
             }
             CompositionLocalProvider(LocalBlackScreens provides blackScreens) {
-                NightStackTheme(dark) { NightStackApp(nav, testVm) }
+                TimestackTheme(dark) { TimestackApp(nav, testVm) }
             }
         }
         if (savedInstanceState == null) handle(intent)

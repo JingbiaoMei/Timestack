@@ -6,7 +6,7 @@ plugins {
 }
 
 android {
-    namespace = "io.github.jingbiaomei.nightstack"
+    namespace = "io.github.jingbiaomei.timestack"
     compileSdk {
         // Compose 2026.12 needs Android API 37.1 or newer to compile against.
         version = release(37) { minorApiLevel = 2 }
@@ -14,7 +14,7 @@ android {
     ndkVersion = "28.2.13676358"
 
     defaultConfig {
-        applicationId = "io.github.jingbiaomei.nightstack"
+        applicationId = "io.github.jingbiaomei.timestack"
         minSdk = 31
         targetSdk = 37
         versionCode = 1
@@ -55,13 +55,15 @@ abstract class CargoNdkBuild : DefaultTask() {
 
     @TaskAction
     fun build() {
+        // Start empty, so a library under an old name is not packaged too.
+        outDir.get().asFile.deleteRecursively()
         execOps.exec {
             workingDir = workspace.get().asFile
             environment("ANDROID_NDK_HOME", ndkDir.get())
             commandLine(
                 cargo.get(), "ndk", "-t", "arm64-v8a", "--platform", "31",
                 "-o", outDir.get().asFile.absolutePath,
-                "build", "--release", "-p", "nightstack-jni",
+                "build", "--release", "-p", "timestack-jni",
             )
         }
     }

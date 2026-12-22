@@ -6,7 +6,7 @@
 #                          [--video 4k|hd] [--fps N] [--no-install] [--no-pull] [FILE ...]
 #
 # Without FILEs, the JPEGs already in the app's stack-input folder are stacked again. The results
-# also stay on the phone, in Pictures/NightStack (and Movies/NightStack for --video). With more than
+# also stay on the phone, in Pictures/Timestack (and Movies/Timestack for --video). With more than
 # one phone connected, choose one with ANDROID_SERIAL. --no-pull leaves the results on the phone only,
 # which helps over a slow wireless connection. Build the APK first: scripts/build_android.sh
 set -euo pipefail
@@ -14,7 +14,7 @@ cd "$(dirname "$0")/.."
 
 ADB="${ADB:-$HOME/Android/Sdk/platform-tools/adb}"
 [ -x "$ADB" ] || ADB=adb
-PKG=io.github.jingbiaomei.nightstack
+PKG=io.github.jingbiaomei.timestack
 APK=android/app/build/outputs/apk/debug/app-debug.apk
 
 mode=lighten
@@ -57,7 +57,7 @@ fi
 "$ADB" shell input keyevent KEYCODE_WAKEUP || true
 log="$(mktemp)"
 "$ADB" logcat -c
-"$ADB" logcat -v raw -s NightStack:I > "$log" &
+"$ADB" logcat -v raw -s Timestack:I > "$log" &
 logcat_pid=$!
 trap 'kill "$logcat_pid" 2> /dev/null || true; rm -f "$log"' EXIT
 "$ADB" shell am start -S -n "$PKG/.MainActivity" --es run stack --es mode "$mode" --ef length "$length" \
@@ -68,7 +68,7 @@ until grep -qE '^(DONE|FAILED)' "$log"; do
   sleep 2
   if ! "$ADB" shell pidof "$PKG" > /dev/null 2>&1; then
     if ! "$ADB" get-state > /dev/null 2>&1; then
-      echo "The phone disconnected. Stacking carries on in the app; the results will be in Pictures/NightStack (and Movies/NightStack)." >&2
+      echo "The phone disconnected. Stacking carries on in the app; the results will be in Pictures/Timestack (and Movies/Timestack)." >&2
       exit 1
     fi
     echo "The app stopped before finishing. Crash log:" >&2
@@ -84,7 +84,7 @@ done
 sed -n "$((shown + 1)),\$p" "$log"
 grep -q '^FAILED' "$log" && exit 1
 
-# One line per file saved: SAVED <folder>/NightStack/<file name, may contain spaces>
+# One line per file saved: SAVED <folder>/Timestack/<file name, may contain spaces>
 mkdir -p output/phone
 grep '^SAVED ' "$log" | sed 's/^SAVED //' | while IFS= read -r saved; do
   name="${saved##*/}"

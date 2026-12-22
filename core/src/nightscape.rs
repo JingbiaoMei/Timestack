@@ -355,7 +355,7 @@ mod tests {
 
     impl Scratch {
         fn new(name: &str) -> Scratch {
-            let dir = std::env::temp_dir().join(format!("nightstack-{name}-{}", std::process::id()));
+            let dir = std::env::temp_dir().join(format!("timestack-{name}-{}", std::process::id()));
             std::fs::create_dir_all(&dir).unwrap();
             Scratch(dir)
         }

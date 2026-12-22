@@ -1,4 +1,4 @@
-//! The functions behind the Kotlin object `io.github.jingbiaomei.nightstack.Native`.
+//! The functions behind the Kotlin object `io.github.jingbiaomei.timestack.Native`.
 //!
 //! Results cross into Kotlin as JSON strings, so this layer stays thin. A panic in the engine is
 //! caught here and returned as `{"error": ...}` instead of crashing the app.
@@ -10,10 +10,10 @@ use std::path::Path;
 use std::sync::Mutex;
 
 use jni_sys::{JNIEnv, jboolean, jdouble, jfloat, jint, jintArray, jlong, jobject, jstring};
-use nightstack_core::bench;
-use nightstack_core::output::{write_jpeg, write_tiff16};
-use nightstack_core::stack::{Mode, Stacker};
-use nightstack_core::video::{FrameMaker, Yuv420, video_size};
+use timestack_core::bench;
+use timestack_core::output::{write_jpeg, write_tiff16};
+use timestack_core::stack::{Mode, Stacker};
+use timestack_core::video::{FrameMaker, Yuv420, video_size};
 use rayon::prelude::*;
 use serde_json::json;
 
@@ -75,21 +75,21 @@ unsafe fn from_jstring(env: *mut JNIEnv, s: jstring) -> String {
 /// # Safety
 /// Called by the JVM.
 #[unsafe(no_mangle)]
-pub unsafe extern "system" fn Java_io_github_jingbiaomei_nightstack_Native_version(env: *mut JNIEnv, _this: jobject) -> jstring {
-    unsafe { to_jstring(env, nightstack_core::version()) }
+pub unsafe extern "system" fn Java_io_github_jingbiaomei_timestack_Native_version(env: *mut JNIEnv, _this: jobject) -> jstring {
+    unsafe { to_jstring(env, timestack_core::version()) }
 }
 
 /// # Safety
 /// Called by the JVM.
 #[unsafe(no_mangle)]
-pub unsafe extern "system" fn Java_io_github_jingbiaomei_nightstack_Native_threads(_env: *mut JNIEnv, _this: jobject) -> jint {
-    nightstack_core::threads() as jint
+pub unsafe extern "system" fn Java_io_github_jingbiaomei_timestack_Native_threads(_env: *mut JNIEnv, _this: jobject) -> jint {
+    timestack_core::threads() as jint
 }
 
 /// # Safety
 /// Called by the JVM.
 #[unsafe(no_mangle)]
-pub unsafe extern "system" fn Java_io_github_jingbiaomei_nightstack_Native_benchCompute(env: *mut JNIEnv, _this: jobject) -> jstring {
+pub unsafe extern "system" fn Java_io_github_jingbiaomei_timestack_Native_benchCompute(env: *mut JNIEnv, _this: jobject) -> jstring {
     let s = guarded(|| bench::bench_compute().to_string());
     unsafe { to_jstring(env, &s) }
 }
@@ -97,7 +97,7 @@ pub unsafe extern "system" fn Java_io_github_jingbiaomei_nightstack_Native_bench
 /// # Safety
 /// Called by the JVM.
 #[unsafe(no_mangle)]
-pub unsafe extern "system" fn Java_io_github_jingbiaomei_nightstack_Native_benchStorage(
+pub unsafe extern "system" fn Java_io_github_jingbiaomei_timestack_Native_benchStorage(
     env: *mut JNIEnv,
     _this: jobject,
     dir: jstring,
@@ -116,7 +116,7 @@ pub unsafe extern "system" fn Java_io_github_jingbiaomei_nightstack_Native_bench
 /// # Safety
 /// Called by the JVM with a descriptor detached from its ParcelFileDescriptor.
 #[unsafe(no_mangle)]
-pub unsafe extern "system" fn Java_io_github_jingbiaomei_nightstack_Native_benchFile(env: *mut JNIEnv, _this: jobject, fd: jint) -> jstring {
+pub unsafe extern "system" fn Java_io_github_jingbiaomei_timestack_Native_benchFile(env: *mut JNIEnv, _this: jobject, fd: jint) -> jstring {
     let s = guarded(|| {
         if fd < 0 {
             return json!({ "error": "no file descriptor" }).to_string();
@@ -157,7 +157,7 @@ unsafe fn read_fd(_fd: jint) -> std::io::Result<Vec<u8>> {
 /// # Safety
 /// Called by the JVM.
 #[unsafe(no_mangle)]
-pub unsafe extern "system" fn Java_io_github_jingbiaomei_nightstack_Native_heatStart(_env: *mut JNIEnv, _this: jobject) {
+pub unsafe extern "system" fn Java_io_github_jingbiaomei_timestack_Native_heatStart(_env: *mut JNIEnv, _this: jobject) {
     let heat = catch_unwind(bench::Heat::new).ok();
     *HEAT.lock().unwrap_or_else(|e| e.into_inner()) = heat;
 }
@@ -167,7 +167,7 @@ pub unsafe extern "system" fn Java_io_github_jingbiaomei_nightstack_Native_heatS
 /// # Safety
 /// Called by the JVM.
 #[unsafe(no_mangle)]
-pub unsafe extern "system" fn Java_io_github_jingbiaomei_nightstack_Native_heatStep(_env: *mut JNIEnv, _this: jobject) -> jdouble {
+pub unsafe extern "system" fn Java_io_github_jingbiaomei_timestack_Native_heatStep(_env: *mut JNIEnv, _this: jobject) -> jdouble {
     let mut guard = HEAT.lock().unwrap_or_else(|e| e.into_inner());
     match guard.as_mut() {
         Some(heat) => catch_unwind(AssertUnwindSafe(|| heat.step())).unwrap_or(-1.0),
@@ -178,7 +178,7 @@ pub unsafe extern "system" fn Java_io_github_jingbiaomei_nightstack_Native_heatS
 /// # Safety
 /// Called by the JVM.
 #[unsafe(no_mangle)]
-pub unsafe extern "system" fn Java_io_github_jingbiaomei_nightstack_Native_heatStop(_env: *mut JNIEnv, _this: jobject) {
+pub unsafe extern "system" fn Java_io_github_jingbiaomei_timestack_Native_heatStop(_env: *mut JNIEnv, _this: jobject) {
     *HEAT.lock().unwrap_or_else(|e| e.into_inner()) = None;
 }
 
@@ -242,7 +242,7 @@ fn info(s: &Stacker) -> serde_json::Value {
 /// # Safety
 /// Called by the JVM.
 #[unsafe(no_mangle)]
-pub unsafe extern "system" fn Java_io_github_jingbiaomei_nightstack_Native_stackNew(
+pub unsafe extern "system" fn Java_io_github_jingbiaomei_timestack_Native_stackNew(
     env: *mut JNIEnv,
     _this: jobject,
     mode: jstring,
@@ -257,7 +257,7 @@ pub unsafe extern "system" fn Java_io_github_jingbiaomei_nightstack_Native_stack
 /// # Safety
 /// Called by the JVM.
 #[unsafe(no_mangle)]
-pub unsafe extern "system" fn Java_io_github_jingbiaomei_nightstack_Native_stackLoad(env: *mut JNIEnv, _this: jobject, path: jstring) -> jlong {
+pub unsafe extern "system" fn Java_io_github_jingbiaomei_timestack_Native_stackLoad(env: *mut JNIEnv, _this: jobject, path: jstring) -> jlong {
     let path = unsafe { from_jstring(env, path) };
     catch_unwind(|| Stacker::load(Path::new(&path))).ok().and_then(|r| r.ok()).map(into_handle).unwrap_or(0)
 }
@@ -268,7 +268,7 @@ pub unsafe extern "system" fn Java_io_github_jingbiaomei_nightstack_Native_stack
 /// # Safety
 /// Called by the JVM with a live handle.
 #[unsafe(no_mangle)]
-pub unsafe extern "system" fn Java_io_github_jingbiaomei_nightstack_Native_stackSetDecodeMemory(
+pub unsafe extern "system" fn Java_io_github_jingbiaomei_timestack_Native_stackSetDecodeMemory(
     _env: *mut JNIEnv,
     _this: jobject,
     handle: jlong,
@@ -282,7 +282,7 @@ pub unsafe extern "system" fn Java_io_github_jingbiaomei_nightstack_Native_stack
 /// # Safety
 /// Called by the JVM with a live handle.
 #[unsafe(no_mangle)]
-pub unsafe extern "system" fn Java_io_github_jingbiaomei_nightstack_Native_stackInfo(env: *mut JNIEnv, _this: jobject, handle: jlong) -> jstring {
+pub unsafe extern "system" fn Java_io_github_jingbiaomei_timestack_Native_stackInfo(env: *mut JNIEnv, _this: jobject, handle: jlong) -> jstring {
     let s = match unsafe { stacker(handle) } {
         Some(st) => info(st).to_string(),
         None => json!({ "error": "no stack" }).to_string(),
@@ -296,7 +296,7 @@ pub unsafe extern "system" fn Java_io_github_jingbiaomei_nightstack_Native_stack
 /// # Safety
 /// Called by the JVM with a live handle and descriptors detached from their ParcelFileDescriptors.
 #[unsafe(no_mangle)]
-pub unsafe extern "system" fn Java_io_github_jingbiaomei_nightstack_Native_stackAdd(
+pub unsafe extern "system" fn Java_io_github_jingbiaomei_timestack_Native_stackAdd(
     env: *mut JNIEnv,
     _this: jobject,
     handle: jlong,
@@ -363,7 +363,7 @@ pub unsafe extern "system" fn Java_io_github_jingbiaomei_nightstack_Native_stack
 /// # Safety
 /// Called by the JVM with a live handle.
 #[unsafe(no_mangle)]
-pub unsafe extern "system" fn Java_io_github_jingbiaomei_nightstack_Native_stackPreview(
+pub unsafe extern "system" fn Java_io_github_jingbiaomei_timestack_Native_stackPreview(
     env: *mut JNIEnv,
     _this: jobject,
     handle: jlong,
@@ -389,7 +389,7 @@ pub unsafe extern "system" fn Java_io_github_jingbiaomei_nightstack_Native_stack
 /// # Safety
 /// Called by the JVM with a live handle.
 #[unsafe(no_mangle)]
-pub unsafe extern "system" fn Java_io_github_jingbiaomei_nightstack_Native_stackSave(
+pub unsafe extern "system" fn Java_io_github_jingbiaomei_timestack_Native_stackSave(
     env: *mut JNIEnv,
     _this: jobject,
     handle: jlong,
@@ -418,7 +418,7 @@ pub unsafe extern "system" fn Java_io_github_jingbiaomei_nightstack_Native_stack
 /// # Safety
 /// Called by the JVM with a live handle.
 #[unsafe(no_mangle)]
-pub unsafe extern "system" fn Java_io_github_jingbiaomei_nightstack_Native_stackWrite(
+pub unsafe extern "system" fn Java_io_github_jingbiaomei_timestack_Native_stackWrite(
     env: *mut JNIEnv,
     _this: jobject,
     handle: jlong,
@@ -451,7 +451,7 @@ pub unsafe extern "system" fn Java_io_github_jingbiaomei_nightstack_Native_stack
 /// # Safety
 /// Called by the JVM with a handle from stackNew/stackLoad, once.
 #[unsafe(no_mangle)]
-pub unsafe extern "system" fn Java_io_github_jingbiaomei_nightstack_Native_stackFree(_env: *mut JNIEnv, _this: jobject, handle: jlong) {
+pub unsafe extern "system" fn Java_io_github_jingbiaomei_timestack_Native_stackFree(_env: *mut JNIEnv, _this: jobject, handle: jlong) {
     if handle != 0 {
         // SAFETY: the handle came from Box::into_raw and is freed only here.
         drop(unsafe { Box::from_raw(handle as *mut Job) });
@@ -470,7 +470,7 @@ pub unsafe extern "system" fn Java_io_github_jingbiaomei_nightstack_Native_stack
 /// # Safety
 /// Called by the JVM.
 #[unsafe(no_mangle)]
-pub unsafe extern "system" fn Java_io_github_jingbiaomei_nightstack_Native_videoSize(
+pub unsafe extern "system" fn Java_io_github_jingbiaomei_timestack_Native_videoSize(
     env: *mut JNIEnv,
     _this: jobject,
     width: jint,
@@ -490,7 +490,7 @@ pub unsafe extern "system" fn Java_io_github_jingbiaomei_nightstack_Native_video
 /// # Safety
 /// Called by the JVM with a live handle.
 #[unsafe(no_mangle)]
-pub unsafe extern "system" fn Java_io_github_jingbiaomei_nightstack_Native_stackVideoStart(
+pub unsafe extern "system" fn Java_io_github_jingbiaomei_timestack_Native_stackVideoStart(
     env: *mut JNIEnv,
     _this: jobject,
     handle: jlong,
@@ -523,7 +523,7 @@ pub unsafe extern "system" fn Java_io_github_jingbiaomei_nightstack_Native_stack
 /// # Safety
 /// Called by the JVM with a live handle.
 #[unsafe(no_mangle)]
-pub unsafe extern "system" fn Java_io_github_jingbiaomei_nightstack_Native_stackVideoWaiting(_env: *mut JNIEnv, _this: jobject, handle: jlong) -> jint {
+pub unsafe extern "system" fn Java_io_github_jingbiaomei_timestack_Native_stackVideoWaiting(_env: *mut JNIEnv, _this: jobject, handle: jlong) -> jint {
     unsafe { job(handle) }.and_then(|j| j.video.as_ref()).map_or(0, |v| v.waiting.len() as jint)
 }
 
@@ -580,7 +580,7 @@ impl Plane {
 /// Called by the JVM with a live handle and the planes of an image the caller holds.
 #[unsafe(no_mangle)]
 #[allow(clippy::too_many_arguments)]
-pub unsafe extern "system" fn Java_io_github_jingbiaomei_nightstack_Native_stackVideoNext(
+pub unsafe extern "system" fn Java_io_github_jingbiaomei_timestack_Native_stackVideoNext(
     env: *mut JNIEnv,
     _this: jobject,
     handle: jlong,

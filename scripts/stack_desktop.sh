@@ -14,4 +14,4 @@ export PATH="$HOME/.cargo/bin:$PATH"
 mkdir -p output
 args=("$@")
 [[ " $* " == *" --out "* ]] || args=(--out output/stack.jpg "${args[@]}")
-cargo run --quiet --release -p nightstack-core --example stack -- "${args[@]}"
+cargo run --quiet --release -p timestack-core --example stack -- "${args[@]}"

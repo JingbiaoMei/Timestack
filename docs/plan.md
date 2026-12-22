@@ -1,4 +1,4 @@
-# NightStack plan
+# Timestack plan
 
 *Started 2026-12-12. The feasibility analysis this builds on is in Timelapse Studio:
 [Stacking on an Android phone: is it feasible?](https://github.com/JingbiaoMei/TimelapseStudio/blob/main/docs/analysis/2026-12-11-android-stacking-feasibility.md)
@@ -17,6 +17,7 @@ and the [stacking strategy](https://github.com/JingbiaoMei/TimelapseStudio/blob/
 | Distribution | APKs on GitHub releases first; Google Play or F-Droid later |
 | Offline | Yes. Nothing leaves the phone unless the user shares it |
 | Deep sky | Not planned: Siril does it |
+| Name | Timestack (NightStack until 2026-12-22): it stacks any moving light, by day or night, and will make time lapses |
 
 ## Steps
 
@@ -29,7 +30,7 @@ and the [stacking strategy](https://github.com/JingbiaoMei/TimelapseStudio/blob/
      - Import a folder or photos through the system file picker.
      - Lighten (star trails), comet trails (trails fade over a chosen number of frames) and mean.
      - Save as JPEG (4:4:4, quality 95, with the first photo's EXIF) or 16-bit TIFF (Deflate), in
-       Pictures/NightStack.
+       Pictures/Timestack.
      - Long jobs run in a foreground service with a wake lock and a live preview. They save a
        checkpoint every 30 s and offer to carry on after Android stops the app.
      - Checked on the S22 Ultra: 60 photos of 51 MP in 14 s, and the result is identical, pixel for
@@ -39,7 +40,7 @@ and the [stacking strategy](https://github.com/JingbiaoMei/TimelapseStudio/blob/
        hardware encoder (MediaCodec, not ffmpeg), 4K or HD at 24, 30 or 60 fps, ending on the
        finished picture for 2 s. The engine scales the full-resolution stack down for each frame
        (area average, BT.709 YUV 4:2:0), so trails stay as bright and thin as in the picture; a 4K
-       frame takes 9 ms on the desktop. The muxer writes straight into Movies/NightStack. A video
+       frame takes 9 ms on the desktop. The muxer writes straight into Movies/Timestack. A video
        is made in one go, so a job with a video keeps no checkpoints and starts again if stopped.
      - Checked on the S22 Ultra (2026-12-18): 4K at 30 fps and HD at 60 fps both came out as
        designed (H.264 High, BT.709 limited range, 2 s on the finished picture), and the last frame
@@ -87,6 +88,17 @@ and the [stacking strategy](https://github.com/JingbiaoMei/TimelapseStudio/blob/
      - Checked on the OnePlus 15 over adb: every screen, leaving photos out, a stack started,
        watched, finished, zoomed, deleted (picture and video) and cancelled (no video left behind),
        1,200 photos with an HD video in 16 s, and the permissions given back.
+   - Next (agreed 2026-12-22), in this order:
+     - Home: two buttons, Stack (a picture) and Time lapse (a video: plain, with comet trails, or
+       with trails building up), above the list. The video of a stack building up is a time lapse
+       of the trails being drawn; a plain time lapse (one photo per frame) is new.
+     - More kinds: Minimum (keeps the darkest) and a median-clipped average that removes people
+       and cars passing through, from the v2 strip code (photos cached decoded, up to 256).
+       Later: gap filling for star trails shot with pauses between photos. Photoshop's other
+       stack modes (range, variance, entropy and so on) are for science, not pictures: not planned.
+     - Languages, once the text settles: the text moves into Android's string files; first
+       Simplified and Traditional Chinese, Japanese, Korean, Spanish, Portuguese, French, German
+       and Russian. The phone test stays in English.
 3. **v2: nightscapes from raw files.** Started 2026-12-21. A nightscape is 10 to 30 frames of the
    same view from a tripod; the sky turns between frames and the ground does not, so the two are
    stacked apart and joined along the horizon. The pipeline:

@@ -1,4 +1,4 @@
-package io.github.jingbiaomei.nightstack
+package io.github.jingbiaomei.timestack
 
 import android.app.Application
 import android.graphics.ImageDecoder
@@ -30,8 +30,8 @@ import java.util.Locale
 
 class TestFile(val uri: Uri, val name: String, val sizeMb: Double)
 
-/** Logcat tag: `adb logcat -s NightStack` follows a run; it ends with a "DONE" line. */
-const val TAG = "NightStack"
+/** Logcat tag: `adb logcat -s Timestack` follows a run; it ends with a "DONE" line. */
+const val TAG = "Timestack"
 
 /** Runs the step 0 measurements and keeps their report. */
 class TestViewModel(app: Application) : AndroidViewModel(app) {
@@ -230,7 +230,7 @@ class TestViewModel(app: Application) : AndroidViewModel(app) {
                 val text = report.toString(2)
                 val stamp = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.ROOT).format(Date())
                 val dir = context.getExternalFilesDir(null) ?: context.filesDir
-                val file = File(dir, "nightstack-results-$stamp.json")
+                val file = File(dir, "timestack-results-$stamp.json")
                 file.writeText(text)
                 savedTo = file.absolutePath
                 // A fixed name in private storage, for `adb shell run-as <app id> cat files/latest-results.json`.
@@ -248,7 +248,7 @@ class TestViewModel(app: Application) : AndroidViewModel(app) {
             context.packageManager.getPackageInfo(context.packageName, 0).versionName
         }.getOrNull()
         report = JSONObject()
-            .put("app", "NightStack test app")
+            .put("app", "Timestack test app")
             .put("app_version", version)
             .put("engine_version", Native.version())
             .put("created", Instant.now().toString())

@@ -203,7 +203,7 @@ pub fn bench_compute() -> Value {
 
 /// Writes `mb` MB to `dir`, flushes it to storage, then reads it back.
 pub fn bench_storage(dir: &Path, mb: usize) -> Result<Value, String> {
-    let path = dir.join("nightstack-storage-test.bin");
+    let path = dir.join("timestack-storage-test.bin");
     let chunk_len = 8 << 20;
     let mut state = 0x9E37_79B9_7F4A_7C15u64;
     let chunk: Vec<u8> = (0..chunk_len)
@@ -321,11 +321,11 @@ mod tests {
 
     #[test]
     fn storage_round_trip() {
-        let dir = std::env::temp_dir().join(format!("nightstack-test-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("timestack-test-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let v = bench_storage(&dir, 8).unwrap();
         assert!(v["write_mb_s"].as_f64().unwrap() > 0.0 && v["read_mb_s"].as_f64().unwrap() > 0.0);
-        assert!(!dir.join("nightstack-storage-test.bin").exists());
+        assert!(!dir.join("timestack-storage-test.bin").exists());
         std::fs::remove_dir(&dir).unwrap();
     }
 }

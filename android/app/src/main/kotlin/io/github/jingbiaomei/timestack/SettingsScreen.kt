@@ -1,4 +1,4 @@
-package io.github.jingbiaomei.nightstack
+package io.github.jingbiaomei.timestack
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -54,7 +54,7 @@ fun SettingsScreen(nav: Navigator) {
             }
             item {
                 Section("Where stacks are saved") {
-                    Text("Pictures in Pictures/NightStack, videos in Movies/NightStack, named after the first photo.")
+                    Text("Pictures in Pictures/Timestack, videos in Movies/Timestack, named after the first photo.")
                     Text(
                         "Deleting a stack here deletes its picture and video from the phone. The photos it was made " +
                             "from are only ever read.",
@@ -65,7 +65,7 @@ fun SettingsScreen(nav: Navigator) {
             }
             item {
                 Section("Privacy") {
-                    Text("Everything stays on this phone. NightStack has no internet access and keeps no account.")
+                    Text("Everything stays on this phone. Timestack has no internet access and keeps no account.")
                 }
             }
             item {
@@ -79,16 +79,16 @@ fun SettingsScreen(nav: Navigator) {
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
-                        Icon(NightIcons.ChevronRight, null)
+                        Icon(AppIcons.ChevronRight, null)
                     }
                 }
             }
             item {
                 Section("About") {
-                    Text("NightStack $version")
+                    Text("Timestack $version")
                     Text("Engine $engine", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Text(
-                        "Open source (MIT): github.com/JingbiaoMei/NightStack",
+                        "Open source (MIT): github.com/JingbiaoMei/Timestack",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )

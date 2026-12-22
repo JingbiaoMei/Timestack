@@ -1,4 +1,4 @@
-package io.github.jingbiaomei.nightstack
+package io.github.jingbiaomei.timestack
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.runtime.Composable

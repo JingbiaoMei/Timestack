@@ -5,4 +5,4 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 export PATH="$HOME/.cargo/bin:$PATH"
-cargo run --quiet --release -p nightstack-core --example bench -- "$@"
+cargo run --quiet --release -p timestack-core --example bench -- "$@"

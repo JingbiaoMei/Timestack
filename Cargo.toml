@@ -6,7 +6,7 @@ members = ["core", "android/native"]
 version = "0.0.1"
 edition = "2024"
 license = "MIT"
-repository = "https://github.com/JingbiaoMei/NightStack"
+repository = "https://github.com/JingbiaoMei/Timestack"
 
 [profile.release]
 lto = "thin"

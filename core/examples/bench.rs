@@ -7,7 +7,7 @@
 use std::path::Path;
 use std::time::Instant;
 
-use nightstack_core::bench;
+use timestack_core::bench;
 use serde_json::json;
 
 fn main() {
@@ -29,7 +29,7 @@ fn main() {
 
     eprintln!("compute...");
     let mut report = json!({
-        "core_version": nightstack_core::version(),
+        "core_version": timestack_core::version(),
         "compute": bench::bench_compute(),
     });
     eprintln!("storage...");

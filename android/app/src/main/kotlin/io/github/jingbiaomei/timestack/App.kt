@@ -1,4 +1,4 @@
-package io.github.jingbiaomei.nightstack
+package io.github.jingbiaomei.timestack
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
@@ -107,7 +107,7 @@ class Navigator : ViewModel() {
 }
 
 @Composable
-fun NightStackApp(nav: Navigator, testVm: TestViewModel) {
+fun TimestackApp(nav: Navigator, testVm: TestViewModel) {
     val saved = rememberSaveableStateHolder()
     LaunchedEffect(nav.closed.toList()) {
         nav.closed.toList().forEach { if (nav.stack.none { s -> s.key == it }) saved.removeState(it) }

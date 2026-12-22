@@ -14,7 +14,7 @@ cd "$(dirname "$0")/.."
 
 ADB="${ADB:-$HOME/Android/Sdk/platform-tools/adb}"
 [ -x "$ADB" ] || ADB=adb
-PKG=io.github.jingbiaomei.nightstack
+PKG=io.github.jingbiaomei.timestack
 APK=android/app/build/outputs/apk/debug/app-debug.apk
 
 heat=0
@@ -63,7 +63,7 @@ run=tests
 [ "$heat" -gt 0 ] && run=all
 log="$(mktemp)"
 "$ADB" logcat -c
-"$ADB" logcat -v raw -s NightStack:I > "$log" &
+"$ADB" logcat -v raw -s Timestack:I > "$log" &
 logcat_pid=$!
 trap 'kill "$logcat_pid" 2> /dev/null || true; rm -f "$log"' EXIT
 "$ADB" shell am start -S -n "$PKG/.MainActivity" --es run "$run" --ei heat_seconds "$heat" > /dev/null

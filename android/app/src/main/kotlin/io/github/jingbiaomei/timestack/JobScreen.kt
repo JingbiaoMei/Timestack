@@ -1,4 +1,4 @@
-package io.github.jingbiaomei.nightstack
+package io.github.jingbiaomei.timestack
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -92,7 +92,7 @@ private fun Running(s: StackState.Running, onHome: () -> Unit) {
             Modifier.fillMaxWidth().background(Color(0x99000000)).statusBarsPadding().padding(4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            IconButton(onClick = onHome) { Icon(NightIcons.Back, "Back to the list (stacking carries on)", tint = Color.White) }
+            IconButton(onClick = onHome) { Icon(AppIcons.Back, "Back to the list (stacking carries on)", tint = Color.White) }
             Text(
                 if (s.saving) "Saving" else StackJob.modeTitle(s.mode),
                 style = MaterialTheme.typography.titleLarge,

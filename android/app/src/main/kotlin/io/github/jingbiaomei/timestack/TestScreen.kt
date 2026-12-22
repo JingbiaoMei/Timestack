@@ -1,4 +1,4 @@
-package io.github.jingbiaomei.nightstack
+package io.github.jingbiaomei.timestack
 
 import android.content.Context
 import android.content.Intent
@@ -139,7 +139,7 @@ private fun Controls(vm: TestViewModel, onShare: () -> Unit) {
 private fun share(context: Context, text: String) {
     val send = Intent(Intent.ACTION_SEND)
         .setType("text/plain")
-        .putExtra(Intent.EXTRA_SUBJECT, "NightStack test results")
+        .putExtra(Intent.EXTRA_SUBJECT, "Timestack test results")
         .putExtra(Intent.EXTRA_TEXT, text)
     context.startActivity(Intent.createChooser(send, "Share results"))
 }

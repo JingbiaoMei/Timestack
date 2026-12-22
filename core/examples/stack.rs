@@ -18,9 +18,9 @@ use std::io::{BufWriter, Write};
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
-use nightstack_core::output::{write_jpeg, write_tiff16};
-use nightstack_core::stack::{Mode, Stacker};
-use nightstack_core::video::{FrameMaker, Yuv420, video_size};
+use timestack_core::output::{write_jpeg, write_tiff16};
+use timestack_core::stack::{Mode, Stacker};
+use timestack_core::video::{FrameMaker, Yuv420, video_size};
 use serde_json::json;
 
 fn main() {

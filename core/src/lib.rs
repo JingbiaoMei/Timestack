@@ -1,6 +1,6 @@
-//! NightStack's engine: decoding, alignment, blending and stacking.
+//! Timestack's engine: decoding, alignment, blending and stacking.
 //!
-//! It has no platform code. The Android app calls it through the `nightstack-jni` crate, and desktop
+//! It has no platform code. The Android app calls it through the `timestack-jni` crate, and desktop
 //! tools can use it directly. [`stack`] makes star trails, comet trails and means, [`output`] saves
 //! them and [`video`] turns the stack into video frames as it grows; `cargo run --release --example
 //! stack` runs them on a desktop. For nightscapes (v2), [`develop`] turns raw files into linear RGB,

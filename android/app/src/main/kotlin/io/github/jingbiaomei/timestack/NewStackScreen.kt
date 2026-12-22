@@ -1,4 +1,4 @@
-package io.github.jingbiaomei.nightstack
+package io.github.jingbiaomei.timestack
 
 import android.Manifest
 import android.app.Application
@@ -301,7 +301,7 @@ fun NewStackScreen(nav: Navigator, vm: NewStackViewModel = viewModel()) {
     Scaffold(
         topBar = {
             Column {
-                BackBar("New stack", onBack = close, icon = NightIcons.Close, iconDescription = "Close")
+                BackBar("New stack", onBack = close, icon = AppIcons.Close, iconDescription = "Close")
                 Steps(vm.step, enabled = canGoOn) { vm.step = it }
             }
         },
@@ -374,7 +374,7 @@ private fun Steps(current: Int, enabled: Boolean, onStep: (Int) -> Unit) {
                     contentAlignment = Alignment.Center,
                 ) {
                     if (i < current) {
-                        Icon(NightIcons.Check, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onPrimary)
+                        Icon(AppIcons.Check, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onPrimary)
                     } else {
                         Text(
                             "${i + 1}",
@@ -426,9 +426,9 @@ private fun ChooseSource(otherFiles: Int, onFolder: () -> Unit, onFiles: () -> U
             )
         }
         item {
-            BigChoice(NightIcons.Folder, "A folder", "Every JPEG in it, for example a camera card's DCIM folder through a card reader.", onFolder)
+            BigChoice(AppIcons.Folder, "A folder", "Every JPEG in it, for example a camera card's DCIM folder through a card reader.", onFolder)
         }
-        item { BigChoice(NightIcons.Photos, "Some photos", "Pick the photos one by one, or a range of them.", onFiles) }
+        item { BigChoice(AppIcons.Photos, "Some photos", "Pick the photos one by one, or a range of them.", onFiles) }
         if (otherFiles > 0) {
             item { Text("That folder has no JPEGs: only JPEGs can be stacked for now.", color = MaterialTheme.colorScheme.tertiary) }
         }
@@ -447,7 +447,7 @@ private fun BigChoice(icon: androidx.compose.ui.graphics.vector.ImageVector, tit
                 Text(title, style = MaterialTheme.typography.titleMedium)
                 Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            Icon(NightIcons.ChevronRight, null)
+            Icon(AppIcons.ChevronRight, null)
         }
     }
 }
@@ -533,7 +533,7 @@ private fun PhotoCell(vm: NewStackViewModel, input: StackInput, left: Boolean, o
             Box(
                 Modifier.align(Alignment.Center).size(28.dp).clip(CircleShape).background(MaterialTheme.colorScheme.tertiary),
                 contentAlignment = Alignment.Center,
-            ) { Icon(NightIcons.Close, "Left out", Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onTertiary) }
+            ) { Icon(AppIcons.Close, "Left out", Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onTertiary) }
         }
     }
 }
@@ -638,9 +638,9 @@ private fun SaveStep(vm: NewStackViewModel) {
         item {
             val kind = stackKinds.first { it.mode == vm.mode }.title
             val where = if (vm.format == "tiff") "a 16-bit TIFF" else "a JPEG"
-            val video = if (vm.video) ", and a ${if (vm.videoShortSide == 2160) "4K" else "HD"} video at ${vm.videoFps} fps in Movies/NightStack" else ""
+            val video = if (vm.video) ", and a ${if (vm.videoShortSide == 2160) "4K" else "HD"} video at ${vm.videoFps} fps in Movies/Timestack" else ""
             Text(
-                "$kind from ${photos(vm.kept.size)}, saved as $where in Pictures/NightStack$video. " +
+                "$kind from ${photos(vm.kept.size)}, saved as $where in Pictures/Timestack$video. " +
                     "Stacking carries on with the screen off or in another app.",
                 style = MaterialTheme.typography.bodyMedium,
                 modifier = Modifier.padding(top = 8.dp),
@@ -666,7 +666,7 @@ private fun ChoiceCard(selected: Boolean, onClick: () -> Unit, content: @Composa
                 Box(
                     Modifier.align(Alignment.TopEnd).padding(10.dp).size(22.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary),
                     contentAlignment = Alignment.Center,
-                ) { Icon(NightIcons.Check, "Chosen", Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onPrimary) }
+                ) { Icon(AppIcons.Check, "Chosen", Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onPrimary) }
             }
         }
     }
