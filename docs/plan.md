@@ -67,6 +67,26 @@ and the [stacking strategy](https://github.com/JingbiaoMei/TimelapseStudio/blob/
      step took 0.2 s for a 116 MB TIFF, so the slow scan is the S22 Ultra's (or Samsung's). There,
      the result could be shown while the gallery finishes.
    - Possible speed-up: reuse decode buffers instead of allocating 150 MB per photo.
+   - Done (2026-12-22): the app's screens redone around the stacks it makes.
+     - A home screen lists every stack made, newest first, with the stack being made on top and an
+       unfinished one offered to carry on. The list is kept in the app's files with a preview of
+       each; a stack deleted from the gallery drops out of it.
+     - A new stack takes three steps: the photos, shown as small pictures (tap one to leave it
+       out); what to make, each kind with a small drawing; and how to save it. The choices are
+       remembered.
+     - While stacking, the stack fills the screen and can be zoomed; Cancel asks first. The
+       finished stack opens full screen (zoom, Open, Share, and Delete through Android's own
+       question), from the JPEG itself at up to 4096 pixels, or from the preview for a TIFF.
+     - The phone test moved into Settings. Folder and photo permissions are now also given back
+       when a stack finishes, not only when it fails or a new one replaces it.
+     - Light and dark themes: the phone's by default, or fixed in Settings. Pictures are always shown
+       on black, with light status bar icons.
+     - The kinds are named for what they make with any moving light, not only stars: Trails
+       (lighten), Comet trails and Average (mean). Files are named `_trails_`, `_comet_` and
+       `_average_`.
+     - Checked on the OnePlus 15 over adb: every screen, leaving photos out, a stack started,
+       watched, finished, zoomed, deleted (picture and video) and cancelled (no video left behind),
+       1,200 photos with an HD video in 16 s, and the permissions given back.
 3. **v2: nightscapes from raw files.** Started 2026-12-21. A nightscape is 10 to 30 frames of the
    same view from a tripod; the sky turns between frames and the ground does not, so the two are
    stacked apart and joined along the horizon. The pipeline:

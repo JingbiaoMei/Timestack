@@ -10,10 +10,8 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -50,7 +48,6 @@ fun TestScreen(modifier: Modifier = Modifier, vm: TestViewModel = viewModel()) {
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         item {
-            Text("Phone test", style = MaterialTheme.typography.headlineSmall)
             Text(
                 "Measures what this phone can do for stacking. Nothing leaves the phone " +
                     "unless you share the results.",
@@ -84,16 +81,6 @@ fun TestScreen(modifier: Modifier = Modifier, vm: TestViewModel = viewModel()) {
                     vm.lines.forEach { Text(it, style = MaterialTheme.typography.bodySmall) }
                 }
             }
-        }
-    }
-}
-
-@Composable
-internal fun Section(title: String, content: @Composable () -> Unit) {
-    Card(modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(title, style = MaterialTheme.typography.titleMedium)
-            content()
         }
     }
 }

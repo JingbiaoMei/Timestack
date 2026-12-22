@@ -86,8 +86,10 @@ class StackService : Service() {
     private fun openApp(): PendingIntent = PendingIntent.getActivity(
         this,
         0,
-        Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
-        PendingIntent.FLAG_IMMUTABLE,
+        Intent(this, MainActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            .putExtra(MainActivity.EXTRA_SHOW, MainActivity.SHOW_JOB),
+        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
     )
 
     private fun progressNotification(done: Int, total: Int): Notification {
@@ -119,8 +121,9 @@ class StackService : Service() {
 
     private fun showOutcome() {
         val (title, text) = when (val s = StackJob.state.value) {
-            is StackState.Finished ->
-                "Saved: ${s.picture.location}" to "${s.frames} photos stacked" + (s.video?.let { ". Video: ${it.location}" } ?: "")
+            is StackState.Finished -> s.entry.let { e ->
+                "Saved: ${e.picture.location}" to "${e.frames} photos stacked" + (e.video?.let { ". Video: ${it.location}" } ?: "")
+            }
             is StackState.Failed -> "Stacking failed" to s.message
             else -> return
         }

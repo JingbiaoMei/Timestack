@@ -1,0 +1,156 @@
+package io.github.jingbiaomei.nightstack
+
+import android.content.ActivityNotFoundException
+import android.content.Context
+import android.content.Intent
+import android.text.format.DateUtils
+import android.widget.Toast
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Card
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.unit.dp
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.roundToInt
+
+@Composable
+internal fun Section(title: String, content: @Composable () -> Unit) {
+    Card(modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(title, style = MaterialTheme.typography.titleMedium)
+            content()
+        }
+    }
+}
+
+/** A top bar with a back (or close) button on the left. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun BackBar(
+    title: String,
+    onBack: () -> Unit,
+    icon: ImageVector = NightIcons.Back,
+    iconDescription: String = "Back",
+    actions: @Composable () -> Unit = {},
+) {
+    TopAppBar(
+        title = { Text(title) },
+        navigationIcon = { IconButton(onClick = onBack) { Icon(icon, iconDescription) } },
+        actions = { actions() },
+    )
+}
+
+internal fun photos(n: Int) = if (n == 1) "1 photo" else "$n photos"
+
+internal fun duration(seconds: Double): String {
+    val s = seconds.roundToInt()
+    return when {
+        s < 60 -> "$s s"
+        s % 60 == 0 -> "${s / 60} min"
+        else -> "${s / 60} min ${s % 60} s"
+    }
+}
+
+internal fun dateTime(context: Context, millis: Long): String = DateUtils.formatDateTime(
+    context,
+    millis,
+    DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_TIME or DateUtils.FORMAT_ABBREV_MONTH,
+)
+
+internal fun openFile(context: Context, file: Saved) {
+    val view = Intent(Intent.ACTION_VIEW).setDataAndType(file.uri, file.mime).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    try {
+        context.startActivity(view)
+    } catch (_: ActivityNotFoundException) {
+        Toast.makeText(context, "No app on this phone can open this file.", Toast.LENGTH_LONG).show()
+    }
+}
+
+internal fun shareFile(context: Context, file: Saved) {
+    val send = Intent(Intent.ACTION_SEND).setType(file.mime).putExtra(Intent.EXTRA_STREAM, file.uri)
+        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    context.startActivity(Intent.createChooser(send, "Share"))
+}
+
+/**
+ * A picture that fills its space and can be zoomed with two fingers or a double tap, and moved
+ * when zoomed. [onTap] is a single tap.
+ */
+@Composable
+internal fun ZoomableImage(
+    bitmap: ImageBitmap,
+    description: String,
+    modifier: Modifier = Modifier,
+    onTap: () -> Unit = {},
+) {
+    var scale by remember { mutableFloatStateOf(1f) }
+    var offset by remember { mutableStateOf(Offset.Zero) }
+    BoxWithConstraints(modifier.fillMaxSize().clipToBounds()) {
+        val viewWidth = constraints.maxWidth.toFloat()
+        val viewHeight = constraints.maxHeight.toFloat()
+        val fit = min(viewWidth / bitmap.width, viewHeight / bitmap.height)
+        // Zoom until a pixel of the picture is two of the screen's, and at least 4 times.
+        val maxScale = max(4f, 2f / fit)
+        val center = Offset(viewWidth / 2, viewHeight / 2)
+        fun clamp(o: Offset, s: Float): Offset {
+            val maxX = max(0f, (bitmap.width * fit * s - viewWidth) / 2)
+            val maxY = max(0f, (bitmap.height * fit * s - viewHeight) / 2)
+            return Offset(o.x.coerceIn(-maxX, maxX), o.y.coerceIn(-maxY, maxY))
+        }
+        // Zooms to [s] keeping the point under [at] where it is.
+        fun zoomTo(s: Float, at: Offset, pan: Offset = Offset.Zero) {
+            val newScale = s.coerceIn(1f, maxScale)
+            offset = clamp(at - center - (at - center - offset) * (newScale / scale) + pan, newScale)
+            scale = newScale
+        }
+        Image(
+            bitmap,
+            description,
+            contentScale = ContentScale.Fit,
+            modifier = Modifier
+                .fillMaxSize()
+                .pointerInput(viewWidth, viewHeight, bitmap.width, bitmap.height) {
+                    detectTapGestures(
+                        onTap = { onTap() },
+                        onDoubleTap = { at -> if (scale > 1.05f) zoomTo(1f, center) else zoomTo(3f, at) },
+                    )
+                }
+                .pointerInput(viewWidth, viewHeight, bitmap.width, bitmap.height) {
+                    detectTransformGestures { centroid, pan, zoom, _ -> zoomTo(scale * zoom, centroid, pan) }
+                }
+                .graphicsLayer {
+                    scaleX = scale
+                    scaleY = scale
+                    translationX = offset.x
+                    translationY = offset.y
+                },
+        )
+    }
+}

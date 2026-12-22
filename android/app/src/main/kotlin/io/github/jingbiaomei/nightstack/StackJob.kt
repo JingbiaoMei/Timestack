@@ -100,6 +100,8 @@ sealed interface StackState {
     data object Idle : StackState
 
     data class Running(
+        /** lighten, comet or mean. */
+        val mode: String,
         val done: Int,
         val total: Int,
         val framesPerSecond: Double,
@@ -108,16 +110,8 @@ sealed interface StackState {
         val saving: Boolean = false,
     ) : StackState
 
-    data class Finished(
-        val picture: Saved,
-        val video: Saved?,
-        /** Why the video asked for was not made (the picture was), or is smaller than asked. */
-        val videoNote: String?,
-        val frames: Int,
-        val skipped: List<Skipped>,
-        val seconds: Double,
-        val preview: Bitmap?,
-    ) : StackState
+    /** Done: the stack is in [History] as [entry]. */
+    data class Finished(val entry: HistoryEntry) : StackState
 
     data class Failed(val message: String) : StackState
 }
@@ -150,12 +144,16 @@ object StackJob {
     fun start(context: Context, spec: StackSpec) {
         clearFiles(context, keep = spec.grants.toSet())
         specFile(context).writeText(spec.toJson().toString())
-        _state.value = StackState.Running(0, spec.inputs.size, 0.0, null, 0)
+        _state.value = StackState.Running(spec.mode, 0, spec.inputs.size, 0.0, null, 0)
         StackService.start(context)
     }
 
-    /** Carries on with the unfinished job. */
-    fun resume(context: Context) = StackService.start(context)
+    /** Carries on with the unfinished job (or starts it again, if it makes a video). */
+    fun resume(context: Context) {
+        val (spec, done) = unfinished(context) ?: return
+        _state.value = StackState.Running(spec.mode, if (spec.video != null) 0 else done, spec.inputs.size, 0.0, null, 0)
+        StackService.start(context)
+    }
 
     /** An unfinished job left by a stopped app, and how many photos it has done; null if none. */
     fun unfinished(context: Context): Pair<StackSpec, Int>? {
@@ -185,7 +183,7 @@ object StackJob {
         current?.cancel()
     }
 
-    /** Back to choosing photos after a result or an error. */
+    /** Forgets a result or an error that has been seen. */
     fun reset() {
         if (_state.value !is StackState.Running) _state.value = StackState.Idle
     }
@@ -268,7 +266,7 @@ object StackJob {
             var lastPreview = 0L
             var lastCheckpoint = started
             var loggedTenths = done * 10 / total
-            _state.value = StackState.Running(done, total, 0.0, null, skipped.size)
+            _state.value = StackState.Running(spec.mode, done, total, 0.0, null, skipped.size)
             while (done < total) {
                 currentCoroutineContext().ensureActive()
                 val batchSize = JSONObject(Native.stackInfo(handle)).optInt("batch", 1).coerceAtLeast(1)
@@ -330,7 +328,7 @@ object StackJob {
                     if (saved.has("error")) log("Checkpoint: ${saved.getString("error")}")
                     lastCheckpoint = SystemClock.elapsedRealtime()
                 }
-                _state.value = StackState.Running(done, total, rate, preview, skipped.size)
+                _state.value = StackState.Running(spec.mode, done, total, rate, preview, skipped.size)
                 onProgress(done, total)
                 if (done * 10 / total > loggedTenths) {
                     loggedTenths = done * 10 / total
@@ -343,7 +341,7 @@ object StackJob {
                 fail(context, "None of the photos could be stacked" + (skipped.firstOrNull()?.let { ". ${it.name}: ${it.reason}" } ?: "."))
                 return
             }
-            _state.value = StackState.Running(done, total, 0.0, preview, skipped.size, saving = true)
+            _state.value = StackState.Running(spec.mode, done, total, 0.0, preview, skipped.size, saving = true)
 
             var savedVideo: Saved? = null
             video?.let { v ->
@@ -374,9 +372,19 @@ object StackJob {
             val mime = if (tiff) "image/tiff" else "image/jpeg"
             val (uri, name) = saveToGallery(context, result, outputName(spec, frames) + if (tiff) ".tif" else ".jpg", mime)
             val seconds = (SystemClock.elapsedRealtime() - started) / 1000.0
-            dir(context).listFiles()?.forEach { it.delete() }
+            // The photos are no longer needed: give back the permission to read them.
+            clearFiles(context)
             val picture = Saved(uri, mime, "Pictures/NightStack/$name")
-            _state.value = StackState.Finished(picture, savedVideo, videoNote, frames, skipped.toList(), seconds, preview)
+            val now = System.currentTimeMillis()
+            val entry = HistoryEntry(
+                now.toString(), now, spec.mode, spec.cometLength, frames, skipped.toList(), seconds, picture, savedVideo, videoNote,
+            )
+            try {
+                History.add(context, entry, preview)
+            } catch (e: Exception) {
+                log("Not added to the list of stacks: ${e.message}")
+            }
+            _state.value = StackState.Finished(entry)
             log("SAVED ${picture.location}")
             savedVideo?.let { log("SAVED ${it.location}") }
             log("DONE frames=$frames skipped=${skipped.size} seconds=%.1f uri=$uri name=$name".format(seconds))
@@ -539,24 +547,20 @@ object StackJob {
             }
             val version = runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull()
             target.setAttribute(ExifInterface.TAG_SOFTWARE, "NightStack ${version ?: ""}".trim())
-            target.setAttribute(ExifInterface.TAG_IMAGE_DESCRIPTION, "${modeTitle(spec.mode)} from $frames photos")
+            target.setAttribute(ExifInterface.TAG_IMAGE_DESCRIPTION, "${modeTitle(spec.mode)}: a stack of $frames photos")
             target.saveAttributes()
         } catch (e: Exception) {
             log("EXIF not copied: ${e.message}")
         }
     }
 
-    fun modeTitle(mode: String) = when (mode) {
-        "lighten" -> "Star trails"
-        "comet" -> "Comet trails"
-        "mean" -> "Mean"
-        else -> mode
-    }
+    fun modeTitle(mode: String) = stackKinds.firstOrNull { it.mode == mode }?.title ?: mode
 
     private fun outputName(spec: StackSpec, frames: Int): String {
         val first = spec.inputs.first().name.substringBeforeLast('.')
         val what = when (spec.mode) {
-            "lighten" -> "startrails"
+            "lighten" -> "trails"
+            "mean" -> "average"
             else -> spec.mode
         }
         return "${first}_${what}_$frames"

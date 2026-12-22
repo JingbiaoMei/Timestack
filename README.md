@@ -1,12 +1,13 @@
 # NightStack
 
-Star-trail and nightscape stacking on an Android phone, from your camera's files and the phone's own
-photos.
+Photo stacking on an Android phone, made for the night: trails of stars or lights, averages that
+cut noise and smooth water and clouds, and next, nightscapes from raw files. From your camera's files
+or the phone's own photos.
 
-**Status: v1 done, v2 started.** The app stacks a sequence of JPEGs into **star trails**, **comet
-trails** or a **mean**, and saves a JPEG or a 16-bit TIFF in Pictures/NightStack, and optionally a
-video of the stack growing in Movies/NightStack. It also keeps the
-step 0 **phone test**, which measures what a phone can do; results from a OnePlus 15 and a Galaxy
+**Status: v1 done, v2 started.** The app stacks a sequence of JPEGs into **trails** (of stars,
+car lights or planes), **comet trails** or an **average**, and saves a JPEG or a 16-bit TIFF in
+Pictures/NightStack, and optionally a video of the stack growing in Movies/NightStack. It also keeps
+the step 0 **phone test**, which measures what a phone can do; results from a OnePlus 15 and a Galaxy
 S22 Ultra are in [docs/plan.md](docs/plan.md#measured-speeds). The engine for v2 (nightscapes from
 raw files) runs on a desktop so far.
 
@@ -14,7 +15,7 @@ raw files) runs on a desktop so far.
 
 1. **Step 0 (done): the phone test.** It times the hard parts on your phone and reports what the
    cameras allow.
-2. **v1 (done): star trails from JPEGs.** Star trails, comet trails and mean from a folder of JPEGs,
+2. **v1 (done): stacking JPEGs.** Trails, comet trails and an average from a folder of JPEGs,
    saved as a JPEG or 16-bit TIFF, and a video of the trails growing. Tested on a OnePlus 15 and a
    Galaxy S22 Ultra.
 3. **v2 (now): nightscapes from raw files.** The sky is aligned on the stars and the foreground is
@@ -29,21 +30,33 @@ The reasoning behind the plan is in [docs/plan.md](docs/plan.md).
 
 ## Stacking photos
 
-1. Shoot a sequence from a tripod: for star trails, many exposures of 10 to 30 s one after another.
-   Copy the JPEGs to the phone (from a Sony camera, through a USB-C card reader), or use the phone's
-   own photos.
-2. On the **Stack** tab, tap **Choose a folder** (every JPEG in it, in name order) or **Choose
-   photos**.
-3. Pick **Star trails**, **Comet trails** (with how many photos the trails take to fade) or **Mean**,
-   and **JPEG** or **16-bit TIFF**.
-4. Optionally turn on **Video**: 4K or HD, at 24, 30 or 60 frames a second. Each photo becomes one
-   frame of the trails growing, and the video ends on the finished picture for 2 s.
-5. Tap **Stack**. A preview shows the stack building up. Stacking carries on with the screen off or in
-   another app, with its progress in a notification. If Android stops the app, it offers to carry on
-   from the last checkpoint; a stack with a video starts again, because a video is made in one go.
-6. The picture is saved in **Pictures/NightStack**, named after the first photo (for example
-   `DSC06943_startrails_300.jpg`). A JPEG keeps the first photo's camera, lens, settings, time and
-   place. The video is saved in **Movies/NightStack** with the same name (`.mp4`).
+1. Shoot a sequence from a tripod, one photo after another: for star trails, many exposures of 10 to
+   30 s; for traffic trails or silky water, a few seconds each. Copy the JPEGs to the phone (from a
+   Sony camera, through a USB-C card reader), or use the phone's own photos.
+2. Tap **New stack**. It takes three steps:
+   1. **Photos:** choose **A folder** (every JPEG in it, in name order) or **Some photos**. The photos
+      show as small pictures; tap one to leave it out, for example one spoiled by a torch.
+   2. **Stack:** **Trails** (the brightest value of each pixel), **Comet trails** (trails that fade,
+      over a chosen number of photos) or **Average**.
+   3. **Save:** **JPEG** or **16-bit TIFF**, and optionally a **video**: 4K or HD, at 24, 30 or 60
+      frames a second. Each photo becomes one frame of the trails growing, and the video ends on the
+      finished picture for 2 s.
+
+   The choices are remembered for next time.
+3. Tap **Stack**. The stack fills the screen as it grows; pinch to zoom in on it. Stacking carries on
+   with the screen off or in another app, with its progress in a notification. If Android stops the
+   app, the home screen offers to carry on from the last checkpoint; a stack with a video starts
+   again, because a video is made in one go.
+4. The finished stack opens full screen: pinch or double-tap to zoom, tap to hide the controls.
+   **Open** shows it in another app, **Share** sends it, and the bin deletes the picture and video
+   from the phone (Android asks first). The home screen lists every stack made, newest first.
+
+The app follows the phone's light or dark theme; **Settings → Appearance** can keep it light or dark.
+Pictures are always shown on black.
+
+The picture is saved in **Pictures/NightStack**, named after the first photo (for example
+`DSC06943_trails_300.jpg`). A JPEG keeps the first photo's camera, lens, settings, time and
+place. The video is saved in **Movies/NightStack** with the same name (`.mp4`).
 
 A photo that cannot be read, or has a different size from the first, is skipped and listed. On a
 OnePlus 15, 60 photos of 51 MP stack in about 6 s (8 s with a 4K video), and in 7 s with the phone
@@ -57,8 +70,9 @@ frame rate, the video is HD and the result says so.
 
 ## The phone test
 
-The **Phone test** tab shows the phone's chip, memory and Android version, and what each camera lets other apps do: RAW
-support, the longest exposure and the ISO range. Then it measures:
+The phone test (**Settings → Phone test**) shows the phone's chip, memory and Android version, and
+what each camera lets other apps do: RAW support, the longest exposure and the ISO range. Then it
+measures:
 
 | Test | What it does |
 |---|---|
@@ -106,7 +120,7 @@ The app is built for 64-bit ARM phones with Android 12 or newer.
 
 ### Use
 
-On the **Phone test** tab:
+In **Settings → Phone test**:
 
 1. Copy test files to the phone. For example, a Sony JPEG and ARW through a USB-C card reader, plus a
    photo and a RAW (DNG) from the phone's camera.
@@ -166,6 +180,7 @@ MIT; see [LICENSE](LICENSE). Libraries used by the engine:
 
 This software is based in part on the work of the Independent JPEG Group (through jpeg-encoder).
 
-The app uses AndroidX libraries (Apache-2.0). rawler is linked into the app's native library. Its
+The app uses AndroidX libraries and icons from [Material Symbols](https://fonts.google.com/icons)
+(both Apache-2.0). rawler is linked into the app's native library. Its
 LGPL-2.1 terms are met because this project's complete source is public, so anyone can rebuild the
 app with a changed rawler.
