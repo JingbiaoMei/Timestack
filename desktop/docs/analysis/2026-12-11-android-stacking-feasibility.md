@@ -1,6 +1,6 @@
 # Stacking on an Android phone: is it feasible?
 
-*2026-12-11, updated 2026-12-12. Status: being built as [NightStack](https://github.com/JingbiaoMei/NightStack),
+*2026-12-11, updated 2026-12-12. Status: being built as [Timestack](https://github.com/JingbiaoMei/Timestack) (called NightStack until 2026-12-22),
 starting with the step 0 test app below. Phone and input are decided (see [Decisions](#decisions-2026-12-12)).*
 
 ## Question
