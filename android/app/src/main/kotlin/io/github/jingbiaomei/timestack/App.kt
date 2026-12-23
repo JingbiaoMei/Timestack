@@ -25,17 +25,17 @@ sealed interface Screen {
         override val key = "home"
     }
 
-    /** Choosing photos and settings for a new stack. */
-    data object NewStack : Screen {
-        override val key = "new"
+    /** Choosing photos and settings for something new to [make]. */
+    data class New(val make: Make) : Screen {
+        override val key get() = "new/${make.name}"
     }
 
-    /** The stack being made. */
+    /** The stack or time lapse being made. */
     data object Job : Screen {
         override val key = "job"
     }
 
-    /** A finished stack from [History]. */
+    /** A finished stack or time lapse from [History]. */
     data class Viewer(val id: String) : Screen {
         override val key get() = "viewer/$id"
     }
@@ -130,7 +130,7 @@ fun TimestackApp(nav: Navigator, testVm: TestViewModel) {
             saved.SaveableStateProvider(screen.key) {
                 when (screen) {
                     Screen.Home -> HomeScreen(nav)
-                    Screen.NewStack -> NewStackScreen(nav)
+                    is Screen.New -> NewStackScreen(nav, screen.make)
                     Screen.Job -> JobScreen(nav)
                     is Screen.Viewer -> ViewerScreen(nav, screen.id)
                     Screen.Settings -> SettingsScreen(nav)

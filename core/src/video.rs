@@ -1,12 +1,34 @@
 //! Video of a stack as it grows: after each photo, the stack so far becomes one video frame, scaled to
-//! the video size and turned into YUV 4:2:0, the form phone video encoders take.
+//! the video size and turned into YUV 4:2:0, the form phone video encoders take. A frame can also be
+//! made from the photo itself, for a plain time lapse beside the stack.
 //!
 //! The stack is scaled down from full resolution each time (not stacked at video size), so trails stay
 //! as bright and thin as in the finished picture.
 
 use rayon::prelude::*;
 
-use crate::stack::Stacker;
+use crate::image::Rgb;
+
+/// What a video frame can be made from: a stack so far, or a photo as it is.
+pub trait Levels: Sync {
+    /// The width and height; `None` while there is nothing to show.
+    fn levels_size(&self) -> Option<(usize, usize)>;
+
+    /// Adds `weight` times row `y`, columns `x0..x1`, to `out` (RGB, as levels from 0 to 255 with
+    /// fractions).
+    fn add_row_levels(&self, y: usize, x0: usize, x1: usize, weight: f32, out: &mut [f32]);
+}
+
+impl Levels for Rgb<u8> {
+    fn levels_size(&self) -> Option<(usize, usize)> {
+        Some((self.width, self.height))
+    }
+
+    fn add_row_levels(&self, y: usize, x0: usize, x1: usize, weight: f32, out: &mut [f32]) {
+        let row = y * self.width;
+        out.iter_mut().zip(&self.data[(row + x0) * 3..(row + x1) * 3]).for_each(|(o, &v)| *o += weight * v as f32);
+    }
+}
 
 /// One video frame: full-size Y, then U and V at half the width and height (BT.709, limited range,
 /// chroma centred between the four pixels it covers).
@@ -67,7 +89,7 @@ fn taps(src_len: usize, start: f64, len: f64, out_len: usize) -> Vec<Taps> {
         .collect()
 }
 
-/// Makes video frames from a stack: crops the middle of the stack to the video's shape and scales it
+/// Makes video frames from a stack (or a photo): crops its middle to the video's shape and scales it
 /// down by averaging the area each video pixel covers.
 pub struct FrameMaker {
     src: (usize, usize),
@@ -97,9 +119,10 @@ impl FrameMaker {
         self.out
     }
 
-    /// The stack so far as a video frame; `None` if the stack is empty or not the size this maker is for.
-    pub fn frame(&self, stack: &Stacker) -> Option<Yuv420> {
-        if stack.size() != Some(self.src) {
+    /// The stack so far (or a photo) as a video frame; `None` if it is empty or not the size this maker
+    /// is for.
+    pub fn frame(&self, stack: &impl Levels) -> Option<Yuv420> {
+        if stack.levels_size() != Some(self.src) {
             return None;
         }
         let (w, h) = self.out;
@@ -175,8 +198,7 @@ fn to_yuv(rgb: &[Vec<f32>; 2], w: usize, y_rows: &mut [u8], u_row: &mut [u8], v_
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::image::Rgb;
-    use crate::stack::Mode;
+    use crate::stack::{Mode, Stacker};
 
     fn stack_of(mode: Mode, frames: &[Rgb<u8>]) -> Stacker {
         let mut s = Stacker::new(mode);
@@ -255,6 +277,7 @@ mod tests {
         let maker = FrameMaker::new(4, 2, 4, 2).unwrap();
         assert_eq!(maker.frame(&stack_of(Mode::Lighten, &[a.clone(), b.clone()])).unwrap().y[0], luma_of(200.0));
         assert_eq!(maker.frame(&stack_of(Mode::Mean, &[a.clone(), b.clone()])).unwrap().y[0], luma_of(150.0));
+        assert_eq!(maker.frame(&stack_of(Mode::Latest, &[a.clone(), b.clone()])).unwrap().y[0], luma_of(100.0));
         let comet = stack_of(Mode::Comet { length: 1.0 }, &[a, b]);
         // After one frame the 200 has faded to 2 % (4), so the 100 is brighter.
         assert_eq!(maker.frame(&comet).unwrap().y[0], luma_of(100.0));
@@ -266,5 +289,18 @@ mod tests {
         assert!(maker.frame(&Stacker::new(Mode::Lighten)).is_none());
         assert!(maker.frame(&stack_of(Mode::Lighten, &[grey(6, 2, &[], 0)])).is_none());
         assert!(FrameMaker::new(4, 2, 3, 2).is_err());
+    }
+
+    #[test]
+    fn a_photo_makes_the_frame_of_a_plain_time_lapse() {
+        let a = grey(6, 4, &[(1, 1), (4, 2)], 200);
+        let b = grey(6, 4, &[(2, 1)], 90);
+        let maker = FrameMaker::new(6, 4, 4, 2).unwrap();
+        // The frame of a photo is the frame of a stack of that photo alone...
+        assert_eq!(maker.frame(&a), maker.frame(&stack_of(Mode::Lighten, std::slice::from_ref(&a))));
+        // ...and of the latest photo, whatever came before.
+        assert_eq!(maker.frame(&b), maker.frame(&stack_of(Mode::Latest, &[a.clone(), b.clone()])));
+        assert_ne!(maker.frame(&b), maker.frame(&stack_of(Mode::Lighten, &[a, b.clone()])));
+        assert!(maker.frame(&grey(4, 4, &[], 0)).is_none());
     }
 }

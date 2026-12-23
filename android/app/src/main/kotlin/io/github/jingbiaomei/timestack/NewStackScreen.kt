@@ -57,12 +57,11 @@ import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderState
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableDoubleStateOf
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -79,14 +78,15 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
+import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlin.math.roundToInt
 
-/** A kind of stack the app makes. */
+/** A kind of stack the app makes, or a style of time lapse. */
 data class StackKind(val mode: String, val title: String, val description: String)
 
 val stackKinds = listOf(
@@ -104,13 +104,24 @@ val stackKinds = listOf(
     ),
 )
 
-private val stepTitles = listOf("Photos", "Stack", "Save")
+/** Time lapse styles: each photo becomes a video frame, showing the stack after that photo. */
+val timeLapseStyles = listOf(
+    StackKind("latest", "Plain", "Each photo as it is, one per frame."),
+    StackKind("comet", "Comet trails", "Whatever moves and shines drags a fading tail behind it."),
+    StackKind("lighten", "Trails building up", "The trails draw themselves photo by photo, and the video ends on the finished picture."),
+)
+
+/** A video of a stack in [mode] building up, beside the stack itself. */
+private fun buildingUp(mode: String) = when (mode) {
+    "mean" -> StackKind(mode, "Average building up", "The average of the photos so far: noise fades and moving things blur.")
+    else -> timeLapseStyles.first { it.mode == mode }
+}
 
 /**
- * The new stack being set up: the photos chosen and the settings, kept across screen rotations.
- * The settings are remembered for next time.
+ * Something new to [make] being set up: the photos chosen and the settings, kept across screen
+ * rotations. The settings are remembered for next time.
  */
-class NewStackViewModel(app: Application) : AndroidViewModel(app) {
+class NewStackViewModel(app: Application, val make: Make) : AndroidViewModel(app) {
     private val resolver = app.contentResolver
     private val prefs = app.getSharedPreferences("new_stack", Context.MODE_PRIVATE)
     val thumbnails = Thumbnails(app)
@@ -130,12 +141,19 @@ class NewStackViewModel(app: Application) : AndroidViewModel(app) {
         private set
     private var grants: List<Uri> = emptyList()
 
-    var mode by mutableStateOf(prefs.getString("mode", null)?.takeIf { m -> stackKinds.any { it.mode == m } } ?: "lighten")
+    val timeLapse get() = make == Make.TimeLapse
+    val kinds = if (timeLapse) timeLapseStyles else stackKinds
+    val stepTitles = if (timeLapse) listOf("Photos", "Style", "Video") else listOf("Photos", "Stack", "Save")
+    private val modeKey = if (timeLapse) "time_lapse_mode" else "mode"
+
+    var mode by mutableStateOf(prefs.getString(modeKey, null)?.takeIf { m -> kinds.any { it.mode == m } } ?: kinds.first().mode)
     var cometLength by mutableFloatStateOf(prefs.getFloat("comet_length", 30f))
     var format by mutableStateOf(prefs.getString("format", "jpeg") ?: "jpeg")
-    var video by mutableStateOf(prefs.getBoolean("video", false))
     var videoShortSide by mutableIntStateOf(prefs.getInt("video_short_side", 2160))
     var videoFps by mutableIntStateOf(prefs.getInt("video_fps", 30))
+    /** Beside a stack, a video of the photos as they are rather than of the stack building up. */
+    var plainVideo by mutableStateOf(prefs.getBoolean("plain_video", true))
+    val holdSeconds get() = StackJob.holdSeconds(mode, plain = make == Make.Both && plainVideo)
 
     val kept: List<StackInput> get() = inputs.filter { it.uri !in leftOut }
     val keptMb: Double get() = kept.sumOf { sizes[it.uri] ?: 0L } / 1e6
@@ -238,18 +256,19 @@ class NewStackViewModel(app: Application) : AndroidViewModel(app) {
         otherFiles = 0
     }
 
-    /** Starts stacking; the job takes over the permissions to read the photos. */
+    /** Starts the job; it takes over the permissions to read the photos. */
     fun start() {
-        prefs.edit()
-            .putString("mode", mode)
-            .putFloat("comet_length", cometLength)
-            .putString("format", format)
-            .putBoolean("video", video)
-            .putInt("video_short_side", videoShortSide)
-            .putInt("video_fps", videoFps)
-            .apply()
-        val videoSpec = if (video) VideoSpec(videoShortSide, videoFps) else null
-        StackJob.start(getApplication(), StackSpec(mode, cometLength, format, kept, grants, videoSpec))
+        val edit = prefs.edit().putString(modeKey, mode).putFloat("comet_length", cometLength)
+        if (make != Make.TimeLapse) edit.putString("format", format)
+        if (make != Make.Stack) edit.putInt("video_short_side", videoShortSide).putInt("video_fps", videoFps)
+        if (make == Make.Both) edit.putBoolean("plain_video", plainVideo)
+        edit.apply()
+        val spec = when (make) {
+            Make.Stack -> StackSpec(mode, cometLength, format, kept, grants)
+            Make.TimeLapse -> StackSpec(mode, cometLength, "jpeg", kept, grants, VideoSpec(videoShortSide, videoFps), timeLapse = true)
+            Make.Both -> StackSpec(mode, cometLength, format, kept, grants, VideoSpec(videoShortSide, videoFps, plainVideo))
+        }
+        StackJob.start(getApplication(), spec)
         grants = emptyList()
         clear()
     }
@@ -271,12 +290,26 @@ class NewStackViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     override fun onCleared() = release(grants)
+
+    companion object {
+        /** Photos to start with, from the adb test hook in a debug build; taken by the next screen. */
+        @Volatile var preset: List<Uri>? = null
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun NewStackScreen(nav: Navigator, vm: NewStackViewModel = viewModel()) {
+fun NewStackScreen(nav: Navigator, make: Make) {
+    val vm = viewModel(key = "new/${make.name}") {
+        NewStackViewModel(checkNotNull(this[ViewModelProvider.AndroidViewModelFactory.APPLICATION_KEY]), make)
+    }
     val context = LocalContext.current
+    LaunchedEffect(Unit) {
+        NewStackViewModel.preset?.let {
+            NewStackViewModel.preset = null
+            vm.chooseFiles(it)
+        }
+    }
     val folderPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { vm.chooseFolder(it) }
     val filePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { vm.chooseFiles(it) }
     val begin = {
@@ -301,8 +334,13 @@ fun NewStackScreen(nav: Navigator, vm: NewStackViewModel = viewModel()) {
     Scaffold(
         topBar = {
             Column {
-                BackBar("New stack", onBack = close, icon = AppIcons.Close, iconDescription = "Close")
-                Steps(vm.step, enabled = canGoOn) { vm.step = it }
+                val title = when (make) {
+                    Make.Stack -> "New stack"
+                    Make.TimeLapse -> "New time lapse"
+                    Make.Both -> "New stack and time lapse"
+                }
+                BackBar(title, onBack = close, icon = AppIcons.Close, iconDescription = "Close")
+                Steps(vm.stepTitles, vm.step, enabled = canGoOn) { vm.step = it }
             }
         },
         bottomBar = {
@@ -315,7 +353,7 @@ fun NewStackScreen(nav: Navigator, vm: NewStackViewModel = viewModel()) {
                     if (vm.step > 0) {
                         OutlinedButton(onClick = { vm.step-- }, modifier = Modifier.height(56.dp)) { Text("Back") }
                     }
-                    val last = vm.step == stepTitles.lastIndex
+                    val last = vm.step == vm.stepTitles.lastIndex
                     Button(
                         enabled = canGoOn,
                         onClick = { if (last) startStacking() else vm.step++ },
@@ -323,6 +361,8 @@ fun NewStackScreen(nav: Navigator, vm: NewStackViewModel = viewModel()) {
                     ) {
                         Text(
                             when {
+                                last && make == Make.TimeLapse -> "Make the time lapse"
+                                last && make == Make.Both -> "Make both"
                                 last -> "Stack ${photos(vm.kept.size)}"
                                 vm.inputs.isEmpty() || canGoOn -> "Next"
                                 else -> "Keep at least 2 photos"
@@ -343,15 +383,15 @@ fun NewStackScreen(nav: Navigator, vm: NewStackViewModel = viewModel()) {
             when (step) {
                 0 -> PhotosStep(vm, onFolder = { folderPicker.launch(null) }, onFiles = { filePicker.launch(arrayOf("image/jpeg")) })
                 1 -> KindStep(vm)
-                else -> SaveStep(vm)
+                else -> if (make == Make.TimeLapse) VideoStep(vm) else SaveStep(vm)
             }
         }
     }
 }
 
-/** The three steps, the current one lit; tapping a step goes to it once photos are chosen. */
+/** The steps, the current one lit; tapping a step goes to it once photos are chosen. */
 @Composable
-private fun Steps(current: Int, enabled: Boolean, onStep: (Int) -> Unit) {
+private fun Steps(stepTitles: List<String>, current: Int, enabled: Boolean, onStep: (Int) -> Unit) {
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -419,7 +459,7 @@ private fun ChooseSource(otherFiles: Int, onFolder: () -> Unit, onFiles: () -> U
             Text("Choose the photos", style = MaterialTheme.typography.headlineSmall)
             Spacer(Modifier.height(4.dp))
             Text(
-                "A sequence of JPEGs shot from a tripod, one after another. They are stacked in name order, " +
+                "A sequence of JPEGs shot from a tripod, one after another. They are used in name order, " +
                     "and only read: the photos themselves are never changed.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -542,8 +582,8 @@ private fun PhotoCell(vm: NewStackViewModel, input: StackInput, left: Boolean, o
 @Composable
 private fun KindStep(vm: NewStackViewModel) {
     LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        item { Text("What to make", style = MaterialTheme.typography.headlineSmall) }
-        stackKinds.forEach { kind ->
+        item { Text(if (vm.timeLapse) "Style" else "What to make", style = MaterialTheme.typography.headlineSmall) }
+        vm.kinds.forEach { kind ->
             item(key = kind.mode) {
                 val selected = vm.mode == kind.mode
                 ChoiceCard(selected, onClick = { vm.mode = kind.mode }) {
@@ -574,10 +614,12 @@ private fun KindStep(vm: NewStackViewModel) {
     }
 }
 
+/** The picture's format, and for both, the video. */
 @Composable
 private fun SaveStep(vm: NewStackViewModel) {
+    val both = vm.make == Make.Both
     LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        item { Text("Save as", style = MaterialTheme.typography.headlineSmall) }
+        item { Text(if (both) "Picture" else "Save as", style = MaterialTheme.typography.headlineSmall) }
         item {
             ChoiceCard(vm.format == "jpeg", onClick = { vm.format = "jpeg" }) {
                 Text("JPEG", style = MaterialTheme.typography.titleMedium)
@@ -609,45 +651,78 @@ private fun SaveStep(vm: NewStackViewModel) {
                 )
             }
         }
-        item { Text("Video", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(top = 8.dp)) }
-        item {
-            Card(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Row(
-                        Modifier.fillMaxWidth().clickable { vm.video = !vm.video },
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text("Make a video of the stack growing", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-                        Switch(checked = vm.video, onCheckedChange = { vm.video = it })
-                    }
-                    if (vm.video) {
-                        Choices(listOf(2160 to "4K", 1080 to "HD (1080p)"), vm.videoShortSide) { vm.videoShortSide = it }
-                        Choices(listOf(24, 30, 60).map { it to "$it fps" }, vm.videoFps) { vm.videoFps = it }
-                        val n = vm.kept.size
-                        Text(
-                            "One photo per frame: ${photos(n)} make %.1f s, then the finished picture for ${StackJob.VIDEO_HOLD_SECONDS} s. "
-                                .format(n.toDouble() / vm.videoFps) +
-                                "A video is made in one go: if Android stops the app, it starts again.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
+        if (both) {
+            item { Text("Video", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(top = 12.dp)) }
+            item {
+                ChoiceCard(vm.plainVideo, onClick = { vm.plainVideo = true }) {
+                    Text("Plain time lapse", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        "Each photo as it is, one per frame.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
             }
+            item {
+                val style = buildingUp(vm.mode)
+                ChoiceCard(!vm.plainVideo, onClick = { vm.plainVideo = false }) {
+                    Text(style.title, style = MaterialTheme.typography.titleMedium)
+                    Text(style.description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+            item { VideoSettings(vm) }
         }
         item {
-            val kind = stackKinds.first { it.mode == vm.mode }.title
             val where = if (vm.format == "tiff") "a 16-bit TIFF" else "a JPEG"
-            val video = if (vm.video) ", and a ${if (vm.videoShortSide == 2160) "4K" else "HD"} video at ${vm.videoFps} fps in Movies/Timestack" else ""
+            val video = if (both) ", and ${videoSummary(vm)}" else ""
             Text(
-                "$kind from ${photos(vm.kept.size)}, saved as $where in Pictures/Timestack$video. " +
-                    "Stacking carries on with the screen off or in another app.",
+                "${StackJob.modeTitle(vm.mode)} from ${photos(vm.kept.size)}, saved as $where in Pictures/Timestack$video. " +
+                    "It carries on with the screen off or in another app.",
                 style = MaterialTheme.typography.bodyMedium,
                 modifier = Modifier.padding(top = 8.dp),
             )
         }
     }
 }
+
+@Composable
+private fun VideoStep(vm: NewStackViewModel) {
+    LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        item { Text("Video", style = MaterialTheme.typography.headlineSmall) }
+        item { VideoSettings(vm) }
+        item {
+            Text(
+                videoSummary(vm).replaceFirstChar { it.uppercase() } + ". It carries on with the screen off or in another app.",
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.padding(top = 8.dp),
+            )
+        }
+    }
+}
+
+/** The video's size and frame rate, and how long it will be. */
+@Composable
+private fun VideoSettings(vm: NewStackViewModel) {
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("Size", style = MaterialTheme.typography.titleMedium)
+            Choices(listOf(2160 to "4K", 1080 to "HD (1080p)"), vm.videoShortSide) { vm.videoShortSide = it }
+            Text("Frames per second", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 4.dp))
+            Choices(listOf(24, 30, 60).map { it to "$it fps" }, vm.videoFps) { vm.videoFps = it }
+            val hold = vm.holdSeconds
+            Text(
+                "One photo per frame: ${photos(vm.kept.size)} make %.1f s".format(vm.kept.size.toDouble() / vm.videoFps) +
+                    (if (hold > 0) ", then the finished picture for $hold s." else ".") +
+                    " A video is made in one go: if Android stops the app, it starts again.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+private fun videoSummary(vm: NewStackViewModel) =
+    "a ${if (vm.videoShortSide == 2160) "4K" else "HD"} video at ${vm.videoFps} fps in Movies/Timestack"
 
 /** A card that is one of several choices: lit and ticked when chosen. */
 @Composable
@@ -660,7 +735,8 @@ private fun ChoiceCard(selected: Boolean, onClick: () -> Unit, content: @Composa
             containerColor = if (selected) MaterialTheme.colorScheme.surfaceContainerHighest else MaterialTheme.colorScheme.surfaceContainerHigh,
         ),
     ) {
-        Box {
+        // As wide as the card, so the tick is at its corner even when the text is short.
+        Box(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp).padding(end = if (selected) 24.dp else 0.dp)) { content() }
             if (selected) {
                 Box(

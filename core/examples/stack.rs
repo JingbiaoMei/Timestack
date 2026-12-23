@@ -1,8 +1,8 @@
 //! Stacks JPEGs on a desktop, the same way the app does on a phone.
 //!
-//!     cargo run --release --example stack -- [--mode lighten|comet|mean] [--length FRAMES]
+//!     cargo run --release --example stack -- [--mode lighten|comet|mean|latest] [--length FRAMES]
 //!         [--out FILE.jpg|FILE.tif] [--quality 1-100] [--preview FILE.jpg]
-//!         [--video FILE.y4m] [--video-size 4k|hd] [--fps N] [--decode-mb MB] FILE ...
+//!         [--video FILE.y4m] [--video-size 4k|hd] [--fps N] [--plain] [--decode-mb MB] FILE ...
 //!
 //! `--decode-mb` is the memory decoded photos may use while they wait to be added (1024 unless set):
 //! more lets more cores decode at once.
@@ -10,7 +10,8 @@
 //! Files are stacked in the order given. Prints a JSON report with timings to stdout.
 //!
 //! `--video` also writes the stack growing, one frame per photo, as uncompressed YUV4MPEG (the frames
-//! the app gives the phone's video encoder). Players and ffmpeg read it, for example:
+//! the app gives the phone's video encoder); with `--plain`, the photos as they are instead (a plain
+//! time lapse beside the stack). Players and ffmpeg read it, for example:
 //! `ffmpeg -i stack.y4m -c:v libx264 -crf 16 -colorspace bt709 -color_primaries bt709 -color_trc bt709 stack.mp4`.
 
 use std::fs::File;
@@ -20,7 +21,7 @@ use std::time::Instant;
 
 use timestack_core::output::{write_jpeg, write_tiff16};
 use timestack_core::stack::{Mode, Stacker};
-use timestack_core::video::{FrameMaker, Yuv420, video_size};
+use timestack_core::video::{FrameMaker, Levels, Yuv420, video_size};
 use serde_json::json;
 
 fn main() {
@@ -32,6 +33,7 @@ fn main() {
     let mut video: Option<PathBuf> = None;
     let mut short_side = 2160;
     let mut fps = 30;
+    let mut plain = false;
     let mut decode_mb: Option<usize> = None;
     let mut files = Vec::new();
     let mut args = std::env::args().skip(1);
@@ -52,10 +54,11 @@ fn main() {
                 }
             }
             "--fps" => fps = value("--fps").parse().expect("--fps N"),
+            "--plain" => plain = true,
             "--decode-mb" => decode_mb = Some(value("--decode-mb").parse().expect("--decode-mb MB")),
             "-h" | "--help" => {
                 eprintln!(
-                    "usage: stack [--mode lighten|comet|mean] [--length FRAMES] [--out FILE.jpg|.tif] [--quality Q] [--preview FILE.jpg] [--video FILE.y4m] [--video-size 4k|hd] [--fps N] [--decode-mb MB] FILE ..."
+                    "usage: stack [--mode lighten|comet|mean|latest] [--length FRAMES] [--out FILE.jpg|.tif] [--quality Q] [--preview FILE.jpg] [--video FILE.y4m] [--video-size 4k|hd] [--fps N] [--plain] [--decode-mb MB] FILE ..."
                 );
                 return;
             }
@@ -87,7 +90,7 @@ fn main() {
         let t = Instant::now();
         let bytes: Vec<Vec<u8>> = batch.iter().map(|f| std::fs::read(f).unwrap_or_default()).collect();
         read_s += t.elapsed().as_secs_f64();
-        let added = stacker.add_jpegs_then(&bytes, |s| {
+        let added = stacker.add_jpegs_then(&bytes, |s, photo| {
             let Some(path) = &video else { return };
             if y4m.is_none() && video_error.is_none() {
                 match Y4m::create(path, s, short_side, fps) {
@@ -97,7 +100,8 @@ fn main() {
             }
             if let Some(v) = &mut y4m {
                 let t = Instant::now();
-                if let Err(e) = v.add(s) {
+                let added = if plain { v.add(photo) } else { v.add(s) };
+                if let Err(e) = added {
                     video_error = Some(e);
                     y4m = None;
                 }
@@ -174,7 +178,7 @@ impl Y4m {
         Ok(Y4m { out, maker, frames: 0 })
     }
 
-    fn add(&mut self, s: &Stacker) -> Result<(), String> {
+    fn add(&mut self, s: &impl Levels) -> Result<(), String> {
         let Yuv420 { y, u, v, .. } = self.maker.frame(s).ok_or("the photos changed size")?;
         let mut write = || -> std::io::Result<()> {
             self.out.write_all(b"FRAME\n")?;

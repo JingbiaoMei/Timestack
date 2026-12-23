@@ -2,13 +2,13 @@
 
 (Called NightStack until 2026-12-22.)
 
-Photo stacking on an Android phone, made for the night: trails of stars or lights, averages that
-cut noise and smooth water and clouds, and next, nightscapes from raw files. From your camera's files
-or the phone's own photos.
+Photo stacking and time lapses on an Android phone, made for the night: trails of stars or lights,
+averages that cut noise and smooth water and clouds, time lapses, and next, nightscapes from raw
+files. From your camera's files or the phone's own photos.
 
 **Status: v1 done, v2 started.** The app stacks a sequence of JPEGs into **trails** (of stars,
-car lights or planes), **comet trails** or an **average**, and saves a JPEG or a 16-bit TIFF in
-Pictures/Timestack, and optionally a video of the stack growing in Movies/Timestack. It also keeps
+car lights or planes), **comet trails** or an **average**, saved as a JPEG or a 16-bit TIFF in
+Pictures/Timestack, or makes a **time lapse** video of them in Movies/Timestack, or both at once. It also keeps
 the step 0 **phone test**, which measures what a phone can do; results from a OnePlus 15 and a Galaxy
 S22 Ultra are in [docs/plan.md](docs/plan.md#measured-speeds). The engine for v2 (nightscapes from
 raw files) runs on a desktop so far.
@@ -18,8 +18,9 @@ raw files) runs on a desktop so far.
 1. **Step 0 (done): the phone test.** It times the hard parts on your phone and reports what the
    cameras allow.
 2. **v1 (done): stacking JPEGs.** Trails, comet trails and an average from a folder of JPEGs,
-   saved as a JPEG or 16-bit TIFF, and a video of the trails growing. Tested on a OnePlus 15 and a
-   Galaxy S22 Ultra.
+   saved as a JPEG or 16-bit TIFF, and time lapses: plain, with comet trails, or with the trails
+   building up, alone or beside the picture. Tested on a OnePlus 15 and a Galaxy S22 Ultra. Next: more kinds of stack (darkest
+   value, and an average that removes people passing through) and other languages.
 3. **v2 (now): nightscapes from raw files.** The sky is aligned on the stars and the foreground is
    kept sharp, using a sky mask. The result is a 16-bit TIFF or DNG. The engine (star finding,
    matching, stacking in strips) runs on a desktop; the app and the sky mask come next.
@@ -30,35 +31,41 @@ Deep-sky astrophotography is not planned; [Siril](https://siril.org) does it wel
 
 The reasoning behind the plan is in [docs/plan.md](docs/plan.md).
 
-## Stacking photos
+## Stacks and time lapses
 
 1. Shoot a sequence from a tripod, one photo after another: for star trails, many exposures of 10 to
    30 s; for traffic trails or silky water, a few seconds each. Copy the JPEGs to the phone (from a
    Sony camera, through a USB-C card reader), or use the phone's own photos.
-2. Tap **New stack**. It takes three steps:
+2. Tap **Stack** for one picture, **Time lapse** for a video, or **Stack and time lapse** for a
+   picture and a video from the same photos. Each takes three steps:
    1. **Photos:** choose **A folder** (every JPEG in it, in name order) or **Some photos**. The photos
       show as small pictures; tap one to leave it out, for example one spoiled by a torch.
-   2. **Stack:** **Trails** (the brightest value of each pixel), **Comet trails** (trails that fade,
-      over a chosen number of photos) or **Average**.
-   3. **Save:** **JPEG** or **16-bit TIFF**, and optionally a **video**: 4K or HD, at 24, 30 or 60
-      frames a second. Each photo becomes one frame of the trails growing, and the video ends on the
-      finished picture for 2 s.
+   2. For a stack (or both), what to make: **Trails** (the brightest value of each pixel), **Comet
+      trails** (trails that fade, over a chosen number of photos) or **Average**. For a time lapse,
+      the style: **Plain** (each photo as it is), **Comet trails** (moving lights drag a fading tail), or
+      **Trails building up** (the trails draw themselves, and the video ends on the finished
+      picture for 2 s).
+   3. For a stack, **JPEG** or **16-bit TIFF**. For a time lapse, 4K or HD at 24, 30 or 60 frames a
+      second, one photo per frame. For both, the picture's format, and a video that is a **plain
+      time lapse** or shows the stack building up (the trails, comet trails or average).
 
    The choices are remembered for next time.
-3. Tap **Stack**. The stack fills the screen as it grows; pinch to zoom in on it. Stacking carries on
-   with the screen off or in another app, with its progress in a notification. If Android stops the
-   app, the home screen offers to carry on from the last checkpoint; a stack with a video starts
-   again, because a video is made in one go.
-4. The finished stack opens full screen: pinch or double-tap to zoom, tap to hide the controls.
-   **Open** shows it in another app, **Share** sends it, and the bin deletes the picture and video
-   from the phone (Android asks first). The home screen lists every stack made, newest first.
+3. Tap **Stack**, **Make the time lapse** or **Make both**. The result fills the screen as it
+   grows; pinch to zoom in on it. It carries on with the screen off or in another app, with its progress in a
+   notification. If Android stops the app, the home screen offers to carry on from the last
+   checkpoint; anything with a video starts again, because a video is made in one go.
+4. The result opens full screen: pinch or double-tap to zoom, tap to hide the controls. For a
+   picture, **Open** shows it in another app and **Share** sends it; for a time lapse, **Play** and
+   **Share** do the same with the video; with both, **Video** plays the video. The bin deletes it
+   from the phone (Android asks first). The home screen lists everything made, newest first.
 
 The app follows the phone's light or dark theme; **Settings → Appearance** can keep it light or dark.
 Pictures are always shown on black.
 
 The picture is saved in **Pictures/Timestack**, named after the first photo (for example
 `DSC06943_trails_300.jpg`). A JPEG keeps the first photo's camera, lens, settings, time and
-place. The video is saved in **Movies/Timestack** with the same name (`.mp4`).
+place. A video is saved in **Movies/Timestack** in the same way (`DSC06943_timelapse_300.mp4` for a
+plain time lapse, or `_comet_`, `_trails_` or `_average_` for one of the stack).
 
 A photo that cannot be read, or has a different size from the first, is skipped and listed. On a
 OnePlus 15, 60 photos of 51 MP stack in about 6 s (8 s with a 4K video), and in 7 s with the phone
@@ -93,7 +100,7 @@ With the phone connected over USB or wireless debugging, and unlocked:
 ```bash
 scripts/build_android.sh
 scripts/phone_test.sh [--heat 300] DSC00001.ARW DSC00001.JPG phone.dng
-scripts/phone_stack.sh [--mode lighten|comet|mean] [--format jpeg|tiff] [--video 4k|hd] DSC*.jpg
+scripts/phone_stack.sh [--mode lighten|comet|mean|latest] [--format jpeg|tiff] [--video 4k|hd] [--plain] [--time-lapse] DSC*.jpg
 ```
 
 `phone_test.sh` installs the APK and copies the files into the app's folder
@@ -102,8 +109,14 @@ there). It then starts the run and shows its progress. The results are saved in 
 the phone disconnects, the run carries on in the app: reconnect and run `phone_test.sh --fetch`.
 
 `phone_stack.sh` copies the JPEGs into the app's `stack-input` folder, stacks them on the phone and
-copies the results (picture and video) to `output/phone/`. Without files, it stacks the JPEGs already
-in `stack-input` again. Over a slow connection, `--no-install` and `--no-pull` skip installing the APK
+copies the results (picture and video) to `output/phone/`. `--video` adds a video of the stack
+building up, as the app's Stack and time lapse does, or with `--plain`, a plain time lapse.
+`--time-lapse` makes only the video, as the app's Time lapse does (`--mode latest` for a plain one).
+It follows the job through `last-job.log` in the app's folder, as some phones drop the app's log
+lines. In a debug build, `adb shell am start -n io.github.jingbiaomei.timestack/.MainActivity --es
+run new --es make both` (or `stack`, `timelapse`) opens that screen with the JPEGs in `stack-input`
+chosen, to try the screens without the system's file picker. Without files, it stacks the JPEGs
+already in `stack-input` again. Over a slow connection, `--no-install` and `--no-pull` skip installing the APK
 and copying the results back.
 
 To pair a phone for wireless debugging, turn on **Developer options → Wireless debugging** and tap

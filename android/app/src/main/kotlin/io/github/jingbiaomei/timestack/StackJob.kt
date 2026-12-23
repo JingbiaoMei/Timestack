@@ -38,23 +38,28 @@ internal inline fun quietly(block: () -> Unit) {
 data class StackInput(val uri: Uri, val name: String)
 
 /**
- * A video of the stack growing, one photo per frame at [fps]: [shortSide] is the height of a
- * landscape video, 2160 for 4K or 1080 for HD.
+ * A video with a frame for each photo at [fps], showing the stack after that photo, or if [plain], the
+ * photo as it is. [shortSide] is the height of a landscape video, 2160 for 4K or 1080 for HD.
  */
-data class VideoSpec(val shortSide: Int, val fps: Int) {
-    fun toJson(): JSONObject = JSONObject().put("short_side", shortSide).put("fps", fps)
+data class VideoSpec(val shortSide: Int, val fps: Int, val plain: Boolean = false) {
+    fun toJson(): JSONObject = JSONObject().put("short_side", shortSide).put("fps", fps).put("plain", plain)
 
     companion object {
-        fun fromJson(o: JSONObject?): VideoSpec? =
-            o?.let { VideoSpec(it.optInt("short_side", 2160), it.optInt("fps", 30).coerceIn(1, 120)) }
+        fun fromJson(o: JSONObject?): VideoSpec? = o?.let {
+            VideoSpec(it.optInt("short_side", 2160), it.optInt("fps", 30).coerceIn(1, 120), it.optBoolean("plain", false))
+        }
     }
 }
+
+/** What a job makes from the photos: a picture, a video, or both. */
+enum class Make { Stack, TimeLapse, Both }
 
 /**
  * What to stack and how. It is saved as JSON before the job starts, so a job stopped part way
  * (the app closed by Android, the phone restarted) can carry on from its last checkpoint.
  *
  * [grants] are the folder or file permissions taken for [inputs], released when no longer needed.
+ * A [timeLapse] saves only its [video]; otherwise the picture is saved, and the video too if asked.
  */
 data class StackSpec(
     val mode: String,
@@ -63,11 +68,21 @@ data class StackSpec(
     val inputs: List<StackInput>,
     val grants: List<Uri> = emptyList(),
     val video: VideoSpec? = null,
+    val timeLapse: Boolean = false,
 ) {
+    val picture get() = !timeLapse
+    val make get() = when {
+        timeLapse -> Make.TimeLapse
+        video != null -> Make.Both
+        else -> Make.Stack
+    }
+    val title get() = StackJob.title(mode, make)
+
     fun toJson(): JSONObject = JSONObject()
         .put("mode", mode)
         .put("comet_length", cometLength.toDouble())
         .put("format", format)
+        .put("time_lapse", timeLapse)
         .put("inputs", JSONArray(inputs.map { JSONObject().put("uri", it.uri.toString()).put("name", it.name) }))
         .put("grants", JSONArray(grants.map { it.toString() }))
         .apply { video?.let { put("video", it.toJson()) } }
@@ -86,6 +101,7 @@ data class StackSpec(
                 },
                 grants = (0 until grants.length()).map { Uri.parse(grants.getString(it)) },
                 video = VideoSpec.fromJson(o.optJSONObject("video")),
+                timeLapse = o.optBoolean("time_lapse", false),
             )
         }
     }
@@ -100,8 +116,11 @@ sealed interface StackState {
     data object Idle : StackState
 
     data class Running(
-        /** lighten, comet or mean. */
+        /** What is being made, such as "Trails" or "Time lapse". */
+        val title: String,
+        /** The stack's mode: lighten, comet, mean or latest. */
         val mode: String,
+        val make: Make,
         val done: Int,
         val total: Int,
         val framesPerSecond: Double,
@@ -127,14 +146,18 @@ object StackJob {
     private const val PREVIEW_SIDE = 1600
     private const val JPEG_QUALITY = 95
 
-    /** The video ends on the finished picture for this long. */
-    const val VIDEO_HOLD_SECONDS = 2
+    /** A video of trails building up ends on the finished picture for this long. */
+    private const val VIDEO_HOLD_SECONDS = 2
+
+    /** How long a video of a stack in [mode], or of the [plain] photos, dwells on its last frame. */
+    fun holdSeconds(mode: String, plain: Boolean) = if (mode == "lighten" && !plain) VIDEO_HOLD_SECONDS else 0
 
     private val _state = MutableStateFlow<StackState>(StackState.Idle)
     val state: StateFlow<StackState> = _state.asStateFlow()
 
     @Volatile private var current: Job? = null
     @Volatile private var discardOnStop = false
+    @Volatile private var logTo: File? = null
 
     private fun dir(context: Context) = File(context.filesDir, "stack").apply { mkdirs() }
     private fun specFile(context: Context) = File(dir(context), "job.json")
@@ -144,14 +167,14 @@ object StackJob {
     fun start(context: Context, spec: StackSpec) {
         clearFiles(context, keep = spec.grants.toSet())
         specFile(context).writeText(spec.toJson().toString())
-        _state.value = StackState.Running(spec.mode, 0, spec.inputs.size, 0.0, null, 0)
+        _state.value = running(spec, 0, 0.0, null, 0)
         StackService.start(context)
     }
 
     /** Carries on with the unfinished job (or starts it again, if it makes a video). */
     fun resume(context: Context) {
         val (spec, done) = unfinished(context) ?: return
-        _state.value = StackState.Running(spec.mode, if (spec.video != null) 0 else done, spec.inputs.size, 0.0, null, 0)
+        _state.value = running(spec, if (spec.video != null) 0 else done, 0.0, null, 0)
         StackService.start(context)
     }
 
@@ -198,6 +221,9 @@ object StackJob {
         _state.value = StackState.Failed(message)
     }
 
+    private fun running(spec: StackSpec, done: Int, rate: Double, preview: Bitmap?, skipped: Int, saving: Boolean = false) =
+        StackState.Running(spec.title, spec.mode, spec.make, done, spec.inputs.size, rate, preview, skipped, saving)
+
     private fun readSpec(context: Context): StackSpec? =
         runCatching { StackSpec.fromJson(JSONObject(specFile(context).readText())) }.getOrNull()
 
@@ -208,7 +234,25 @@ object StackJob {
         dir(context).listFiles()?.forEach { it.delete() }
     }
 
-    private fun log(message: String) = Log.i(TAG, message)
+    /**
+     * The last job's log is also kept in last-job.log in the app's folder on shared storage, for
+     * scripts/phone_stack.sh: some phones (OnePlus) drop an app's log lines once the video encoder
+     * has logged a lot.
+     */
+    private fun newLog(context: Context) {
+        logTo = context.getExternalFilesDir(null)?.let { File(it, "last-job.log") }?.also { quietly { it.writeText("") } }
+    }
+
+    private fun log(message: String) {
+        Log.i(TAG, message)
+        logTo?.let { quietly { it.appendText(message + "\n") } }
+    }
+
+    /** A job asked for over adb could not start. */
+    fun hookFailed(context: Context, message: String) {
+        newLog(context)
+        log("FAILED $message")
+    }
 
     private fun fail(context: Context, message: String) {
         log("FAILED $message")
@@ -226,8 +270,10 @@ object StackJob {
      * throw the job away. A job that makes a video keeps no checkpoints: a video is made in one go.
      */
     suspend fun run(context: Context, onProgress: (done: Int, total: Int) -> Unit) {
+        newLog(context)
         val spec = readSpec(context)
         if (spec == null || spec.inputs.isEmpty()) {
+            log("FAILED there is nothing to stack")
             _state.value = StackState.Failed("There is nothing to stack.")
             return
         }
@@ -251,7 +297,8 @@ object StackJob {
                 fail(context, "Unknown stacking mode ${spec.mode}.")
                 return
             }
-            log("Stacking $total photos: ${spec.mode}" + (spec.video?.let { ", with a video" } ?: ""))
+            val withVideo = spec.video?.let { if (it.plain) ", with a plain video" else ", with a video" } ?: ""
+            log("Stacking $total photos: ${spec.mode}$withVideo" + (if (spec.picture) "" else ", no picture"))
         }
 
         Native.stackSetDecodeMemory(handle, decodeMemory(context))
@@ -266,7 +313,7 @@ object StackJob {
             var lastPreview = 0L
             var lastCheckpoint = started
             var loggedTenths = done * 10 / total
-            _state.value = StackState.Running(spec.mode, done, total, 0.0, null, skipped.size)
+            _state.value = running(spec, done, 0.0, null, skipped.size)
             while (done < total) {
                 currentCoroutineContext().ensureActive()
                 val batchSize = JSONObject(Native.stackInfo(handle)).optInt("batch", 1).coerceAtLeast(1)
@@ -300,7 +347,7 @@ object StackJob {
                 done += batch.size
 
                 // The video starts once a photo is in (its size sets the video's), then takes a frame
-                // per photo. If it fails, the picture is still made.
+                // per photo. If it fails, the picture is still made; without a picture, the job fails.
                 if (spec.video != null && videoNote == null) {
                     try {
                         if (video == null && added.optInt("frames") > 0) {
@@ -310,10 +357,14 @@ object StackJob {
                         }
                         video?.let { feed(handle, it.writer) }
                     } catch (e: Exception) {
-                        videoNote = noVideo(e)
-                        log(videoNote)
                         video?.let { discardVideo(context, it) }
                         video = null
+                        if (!spec.picture) {
+                            fail(context, "The video could not be made: " + (e.message ?: e.toString()))
+                            return
+                        }
+                        videoNote = noVideo(e)
+                        log(videoNote)
                     }
                 }
 
@@ -328,7 +379,7 @@ object StackJob {
                     if (saved.has("error")) log("Checkpoint: ${saved.getString("error")}")
                     lastCheckpoint = SystemClock.elapsedRealtime()
                 }
-                _state.value = StackState.Running(spec.mode, done, total, rate, preview, skipped.size)
+                _state.value = running(spec, done, rate, preview, skipped.size)
                 onProgress(done, total)
                 if (done * 10 / total > loggedTenths) {
                     loggedTenths = done * 10 / total
@@ -341,43 +392,40 @@ object StackJob {
                 fail(context, "None of the photos could be stacked" + (skipped.firstOrNull()?.let { ". ${it.name}: ${it.reason}" } ?: "."))
                 return
             }
-            _state.value = StackState.Running(spec.mode, done, total, 0.0, preview, skipped.size, saving = true)
+            _state.value = running(spec, done, 0.0, preview, skipped.size, saving = true)
 
             var savedVideo: Saved? = null
+            var videoSeconds: Double? = null
             video?.let { v ->
                 try {
                     val videoStart = SystemClock.elapsedRealtime()
-                    // End on the finished picture for a moment.
-                    repeat(v.fps * VIDEO_HOLD_SECONDS) { v.writer.frame { fill(handle, it, again = true) } }
+                    // Trails building up end on the finished picture for a moment.
+                    repeat(v.fps * holdSeconds(spec.mode, spec.video?.plain == true)) { v.writer.frame { fill(handle, it, again = true) } }
                     v.writer.finish()
-                    savedVideo = publishVideo(context, v, outputName(spec, frames) + ".mp4")
+                    videoSeconds = v.writer.frames.toDouble() / v.fps
+                    savedVideo = publishVideo(context, v, outputName(spec, frames, video = true) + ".mp4")
                     log("Finished the video (${v.writer.frames} frames) in %.1f s".format((SystemClock.elapsedRealtime() - videoStart) / 1000.0))
                 } catch (e: Exception) {
+                    discardVideo(context, v)
+                    video = null
+                    if (!spec.picture) {
+                        fail(context, "The video could not be made: " + (e.message ?: e.toString()))
+                        return
+                    }
                     videoNote = noVideo(e)
                     log(videoNote)
-                    discardVideo(context, v)
                 }
                 video = null
             }
 
-            val tiff = spec.format == "tiff"
-            val result = File(dir(context), if (tiff) "result.tif" else "result.jpg")
-            val written = JSONObject(Native.stackWrite(handle, result.path, if (tiff) "tiff" else "jpeg", JPEG_QUALITY, orientation))
-            if (written.has("error")) {
-                fail(context, written.getString("error"))
-                return
-            }
-            log("Wrote the result in %.1f s".format(written.optDouble("ms") / 1000))
-            if (!tiff) copyExif(context, spec, frames, result)
-            val mime = if (tiff) "image/tiff" else "image/jpeg"
-            val (uri, name) = saveToGallery(context, result, outputName(spec, frames) + if (tiff) ".tif" else ".jpg", mime)
+            val picture = if (spec.picture) savePicture(context, spec, handle, frames, orientation) ?: return else null
             val seconds = (SystemClock.elapsedRealtime() - started) / 1000.0
             // The photos are no longer needed: give back the permission to read them.
             clearFiles(context)
-            val picture = Saved(uri, mime, "Pictures/Timestack/$name")
             val now = System.currentTimeMillis()
             val entry = HistoryEntry(
                 now.toString(), now, spec.mode, spec.cometLength, frames, skipped.toList(), seconds, picture, savedVideo, videoNote,
+                timeLapse = spec.timeLapse, fps = spec.video?.fps, videoSeconds = videoSeconds,
             )
             try {
                 History.add(context, entry, preview)
@@ -385,9 +433,9 @@ object StackJob {
                 log("Not added to the list of stacks: ${e.message}")
             }
             _state.value = StackState.Finished(entry)
-            log("SAVED ${picture.location}")
+            picture?.let { log("SAVED ${it.location}") }
             savedVideo?.let { log("SAVED ${it.location}") }
-            log("DONE frames=$frames skipped=${skipped.size} seconds=%.1f uri=$uri name=$name".format(seconds))
+            log("DONE frames=$frames skipped=${skipped.size} seconds=%.1f".format(seconds))
         } catch (e: CancellationException) {
             if (discardOnStop) {
                 log("Cancelled")
@@ -409,6 +457,22 @@ object StackJob {
             Native.stackFree(handle)
             current = null
         }
+    }
+
+    /** Writes the stack in [handle] as the picture asked for and puts it in the gallery; null if it failed. */
+    private fun savePicture(context: Context, spec: StackSpec, handle: Long, frames: Int, orientation: Int): Saved? {
+        val tiff = spec.format == "tiff"
+        val result = File(dir(context), if (tiff) "result.tif" else "result.jpg")
+        val written = JSONObject(Native.stackWrite(handle, result.path, if (tiff) "tiff" else "jpeg", JPEG_QUALITY, orientation))
+        if (written.has("error")) {
+            fail(context, written.getString("error"))
+            return null
+        }
+        log("Wrote the result in %.1f s".format(written.optDouble("ms") / 1000))
+        if (!tiff) copyExif(context, spec, frames, result)
+        val mime = if (tiff) "image/tiff" else "image/jpeg"
+        val (uri, name) = saveToGallery(context, result, outputName(spec, frames) + if (tiff) ".tif" else ".jpg", mime)
+        return Saved(uri, mime, "Pictures/Timestack/$name")
     }
 
     /** A video being written straight into the gallery, hidden there until it is finished. */
@@ -437,14 +501,14 @@ object StackJob {
         val note = if ((width to height) != sizes.first()) {
             "The video is ${width}x$height: this phone cannot encode ${sizes.first().first}x${sizes.first().second} at ${video.fps} fps."
         } else null
-        val name = outputName(spec, spec.inputs.size) + ".mp4"
+        val name = outputName(spec, spec.inputs.size, video = true) + ".mp4"
         val uri = newGalleryItem(context, name, "video/mp4", video = true)
         var file: ParcelFileDescriptor? = null
         var writer: VideoWriter? = null
         try {
             file = context.contentResolver.openFileDescriptor(uri, "rw") ?: error("the gallery would not take the video.")
             writer = VideoWriter.create(file.fileDescriptor, width, height, video.fps, rotationDegrees(orientation))
-            val begun = JSONObject(Native.stackVideoStart(handle, width, height))
+            val begun = JSONObject(Native.stackVideoStart(handle, width, height, video.plain))
             if (begun.has("error")) error(begun.getString("error"))
             log("Making a ${width}x$height video at ${video.fps} fps")
             return VideoOutput(uri, file, writer, name, video.fps) to note
@@ -556,11 +620,25 @@ object StackJob {
 
     fun modeTitle(mode: String) = stackKinds.firstOrNull { it.mode == mode }?.title ?: mode
 
-    private fun outputName(spec: StackSpec, frames: Int): String {
+    /** What a stack, a time lapse, or both, in [mode] is called in lists and titles. */
+    fun title(mode: String, make: Make) = when (make) {
+        Make.Stack -> modeTitle(mode)
+        Make.Both -> modeTitle(mode) + " + time lapse"
+        Make.TimeLapse -> when (mode) {
+            "comet" -> "Comet time lapse"
+            "lighten" -> "Trails time lapse"
+            else -> "Time lapse"
+        }
+    }
+
+    /** The name of the picture, or the [video], without its extension. */
+    private fun outputName(spec: StackSpec, frames: Int, video: Boolean = false): String {
         val first = spec.inputs.first().name.substringBeforeLast('.')
-        val what = when (spec.mode) {
-            "lighten" -> "trails"
-            "mean" -> "average"
+        val what = when {
+            video && spec.video?.plain == true -> "timelapse"
+            spec.mode == "lighten" -> "trails"
+            spec.mode == "mean" -> "average"
+            spec.mode == "latest" -> "timelapse"
             else -> spec.mode
         }
         return "${first}_${what}_$frames"

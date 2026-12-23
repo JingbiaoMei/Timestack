@@ -5,10 +5,11 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -25,7 +26,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -47,18 +47,20 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import kotlin.math.roundToInt
 
-/** The stacks made so far, the one being made, and the way to start a new one. */
+/** The ways to start a stack or a time lapse, the one being made, and those made so far. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HomeScreen(nav: Navigator) {
@@ -86,15 +88,6 @@ fun HomeScreen(nav: Navigator) {
                 actions = { IconButton(onClick = { nav.go(Screen.Settings) }) { Icon(AppIcons.Settings, "Settings") } },
             )
         },
-        floatingActionButton = {
-            if (!running) {
-                ExtendedFloatingActionButton(
-                    onClick = { nav.go(Screen.NewStack) },
-                    icon = { Icon(AppIcons.Add, null) },
-                    text = { Text("New stack") },
-                )
-            }
-        },
     ) { padding ->
         LazyVerticalGrid(
             columns = GridCells.Adaptive(160.dp),
@@ -103,7 +96,7 @@ fun HomeScreen(nav: Navigator) {
                 start = 16.dp,
                 end = 16.dp,
                 top = padding.calculateTopPadding() + 8.dp,
-                bottom = padding.calculateBottomPadding() + 96.dp,
+                bottom = padding.calculateBottomPadding() + 16.dp,
             ),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -111,7 +104,7 @@ fun HomeScreen(nav: Navigator) {
             when (val s = state) {
                 is StackState.Running -> wide("running") { RunningCard(s) { nav.go(Screen.Job) } }
                 is StackState.Failed -> wide("failed") {
-                    Section("Stacking failed") {
+                    Section("Not finished") {
                         Text(s.message)
                         TextButton(onClick = StackJob::reset) { Text("OK") }
                     }
@@ -134,12 +127,35 @@ fun HomeScreen(nav: Navigator) {
                     )
                 }
             }
+            wide("start") {
+                // Only one runs at a time.
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        val start = Modifier.weight(1f).fillMaxHeight()
+                        StartCard("lighten", "Stack", "Many photos into one picture", !running, start) { nav.go(Screen.New(Make.Stack)) }
+                        StartCard("latest", "Time lapse", "Photos into a video", !running, start) { nav.go(Screen.New(Make.TimeLapse)) }
+                    }
+                    WideStartCard("both", "Stack and time lapse", "A picture and a video from the same photos", !running) {
+                        nav.go(Screen.New(Make.Both))
+                    }
+                }
+            }
             if (entries.isEmpty()) {
-                if (!running && loaded) wide("empty") { Welcome() }
+                if (!running && loaded) {
+                    wide("empty") {
+                        Text(
+                            "What you make shows up here.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.fillMaxWidth().padding(top = 24.dp),
+                        )
+                    }
+                }
             } else {
                 wide("heading") {
                     Text(
-                        "Your stacks",
+                        "Recent",
                         style = MaterialTheme.typography.titleMedium,
                         modifier = Modifier.padding(top = 8.dp),
                     )
@@ -153,6 +169,32 @@ fun HomeScreen(nav: Navigator) {
 private fun LazyGridScope.wide(key: String, content: @Composable () -> Unit) =
     item(key = key, span = { GridItemSpan(maxLineSpan) }) { content() }
 
+/** A big button to start something new, with a drawing of what it makes. */
+@Composable
+private fun StartCard(mode: String, title: String, text: String, enabled: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    Card(onClick = onClick, enabled = enabled, modifier = modifier.alpha(if (enabled) 1f else 0.5f)) {
+        KindIllustration(mode, Modifier.fillMaxWidth().aspectRatio(16f / 9f))
+        Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
+            Text(title, style = MaterialTheme.typography.titleMedium)
+            Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+/** [StartCard] across the screen, its drawing at the side. */
+@Composable
+private fun WideStartCard(mode: String, title: String, text: String, enabled: Boolean, onClick: () -> Unit) {
+    Card(onClick = onClick, enabled = enabled, modifier = Modifier.fillMaxWidth().alpha(if (enabled) 1f else 0.5f)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            KindIllustration(mode, Modifier.width(128.dp).aspectRatio(16f / 9f))
+            Column(Modifier.weight(1f).padding(horizontal = 14.dp, vertical = 10.dp)) {
+                Text(title, style = MaterialTheme.typography.titleMedium)
+                Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+    }
+}
+
 @Composable
 private fun RunningCard(s: StackState.Running, onClick: () -> Unit) {
     Card(onClick = onClick, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)) {
@@ -163,10 +205,7 @@ private fun RunningCard(s: StackState.Running, onClick: () -> Unit) {
                 } ?: KindIllustration(s.mode, Modifier.fillMaxSize())
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(
-                    StackJob.modeTitle(s.mode) + if (s.saving) ": saving" else ": stacking",
-                    style = MaterialTheme.typography.titleSmall,
-                )
+                Text(s.title + if (s.saving) ": saving" else "", style = MaterialTheme.typography.titleSmall)
                 if (s.saving) {
                     LinearProgressIndicator(Modifier.fillMaxWidth())
                 } else {
@@ -181,11 +220,16 @@ private fun RunningCard(s: StackState.Running, onClick: () -> Unit) {
 
 @Composable
 private fun UnfinishedCard(spec: StackSpec, done: Int, onResume: () -> Unit, onDiscard: () -> Unit) {
-    Section("Unfinished stack") {
-        val what = "${StackJob.modeTitle(spec.mode)} of ${photos(spec.inputs.size)}"
+    val heading = when (spec.make) {
+        Make.Stack -> "Unfinished stack"
+        Make.TimeLapse -> "Unfinished time lapse"
+        Make.Both -> "Unfinished stack and time lapse"
+    }
+    Section(heading) {
+        val what = "${spec.title} of ${photos(spec.inputs.size)}"
         Text(
             if (spec.video != null || done == 0) {
-                what + (if (spec.video != null) " with a video" else "") + ": the app was stopped before it finished." +
+                "$what: the app was stopped before it finished." +
                     (if (spec.video != null) " A video is made in one go, so it starts again." else "")
             } else {
                 "$what: $done done when the app was stopped."
@@ -195,33 +239,6 @@ private fun UnfinishedCard(spec: StackSpec, done: Int, onResume: () -> Unit, onD
             Button(onClick = onResume) { Text(if (spec.video != null || done == 0) "Start again" else "Carry on") }
             TextButton(onClick = onDiscard) { Text("Discard") }
         }
-    }
-}
-
-@Composable
-private fun Welcome() {
-    Column(
-        Modifier.fillMaxWidth().padding(top = 8.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        KindIllustration("lighten", Modifier.fillMaxWidth().aspectRatio(3f / 2f).clip(RoundedCornerShape(16.dp)))
-        Spacer(Modifier.height(4.dp))
-        Text("Many photos, one picture", style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center)
-        Text(
-            "Shoot a sequence from a tripod, one photo after another, and copy the JPEGs to this phone. " +
-                "Timestack stacks them into one picture: trails of stars, car lights or planes, or an average " +
-                "with less noise and silky water and clouds. It can also make a video of the stack building up. " +
-                "Everything stays on this phone.",
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center,
-        )
-        Text(
-            "Tap New stack to start. Your stacks will show up here.",
-            style = MaterialTheme.typography.bodyMedium,
-            textAlign = TextAlign.Center,
-        )
     }
 }
 
@@ -244,7 +261,7 @@ private fun HistoryCard(entry: HistoryEntry, onClick: () -> Unit) {
             }
         }
         Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
-            Text(StackJob.modeTitle(entry.mode), style = MaterialTheme.typography.titleSmall)
+            Text(entry.title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(
                 "${photos(entry.frames)} · ${dateTime(context, entry.finished)}",
                 style = MaterialTheme.typography.bodySmall,

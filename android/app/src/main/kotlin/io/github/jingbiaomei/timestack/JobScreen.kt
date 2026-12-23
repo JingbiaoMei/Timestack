@@ -76,7 +76,7 @@ private fun Running(s: StackState.Running, onHome: () -> Unit) {
         val preview = s.preview
         if (preview != null) {
             val image = remember(preview) { preview.asImageBitmap() }
-            ZoomableImage(image, "The stack so far", Modifier.padding(bottom = 140.dp))
+            ZoomableImage(image, if (s.make == Make.TimeLapse) "The video so far" else "The stack so far", Modifier.padding(bottom = 140.dp))
         } else {
             Column(
                 Modifier.fillMaxSize().padding(bottom = 140.dp),
@@ -92,9 +92,9 @@ private fun Running(s: StackState.Running, onHome: () -> Unit) {
             Modifier.fillMaxWidth().background(Color(0x99000000)).statusBarsPadding().padding(4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            IconButton(onClick = onHome) { Icon(AppIcons.Back, "Back to the list (stacking carries on)", tint = Color.White) }
+            IconButton(onClick = onHome) { Icon(AppIcons.Back, "Back to the list (it carries on)", tint = Color.White) }
             Text(
-                if (s.saving) "Saving" else StackJob.modeTitle(s.mode),
+                if (s.saving) "Saving" else s.title,
                 style = MaterialTheme.typography.titleLarge,
                 color = Color.White,
             )
@@ -136,15 +136,15 @@ private fun Running(s: StackState.Running, onHome: () -> Unit) {
     if (asking) {
         AlertDialog(
             onDismissRequest = { asking = false },
-            title = { Text("Stop stacking?") },
-            text = { Text("The photos stacked so far are thrown away. The photos themselves are not touched.") },
+            title = { Text(if (s.make == Make.TimeLapse) "Stop the time lapse?" else "Stop stacking?") },
+            text = { Text("What is done so far is thrown away. The photos themselves are not touched.") },
             confirmButton = {
                 TextButton(onClick = {
                     asking = false
                     StackJob.cancel()
                 }) { Text("Stop") }
             },
-            dismissButton = { TextButton(onClick = { asking = false }) { Text("Keep stacking") } },
+            dismissButton = { TextButton(onClick = { asking = false }) { Text("Keep going") } },
         )
     }
 }
@@ -156,7 +156,7 @@ private fun Failed(message: String, onOk: () -> Unit) {
         verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Text("Stacking failed", style = MaterialTheme.typography.headlineSmall, color = Color.White)
+        Text("Not finished", style = MaterialTheme.typography.headlineSmall, color = Color.White)
         Text(message, color = Color.White)
         Button(onClick = onOk) { Text("OK") }
     }

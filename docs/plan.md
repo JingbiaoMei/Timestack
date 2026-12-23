@@ -88,10 +88,25 @@ and the [stacking strategy](https://github.com/JingbiaoMei/TimelapseStudio/blob/
      - Checked on the OnePlus 15 over adb: every screen, leaving photos out, a stack started,
        watched, finished, zoomed, deleted (picture and video) and cancelled (no video left behind),
        1,200 photos with an HD video in 16 s, and the permissions given back.
+   - Done (2026-12-22): Stack and Time lapse.
+     - The home screen starts with two buttons, Stack (a picture) and Time lapse (a video), above
+       the list; the welcome text is gone.
+     - A time lapse is plain (the engine's new `latest` mode: the "stack" is the latest photo), with
+       comet trails, or with trails building up (ending on the finished picture for 2 s, and able
+       to save that picture too). Its steps are Photos, Style and Video; the Save step of a stack
+       no longer offers a video.
+     - The list, viewer and notification name what was made ("Comet time lapse"); a time lapse
+       opens with a play button. Files: `_timelapse_`, `_comet_`, `_trails_` in Movies/Timestack.
+   - Done (2026-12-23): Stack and time lapse, a third button below the two: a picture and a video
+     from the same photos in one go. Its last step has the picture's format and a video that is a
+     plain time lapse (the engine makes those frames from each photo as it is, beside the stack) or
+     shows the stack building up. A time lapse no longer saves its picture: this does.
+     - Checked on the OnePlus 15: every kind through scripts/phone_stack.sh, the plain video's last
+       frame matching the last photo and not the trails, and the screens (through a debug-only adb
+       hook that opens a new screen with test photos chosen, so no screenshot shows the phone's own
+       photos). OnePlus drops an app's log lines after the video encoder logs a lot, so the app
+       also writes each job's log to last-job.log for the script.
    - Next (agreed 2026-12-22), in this order:
-     - Home: two buttons, Stack (a picture) and Time lapse (a video: plain, with comet trails, or
-       with trails building up), above the list. The video of a stack building up is a time lapse
-       of the trails being drawn; a plain time lapse (one photo per frame) is new.
      - More kinds: Minimum (keeps the darkest) and a median-clipped average that removes people
        and cars passing through, from the v2 strip code (photos cached decoded, up to 256).
        Later: gap filling for star trails shot with pauses between photos. Photoshop's other

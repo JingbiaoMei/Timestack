@@ -63,14 +63,18 @@ object Native {
 
     external fun stackFree(handle: Long)
 
-    // Video of the stack growing. Once a photo is in: videoSize, set up the encoder, stackVideoStart.
+    // Video of the stack growing (or of the photos). Once a photo is in: videoSize, set up the encoder,
+    // stackVideoStart.
     // After that each photo stackAdd adds leaves a frame waiting for stackVideoNext.
 
     /** `{"width", "height"}` of the video for photos of [width] x [height]; [shortSide] 2160 (4K) or 1080 (HD). */
     external fun videoSize(width: Int, height: Int, shortSide: Int): String
 
-    /** Starts the video: the stack so far is its first frame, waiting for [stackVideoNext]. */
-    external fun stackVideoStart(handle: Long, width: Int, height: Int): String
+    /**
+     * Starts the video of the stack growing, or if [plain], of the photos as they are: the stack so far
+     * (after the first photo, that photo) is its first frame, waiting for [stackVideoNext].
+     */
+    external fun stackVideoStart(handle: Long, width: Int, height: Int, plain: Boolean): String
 
     /** Video frames waiting for [stackVideoNext]. */
     external fun stackVideoWaiting(handle: Long): Int

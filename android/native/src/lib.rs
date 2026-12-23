@@ -13,7 +13,7 @@ use jni_sys::{JNIEnv, jboolean, jdouble, jfloat, jint, jintArray, jlong, jobject
 use timestack_core::bench;
 use timestack_core::output::{write_jpeg, write_tiff16};
 use timestack_core::stack::{Mode, Stacker};
-use timestack_core::video::{FrameMaker, Yuv420, video_size};
+use timestack_core::video::{FrameMaker, Levels, Yuv420, video_size};
 use rayon::prelude::*;
 use serde_json::json;
 
@@ -195,13 +195,15 @@ struct Job {
 
 struct Video {
     maker: FrameMaker,
+    /// Frames of the photos as they are, not of the stack: a plain time lapse beside the stack.
+    plain: bool,
     waiting: VecDeque<Yuv420>,
     /// The frame given to the encoder last, to give again (to hold the end of the video).
     last: Option<Yuv420>,
 }
 
 impl Video {
-    fn push(&mut self, s: &Stacker) {
+    fn push(&mut self, s: &impl Levels) {
         if let Some(frame) = self.maker.frame(s) {
             self.waiting.push_back(frame);
         }
@@ -337,9 +339,9 @@ pub unsafe extern "system" fn Java_io_github_jingbiaomei_timestack_Native_stackA
             }
         }
         let mut added = st
-            .add_jpegs_then(&readable, |s| {
+            .add_jpegs_then(&readable, |s, photo| {
                 if let Some(v) = video.as_mut() {
-                    v.push(s);
+                    if v.plain { v.push(photo) } else { v.push(s) }
                 }
             })
             .into_iter();
@@ -484,8 +486,10 @@ pub unsafe extern "system" fn Java_io_github_jingbiaomei_timestack_Native_videoS
     unsafe { to_jstring(env, &s.to_string()) }
 }
 
-/// Starts making a `width` x `height` video of the stack growing: the stack so far becomes the first
-/// frame, and each photo added after it another. Starting again replaces any frames still waiting.
+/// Starts making a `width` x `height` video of the stack growing, or if `plain`, of the photos as they
+/// are: the stack so far becomes the first frame, and each photo added after it another. The app starts
+/// the video after the first photo, when the stack is that photo. Starting again replaces any frames
+/// still waiting.
 ///
 /// # Safety
 /// Called by the JVM with a live handle.
@@ -496,6 +500,7 @@ pub unsafe extern "system" fn Java_io_github_jingbiaomei_timestack_Native_stackV
     handle: jlong,
     width: jint,
     height: jint,
+    plain: jboolean,
 ) -> jstring {
     let job = unsafe { job(handle) };
     let s = guarded(move || {
@@ -507,7 +512,7 @@ pub unsafe extern "system" fn Java_io_github_jingbiaomei_timestack_Native_stackV
         };
         match FrameMaker::new(w, h, width.max(0) as usize, height.max(0) as usize) {
             Ok(maker) => {
-                let mut video = Video { maker, waiting: VecDeque::new(), last: None };
+                let mut video = Video { maker, plain, waiting: VecDeque::new(), last: None };
                 video.push(&job.stacker);
                 job.video = Some(video);
                 json!({ "waiting": 1 }).to_string()

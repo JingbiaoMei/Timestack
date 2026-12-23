@@ -19,7 +19,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -38,17 +40,18 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import kotlin.math.roundToInt
 
 /**
- * A finished stack, filling the screen: pinch or double-tap to zoom, tap to hide the controls.
- * From here it can be opened in another app, shared or deleted.
+ * A finished stack or time lapse, filling the screen: pinch or double-tap to zoom, tap to hide the
+ * controls. From here it can be played or opened in another app, shared or deleted.
  */
 @Composable
 fun ViewerScreen(nav: Navigator, id: String) {
@@ -73,7 +76,7 @@ fun ViewerScreen(nav: Navigator, id: String) {
         if (it.resultCode == Activity.RESULT_OK) History.remove(context, id)
     }
     val delete = {
-        val uris = listOfNotNull(entry.picture.uri, entry.video?.uri)
+        val uris = listOfNotNull(entry.picture?.uri, entry.video?.uri)
         try {
             val request = MediaStore.createDeleteRequest(context.contentResolver, uris)
             deleter.launch(IntentSenderRequest.Builder(request.intentSender).build())
@@ -88,11 +91,19 @@ fun ViewerScreen(nav: Navigator, id: String) {
             val shown = bitmap
             if (shown != null) {
                 val image = remember(shown) { shown.asImageBitmap() }
-                ZoomableImage(image, StackJob.modeTitle(entry.mode), onTap = { controls = !controls })
+                ZoomableImage(image, entry.title, onTap = { controls = !controls })
             } else if (!full) {
                 CircularProgressIndicator(Modifier.align(Alignment.Center))
             } else {
                 Text("This picture cannot be shown.", Modifier.align(Alignment.Center), color = Color.White)
+            }
+            // A time lapse is for watching: a big play button over its last frame.
+            val video = entry.video
+            if (entry.timeLapse && video != null) {
+                IconButton(
+                    onClick = { openFile(context, video) },
+                    modifier = Modifier.align(Alignment.Center).size(72.dp).clip(CircleShape).background(Color(0x99000000)),
+                ) { Icon(AppIcons.Play, "Play", Modifier.size(40.dp), tint = Color.White) }
             }
 
             AnimatedVisibility(controls, Modifier.align(Alignment.TopCenter), enter = fadeIn(), exit = fadeOut()) {
@@ -102,7 +113,7 @@ fun ViewerScreen(nav: Navigator, id: String) {
                 ) {
                     IconButton(onClick = nav::back) { Icon(AppIcons.Back, "Back", tint = Color.White) }
                     Column(Modifier.weight(1f)) {
-                        Text(StackJob.modeTitle(entry.mode), style = MaterialTheme.typography.titleMedium, color = Color.White)
+                        Text(entry.title, style = MaterialTheme.typography.titleMedium, color = Color.White)
                         Text(dateTime(context, entry.finished), style = MaterialTheme.typography.bodySmall, color = Color(0xFFC5CBE0))
                     }
                     IconButton(onClick = delete) { Icon(AppIcons.Delete, "Delete", tint = Color.White) }
@@ -113,17 +124,21 @@ fun ViewerScreen(nav: Navigator, id: String) {
                 Surface(
                     Modifier.fillMaxWidth(),
                     color = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.94f),
+                    // See-through, so its text colour cannot be told from its colour.
+                    contentColor = MaterialTheme.colorScheme.onSurface,
                     shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
                 ) {
                     Column(Modifier.navigationBarsPadding().padding(20.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(summary(entry), style = MaterialTheme.typography.titleSmall)
-                        Text(
-                            entry.picture.location,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+                        entry.picture?.let {
+                            Text(it.location, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
                         entry.video?.let {
-                            Text("Video: ${it.location}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(
+                                if (entry.picture == null) it.location else "Video: ${it.location}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
                         }
                         entry.videoNote?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.tertiary) }
                         if (entry.isTiff) {
@@ -151,18 +166,31 @@ fun ViewerScreen(nav: Navigator, id: String) {
                             Modifier.fillMaxWidth().padding(top = 8.dp),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            Button(onClick = { openFile(context, entry.picture) }, modifier = Modifier.weight(1f)) {
-                                Icon(AppIcons.Open, null)
-                                Text("  Open")
-                            }
-                            FilledTonalButton(onClick = { shareFile(context, entry.picture) }, modifier = Modifier.weight(1f)) {
-                                Icon(AppIcons.Share, null)
-                                Text("  Share")
-                            }
-                            entry.video?.let { video ->
-                                FilledTonalButton(onClick = { openFile(context, video) }, modifier = Modifier.weight(1f)) {
+                            val picture = entry.picture
+                            val video = entry.video
+                            if (entry.timeLapse && video != null) {
+                                Button(onClick = { openFile(context, video) }, modifier = Modifier.weight(1f)) {
                                     Icon(AppIcons.Play, null)
-                                    Text("  Video")
+                                    Text("  Play")
+                                }
+                                FilledTonalButton(onClick = { shareFile(context, video) }, modifier = Modifier.weight(1f)) {
+                                    Icon(AppIcons.Share, null)
+                                    Text("  Share")
+                                }
+                            } else if (picture != null) {
+                                Button(onClick = { openFile(context, picture) }, modifier = Modifier.weight(1f)) {
+                                    Icon(AppIcons.Open, null)
+                                    Text("  Open")
+                                }
+                                FilledTonalButton(onClick = { shareFile(context, picture) }, modifier = Modifier.weight(1f)) {
+                                    Icon(AppIcons.Share, null)
+                                    Text("  Share")
+                                }
+                                video?.let {
+                                    FilledTonalButton(onClick = { openFile(context, it) }, modifier = Modifier.weight(1f)) {
+                                        Icon(AppIcons.Play, null)
+                                        Text("  Video")
+                                    }
                                 }
                             }
                         }
@@ -174,7 +202,10 @@ fun ViewerScreen(nav: Navigator, id: String) {
 }
 
 private fun summary(entry: HistoryEntry): String {
-    val what = StackJob.modeTitle(entry.mode) +
-        (if (entry.mode == "comet") ", fading over ${photos(entry.cometLength.roundToInt())}" else "")
-    return "$what · ${photos(entry.frames)} in ${duration(entry.seconds)}"
+    val what = entry.title + (if (entry.mode == "comet") ", fading over ${photos(entry.cometLength.roundToInt())}" else "")
+    val length = entry.videoSeconds?.takeIf { entry.video != null }?.let { seconds ->
+        val fps = entry.fps?.let { " at $it fps" } ?: ""
+        (if (entry.timeLapse) ", %.1f s$fps" else ", a %.1f s video$fps").format(seconds)
+    } ?: ""
+    return "$what · ${photos(entry.frames)}$length · made in ${duration(entry.seconds)}"
 }

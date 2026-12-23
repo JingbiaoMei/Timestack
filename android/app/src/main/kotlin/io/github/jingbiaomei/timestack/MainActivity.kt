@@ -1,10 +1,10 @@
 package io.github.jingbiaomei.timestack
 
 import android.content.Intent
+import android.content.pm.ApplicationInfo
 import android.graphics.Color
 import android.net.Uri
 import android.os.Bundle
-import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
@@ -53,8 +53,10 @@ class MainActivity : ComponentActivity() {
      *
      * For testing over adb (scripts/phone_test.sh, scripts/phone_stack.sh): the extra `run` is
      * tests, heat or all (with `heat_seconds`) for the phone test, or stack to stack the JPEGs in
-     * the app's own stack-input folder (with `mode`, `length`, `format`, and `video` 4k or hd with
-     * `fps` for a video).
+     * the app's own stack-input folder (with `mode`, `length`, `format`, `video` 4k or hd with `fps`
+     * and `plain` for a video, and `time_lapse` for only the video). In a debug build, new opens the
+     * screen for a new `make` (stack, timelapse or both) with those JPEGs chosen, to test the screens
+     * without the system's file picker.
      */
     private fun handle(intent: Intent) {
         if (intent.getStringExtra(EXTRA_SHOW) == SHOW_JOB) nav.showJob()
@@ -64,6 +66,12 @@ class MainActivity : ComponentActivity() {
                 stackInbox(intent)
                 nav.showJob()
             }
+            "new" -> if (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0) {
+                val make = Make.entries.firstOrNull { it.name.equals(intent.getStringExtra("make"), ignoreCase = true) } ?: Make.Stack
+                NewStackViewModel.preset = inboxFiles().map { Uri.fromFile(it) }
+                nav.home()
+                nav.go(Screen.New(make))
+            }
             else -> {
                 nav.home()
                 nav.go(Screen.PhoneTest)
@@ -72,13 +80,17 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun stackInbox(intent: Intent) {
-        val inbox = getExternalFilesDir("stack-input")
-        val files = inbox?.listFiles { f: File -> f.isFile && f.name.lowercase().let { it.endsWith(".jpg") || it.endsWith(".jpeg") } }
+    /** The JPEGs in the app's own stack-input folder, in name order. */
+    private fun inboxFiles(): List<File> =
+        getExternalFilesDir("stack-input")
+            ?.listFiles { f: File -> f.isFile && f.name.lowercase().let { it.endsWith(".jpg") || it.endsWith(".jpeg") } }
             ?.sortedBy { it.name.lowercase() }
             .orEmpty()
+
+    private fun stackInbox(intent: Intent) {
+        val files = inboxFiles()
         if (files.size < 2) {
-            Log.i(StackJob.TAG, "FAILED fewer than 2 JPEGs in $inbox")
+            StackJob.hookFailed(this, "fewer than 2 JPEGs in stack-input")
             return
         }
         val spec = StackSpec(
@@ -87,11 +99,16 @@ class MainActivity : ComponentActivity() {
             format = intent.getStringExtra("format") ?: "jpeg",
             inputs = files.map { StackInput(Uri.fromFile(it), it.name) },
             video = when (intent.getStringExtra("video")) {
-                "4k" -> VideoSpec(2160, intent.getIntExtra("fps", 30))
-                "hd" -> VideoSpec(1080, intent.getIntExtra("fps", 30))
+                "4k" -> 2160
+                "hd" -> 1080
                 else -> null
-            },
+            }?.let { VideoSpec(it, intent.getIntExtra("fps", 30), plain = intent.getBooleanExtra("plain", false)) },
+            timeLapse = intent.getBooleanExtra("time_lapse", false),
         )
+        if (spec.timeLapse && spec.video == null) {
+            StackJob.hookFailed(this, "a time lapse needs a video")
+            return
+        }
         StackJob.start(this, spec)
     }
 

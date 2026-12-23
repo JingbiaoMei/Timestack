@@ -101,7 +101,13 @@ class StackService : Service() {
         )
         return Notification.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle("Stacking photos")
+            .setContentTitle(
+                when ((StackJob.state.value as? StackState.Running)?.make) {
+                    Make.TimeLapse -> "Making a time lapse"
+                    Make.Both -> "Making a stack and a time lapse"
+                    else -> "Stacking photos"
+                },
+            )
             .setContentText(if (total > 0) "$done of $total" else "Starting")
             .setProgress(total, done, total == 0)
             .setOngoing(true)
@@ -122,9 +128,10 @@ class StackService : Service() {
     private fun showOutcome() {
         val (title, text) = when (val s = StackJob.state.value) {
             is StackState.Finished -> s.entry.let { e ->
-                "Saved: ${e.picture.location}" to "${e.frames} photos stacked" + (e.video?.let { ". Video: ${it.location}" } ?: "")
+                val also = e.video?.takeIf { it != e.main }?.let { ". Video: ${it.location}" } ?: ""
+                "Saved: ${e.main?.location}" to "${e.title}, ${photos(e.frames)}$also"
             }
-            is StackState.Failed -> "Stacking failed" to s.message
+            is StackState.Failed -> "Not finished" to s.message
             else -> return
         }
         val notification = Notification.Builder(this, CHANNEL)

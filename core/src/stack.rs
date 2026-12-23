@@ -18,6 +18,7 @@ use serde_json::{Value, json};
 use crate::blend;
 use crate::decode::decode_jpeg;
 use crate::image::Rgb;
+use crate::video::Levels;
 
 const CHUNK: usize = 1 << 16;
 /// Memory for decoded frames waiting to be added, on top of the stack itself, unless the caller sets
@@ -36,6 +37,8 @@ pub enum Mode {
     Comet { length: f32 },
     /// The average of all frames: less noise, and moving things smoothed away.
     Mean,
+    /// The latest frame as it is: with a video frame after each one, a plain time lapse.
+    Latest,
 }
 
 impl Mode {
@@ -44,6 +47,7 @@ impl Mode {
             Mode::Lighten => "lighten",
             Mode::Comet { .. } => "comet",
             Mode::Mean => "mean",
+            Mode::Latest => "latest",
         }
     }
 
@@ -54,6 +58,7 @@ impl Mode {
             "comet" if length.is_finite() && length >= 1.0 => Ok(Mode::Comet { length }),
             "comet" => Err(format!("comet trail length {length} is not 1 or more frames")),
             "mean" => Ok(Mode::Mean),
+            "latest" => Ok(Mode::Latest),
             _ => Err(format!("unknown stacking mode {name:?}")),
         }
     }
@@ -62,8 +67,8 @@ impl Mode {
 /// The running stack, in a form that keeps each mode exact.
 enum Acc {
     Empty,
-    /// Lighten: the brightest 8-bit value so far.
-    Max(Vec<u8>),
+    /// 8-bit values: the brightest so far (lighten) or the latest frame's.
+    Levels(Vec<u8>),
     /// Comet: 8-bit values with 8 fractional bits, so the fading stays smooth.
     Comet(Vec<u16>),
     /// Mean: the sum of all values.
@@ -121,7 +126,7 @@ impl Stacker {
             self.width = frame.width;
             self.height = frame.height;
             self.acc = match self.mode {
-                Mode::Lighten => Acc::Max(frame.data.clone()),
+                Mode::Lighten | Mode::Latest => Acc::Levels(frame.data.clone()),
                 Mode::Comet { .. } => Acc::Comet(frame.data.par_iter().map(|&v| (v as u16) << 8).collect()),
                 Mode::Mean => Acc::Sum(frame.data.par_iter().map(|&v| v as u32).collect()),
             };
@@ -135,7 +140,10 @@ impl Stacker {
             ));
         }
         match &mut self.acc {
-            Acc::Max(acc) => blend::max_into(acc, &frame.data),
+            Acc::Levels(acc) if self.mode == Mode::Latest => {
+                acc.par_chunks_mut(CHUNK).zip(frame.data.par_chunks(CHUNK)).for_each(|(a, f)| a.copy_from_slice(f));
+            }
+            Acc::Levels(acc) => blend::max_into(acc, &frame.data),
             Acc::Comet(acc) => {
                 let decay = self.decay;
                 acc.par_chunks_mut(CHUNK).zip(frame.data.par_chunks(CHUNK)).for_each(|(a, f)| {
@@ -155,16 +163,16 @@ impl Stacker {
     /// Decodes JPEG files in parallel, then adds them in order. Returns one result per file: a file
     /// that cannot be decoded, or has the wrong size, is skipped and the others are still added.
     pub fn add_jpegs(&mut self, files: &[Vec<u8>]) -> Vec<Result<(), String>> {
-        self.add_jpegs_then(files, |_| {})
+        self.add_jpegs_then(files, |_, _| {})
     }
 
-    /// [`Stacker::add_jpegs`], calling `after_each` with the stack after each frame is added (to make a
-    /// video of the stack growing).
+    /// [`Stacker::add_jpegs`], calling `after_each` with the stack and the frame just added, after each
+    /// frame (to make a video of the stack growing, or of the frames themselves).
     ///
     /// One decoder per core takes the next file as soon as it is free, and each frame is added as soon
     /// as it and the frames before it are decoded, so fast cores are not held up by slow ones. At most
-    /// [`Stacker::window`] frames are decoded or waiting at once.
-    pub fn add_jpegs_then(&mut self, files: &[Vec<u8>], mut after_each: impl FnMut(&Stacker)) -> Vec<Result<(), String>> {
+    /// [`Stacker::window`] frames are decoded or waiting at once, counting the one `after_each` is given.
+    pub fn add_jpegs_then(&mut self, files: &[Vec<u8>], mut after_each: impl FnMut(&Stacker, &Rgb<u8>)) -> Vec<Result<(), String>> {
         let n = files.len();
         let window = self.window();
         let decoders = rayon::current_num_threads().max(1).min(window).min(n);
@@ -172,11 +180,11 @@ impl Stacker {
             return files
                 .iter()
                 .map(|bytes| {
-                    let added = decode_jpeg(bytes).and_then(|f| self.add(&f));
-                    if added.is_ok() {
-                        after_each(self);
-                    }
-                    added
+                    decode_jpeg(bytes).and_then(|f| {
+                        self.add(&f)?;
+                        after_each(self, &f);
+                        Ok(())
+                    })
                 })
                 .collect();
         }
@@ -203,11 +211,12 @@ impl Stacker {
             for (i, frame) in decoded {
                 waiting.insert(i, frame);
                 while let Some(frame) = waiting.remove(&results.len()) {
-                    let added = frame.and_then(|f| self.add(&f));
+                    let added = frame.and_then(|f| {
+                        self.add(&f)?;
+                        after_each(self, &f);
+                        Ok(())
+                    });
                     slots.give_back();
-                    if added.is_ok() {
-                        after_each(self);
-                    }
                     results.push(added);
                 }
             }
@@ -235,7 +244,7 @@ impl Stacker {
         let n = self.frames as u64;
         let data = match &self.acc {
             Acc::Empty => return None,
-            Acc::Max(acc) => acc.clone(),
+            Acc::Levels(acc) => acc.clone(),
             Acc::Comet(acc) => acc.par_iter().map(|&v| ((v as u32 + 128) >> 8).min(255) as u8).collect(),
             Acc::Sum(acc) => acc.par_iter().map(|&s| ((s as u64 + n / 2) / n) as u8).collect(),
         };
@@ -247,30 +256,11 @@ impl Stacker {
         let n = self.frames as u64;
         let data = match &self.acc {
             Acc::Empty => return None,
-            Acc::Max(acc) => acc.par_iter().map(|&v| v as u16 * 257).collect(),
+            Acc::Levels(acc) => acc.par_iter().map(|&v| v as u16 * 257).collect(),
             Acc::Comet(acc) => acc.par_iter().map(|&v| ((v as u32 * 257 + 128) >> 8).min(65535) as u16).collect(),
             Acc::Sum(acc) => acc.par_iter().map(|&s| ((s as u64 * 257 + n / 2) / n) as u16).collect(),
         };
         Some(Rgb { width: self.width, height: self.height, data })
-    }
-
-    /// Adds `weight` times row `y`, columns `x0..x1`, to `out` (RGB, as levels from 0 to 255 with
-    /// fractions).
-    pub(crate) fn add_row_levels(&self, y: usize, x0: usize, x1: usize, weight: f32, out: &mut [f32]) {
-        let row = y * self.width;
-        let range = (row + x0) * 3..(row + x1) * 3;
-        match &self.acc {
-            Acc::Max(acc) => out.iter_mut().zip(&acc[range]).for_each(|(o, &v)| *o += weight * v as f32),
-            Acc::Comet(acc) => {
-                let w = weight / 256.0;
-                out.iter_mut().zip(&acc[range]).for_each(|(o, &v)| *o += w * v as f32);
-            }
-            Acc::Sum(acc) => {
-                let w = weight / self.frames.max(1) as f32;
-                out.iter_mut().zip(&acc[range]).for_each(|(o, &v)| *o += w * v as f32);
-            }
-            Acc::Empty => {}
-        }
     }
 
     /// A small 8-bit copy of the stack, at most `max_side` pixels wide and high, for showing progress.
@@ -283,7 +273,7 @@ impl Stacker {
         // Each sample in 1/256 steps of an 8-bit level.
         let sample = |i: usize| -> u64 {
             match &self.acc {
-                Acc::Max(acc) => (acc[i] as u64) << 8,
+                Acc::Levels(acc) => (acc[i] as u64) << 8,
                 Acc::Comet(acc) => acc[i] as u64,
                 Acc::Sum(acc) => ((acc[i] as u64) << 8) / n,
                 Acc::Empty => 0,
@@ -335,7 +325,7 @@ impl Stacker {
             writeln!(w, "{header}")?;
             match &self.acc {
                 Acc::Empty => {}
-                Acc::Max(acc) => w.write_all(acc)?,
+                Acc::Levels(acc) => w.write_all(acc)?,
                 Acc::Comet(acc) => {
                     for chunk in acc.chunks(CHUNK) {
                         w.write_all(&chunk.iter().flat_map(|v| v.to_le_bytes()).collect::<Vec<u8>>())?;
@@ -376,10 +366,10 @@ impl Stacker {
         let samples = width.checked_mul(height).and_then(|p| p.checked_mul(3)).ok_or_else(|| bad("size"))?;
         let read_err = |e: std::io::Error| format!("reading the checkpoint: {e}");
         stacker.acc = match mode {
-            Mode::Lighten => {
+            Mode::Lighten | Mode::Latest => {
                 let mut acc = vec![0u8; samples];
                 r.read_exact(&mut acc).map_err(read_err)?;
-                Acc::Max(acc)
+                Acc::Levels(acc)
             }
             Mode::Comet { .. } => {
                 let mut bytes = vec![0u8; samples * 2];
@@ -396,6 +386,29 @@ impl Stacker {
         stacker.height = height;
         stacker.frames = frames;
         Ok(stacker)
+    }
+}
+
+impl Levels for Stacker {
+    fn levels_size(&self) -> Option<(usize, usize)> {
+        self.size()
+    }
+
+    fn add_row_levels(&self, y: usize, x0: usize, x1: usize, weight: f32, out: &mut [f32]) {
+        let row = y * self.width;
+        let range = (row + x0) * 3..(row + x1) * 3;
+        match &self.acc {
+            Acc::Levels(acc) => out.iter_mut().zip(&acc[range]).for_each(|(o, &v)| *o += weight * v as f32),
+            Acc::Comet(acc) => {
+                let w = weight / 256.0;
+                out.iter_mut().zip(&acc[range]).for_each(|(o, &v)| *o += w * v as f32);
+            }
+            Acc::Sum(acc) => {
+                let w = weight / self.frames.max(1) as f32;
+                out.iter_mut().zip(&acc[range]).for_each(|(o, &v)| *o += w * v as f32);
+            }
+            Acc::Empty => {}
+        }
     }
 }
 
@@ -467,6 +480,16 @@ mod tests {
     }
 
     #[test]
+    fn latest_is_the_last_frame_as_it_is() {
+        let mut s = Stacker::new(Mode::Latest);
+        s.add(&frame(2, 1, |i| [10, 200, 0, 5, 5, 5][i])).unwrap();
+        s.add(&frame(2, 1, |i| [50, 100, 0, 255, 0, 6][i])).unwrap();
+        assert_eq!(s.frames(), 2);
+        assert_eq!(s.result_u8().unwrap().data, [50, 100, 0, 255, 0, 6]);
+        assert_eq!(Mode::from_name("latest", 0.0), Ok(Mode::Latest));
+    }
+
+    #[test]
     fn mean_rounds_and_keeps_precision() {
         let mut s = Stacker::new(Mode::Mean);
         for v in [10u8, 11, 11] {
@@ -531,21 +554,27 @@ mod tests {
         let mode = Mode::Comet { length: 5.0 };
 
         let mut one_by_one = Stacker::new(mode);
-        let mut frames_seen = Vec::new();
+        let mut decoded = Vec::new();
         for f in &files {
             if let Ok(frame) = decode_jpeg(f) {
                 one_by_one.add(&frame).unwrap();
+                decoded.push(frame);
             }
         }
         let mut piped = Stacker::new(mode);
         piped.set_decode_memory(1 << 20);
         let first = piped.add_jpegs(&files[..1]);
-        let rest = piped.add_jpegs_then(&files[1..], |s| frames_seen.push(s.frames()));
+        let (mut frames_seen, mut given) = (Vec::new(), Vec::new());
+        let rest = piped.add_jpegs_then(&files[1..], |s, frame| {
+            frames_seen.push(s.frames());
+            given.push(frame.clone());
+        });
         let results: Vec<bool> = first.iter().chain(&rest).map(|r| r.is_ok()).collect();
 
         assert_eq!(results.iter().filter(|ok| !**ok).count(), 2);
         assert!(!results[7] && !results[23], "{results:?}");
         assert_eq!(frames_seen, (2..=38).collect::<Vec<_>>(), "one call after each frame, in order");
+        assert!(given == decoded[1..], "each call gets the frame just added");
         assert_eq!(piped.result_u16(), one_by_one.result_u16());
     }
 
@@ -566,7 +595,7 @@ mod tests {
     #[test]
     fn a_saved_stack_carries_on_exactly() {
         let frames: Vec<Rgb<u8>> = (0..6).map(|k| frame(5, 3, |i| ((i * 37 + k * 91) % 256) as u8)).collect();
-        for mode in [Mode::Lighten, Mode::Comet { length: 3.0 }, Mode::Mean] {
+        for mode in [Mode::Lighten, Mode::Comet { length: 3.0 }, Mode::Mean, Mode::Latest] {
             let mut whole = Stacker::new(mode);
             frames.iter().for_each(|f| whole.add(f).unwrap());
 

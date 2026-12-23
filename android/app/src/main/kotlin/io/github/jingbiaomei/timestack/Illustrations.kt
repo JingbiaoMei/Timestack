@@ -3,6 +3,7 @@ package io.github.jingbiaomei.timestack
 import androidx.compose.foundation.Canvas
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -21,7 +22,8 @@ private val starColours = listOf(
 
 /**
  * A small drawing of what a kind of stack makes, with stars: [mode] lighten (trails), comet (trails
- * that fade) or mean (an average: still stars over a smooth sky).
+ * that fade), mean (an average: still stars over a smooth sky), latest (a plain time lapse: a frame
+ * of film) or both (trails on film: a stack and a time lapse).
  */
 @Composable
 internal fun KindIllustration(mode: String, modifier: Modifier = Modifier) {
@@ -29,12 +31,30 @@ internal fun KindIllustration(mode: String, modifier: Modifier = Modifier) {
         clipRect {
             drawRect(Brush.verticalGradient(listOf(Color(0xFF03050F), Color(0xFF0E1838), Color(0xFF1B2A55))))
             when (mode) {
-                "lighten" -> trails(fade = false)
+                "lighten", "both" -> trails(fade = false)
                 "comet" -> trails(fade = true)
                 else -> stars()
             }
             ground()
+            if (mode == "latest" || mode == "both") filmStrip()
         }
+    }
+}
+
+/** The edges of a strip of film, with sprocket holes, along the top and bottom. */
+private fun DrawScope.filmStrip() {
+    val band = size.height * 0.12f
+    val edge = Color(0xFF15171F)
+    drawRect(edge, size = Size(size.width, band))
+    drawRect(edge, topLeft = Offset(0f, size.height - band), size = Size(size.width, band))
+    val hole = Size(band * 0.7f, band * 0.5f)
+    val step = hole.width * 2f
+    var x = step / 4
+    while (x < size.width) {
+        for (y in listOf((band - hole.height) / 2, size.height - band + (band - hole.height) / 2)) {
+            drawRoundRect(Color(0xFF3A3F52), Offset(x, y), hole, CornerRadius(hole.height / 4))
+        }
+        x += step
     }
 }
 

@@ -17,7 +17,10 @@ import java.io.File
 import kotlin.math.ceil
 import kotlin.math.max
 
-/** A finished stack. Its picture and video are in the gallery; a preview is kept in the app. */
+/**
+ * A finished stack, time lapse, or both. Its picture and video are in the gallery (a time lapse has no
+ * picture); a preview is kept in the app.
+ */
 data class HistoryEntry(
     val id: String,
     /** When it finished, in milliseconds since 1970. */
@@ -27,12 +30,27 @@ data class HistoryEntry(
     val frames: Int,
     val skipped: List<Skipped>,
     val seconds: Double,
-    val picture: Saved,
+    val picture: Saved?,
     val video: Saved?,
     /** Why the video asked for was not made, or is smaller than asked. */
     val videoNote: String?,
+    /** Made as a time lapse: the video is what was asked for. */
+    val timeLapse: Boolean = false,
+    /** The video's frames per second. */
+    val fps: Int? = null,
+    /** How long the video lasts. */
+    val videoSeconds: Double? = null,
 ) {
-    val isTiff get() = picture.mime == "image/tiff"
+    val isTiff get() = picture?.mime == "image/tiff"
+    val make get() = when {
+        timeLapse -> Make.TimeLapse
+        video != null -> Make.Both
+        else -> Make.Stack
+    }
+    val title get() = StackJob.title(mode, make)
+
+    /** The picture, or for a time lapse without one, the video. */
+    val main: Saved? get() = picture ?: video
 
     fun toJson(): JSONObject = JSONObject()
         .put("id", id)
@@ -42,8 +60,11 @@ data class HistoryEntry(
         .put("frames", frames)
         .put("skipped", JSONArray(skipped.map { JSONObject().put("name", it.name).put("reason", it.reason) }))
         .put("seconds", seconds)
-        .put("picture", picture.toJson())
+        .put("time_lapse", timeLapse)
         .apply {
+            picture?.let { put("picture", it.toJson()) }
+            fps?.let { put("fps", it) }
+            videoSeconds?.let { put("video_seconds", it) }
             video?.let { put("video", it.toJson()) }
             videoNote?.let { put("video_note", it) }
         }
@@ -61,9 +82,12 @@ data class HistoryEntry(
                     skipped.getJSONObject(it).let { s -> Skipped(s.getString("name"), s.getString("reason")) }
                 },
                 seconds = o.optDouble("seconds", 0.0),
-                picture = savedFromJson(o.getJSONObject("picture")),
+                picture = o.optJSONObject("picture")?.let(::savedFromJson),
                 video = o.optJSONObject("video")?.let(::savedFromJson),
                 videoNote = o.optString("video_note").ifEmpty { null },
+                timeLapse = o.optBoolean("time_lapse", false),
+                fps = o.optInt("fps").takeIf { it > 0 },
+                videoSeconds = o.optDouble("video_seconds").takeIf { it > 0 },
             )
         }
     }
@@ -74,8 +98,9 @@ private fun Saved.toJson(): JSONObject = JSONObject().put("uri", uri.toString())
 private fun savedFromJson(o: JSONObject) = Saved(Uri.parse(o.getString("uri")), o.getString("mime"), o.getString("location"))
 
 /**
- * The stacks made on this phone, newest first, for the home screen. Kept as JSON in the app's files
- * with a preview of each; an entry whose picture has gone from the gallery is dropped by [prune].
+ * The stacks and time lapses made on this phone, newest first, for the home screen. Kept as JSON in
+ * the app's files with a preview of each; an entry whose files have gone from the gallery is dropped
+ * by [prune].
  */
 object History {
     private const val THUMB_SIDE = 800
@@ -132,13 +157,17 @@ object History {
         write(context)
     }
 
-    /** Drops stacks whose picture is no longer in the gallery, and videos that have gone. */
+    /**
+     * Drops entries whose picture (or, for a time lapse, video) is no longer in the gallery, and
+     * forgets other videos that have gone.
+     */
     fun prune(context: Context) {
         load(context)
         for (entry in _entries.value) {
-            if (!exists(context, entry.picture.uri)) {
+            val main = entry.main
+            if (main == null || !exists(context, main.uri)) {
                 remove(context, entry.id)
-            } else if (entry.video != null && !exists(context, entry.video.uri)) {
+            } else if (entry.video != null && entry.video != main && !exists(context, entry.video.uri)) {
                 synchronized(this) {
                     _entries.value = _entries.value.map { if (it.id == entry.id) it.copy(video = null) else it }
                     write(context)
@@ -179,12 +208,12 @@ object History {
 
     /**
      * The picture itself from the gallery, at most [VIEW_SIDE] pixels on its longer side, or null if
-     * Android cannot read it (a 16-bit TIFF) or it has gone. Call off the main thread.
+     * there is none, Android cannot read it (a 16-bit TIFF) or it has gone. Call off the main thread.
      */
     fun picture(context: Context, entry: HistoryEntry): Bitmap? {
-        if (entry.picture.mime != "image/jpeg") return null
+        val picture = entry.picture?.takeIf { it.mime == "image/jpeg" } ?: return null
         return runCatching {
-            ImageDecoder.decodeBitmap(ImageDecoder.createSource(context.contentResolver, entry.picture.uri)) { decoder, info, _ ->
+            ImageDecoder.decodeBitmap(ImageDecoder.createSource(context.contentResolver, picture.uri)) { decoder, info, _ ->
                 val longer = max(info.size.width, info.size.height)
                 if (longer > VIEW_SIDE) decoder.setTargetSampleSize(ceil(longer.toDouble() / VIEW_SIDE).toInt())
             }
