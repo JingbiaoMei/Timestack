@@ -106,14 +106,49 @@ and the [stacking strategy](https://github.com/JingbiaoMei/TimelapseStudio/blob/
        hook that opens a new screen with test photos chosen, so no screenshot shows the phone's own
        photos). OnePlus drops an app's log lines after the video encoder logs a lot, so the app
        also writes each job's log to last-job.log for the script.
-   - Next (agreed 2026-12-22), in this order:
-     - More kinds: Minimum (keeps the darkest) and a median-clipped average that removes people
-       and cars passing through, from the v2 strip code (photos cached decoded, up to 256).
-       Later: gap filling for star trails shot with pauses between photos. Photoshop's other
-       stack modes (range, variance, entropy and so on) are for science, not pictures: not planned.
-     - Languages, once the text settles: the text moves into Android's string files; first
-       Simplified and Traditional Chinese, Japanese, Korean, Spanish, Portuguese, French, German
-       and Russian. The phone test stays in English.
+   - Done (2026-12-24): two more kinds, **Without passers-by** and **Darkest**.
+     - Darkest (engine mode `darken`) keeps the darkest value of each pixel, as Photoshop's
+       Minimum: passing lights disappear and shadows add up. It builds up like the others.
+     - Without passers-by (engine mode `median`) keeps, for each pixel, the mean of the values
+       within 3 robust standard deviations of their median (from the median absolute deviation,
+       never below the photos' own noise, nor one level): unlike a plain median it keeps the
+       noise reduction of the photos it agrees with, and a person in up to half the photos at a
+       pixel is dropped. It needs every photo at once, so the engine keeps each decoded photo in
+       one file in the app's folder (8-bit, 150 MB for 50 MP; the app checks the room first) and
+       holds only their sums in memory (16-bit: 255 x 256 photos fits), shown as the average
+       while photos are read. Then it is finished strip by strip, each strip reading its rows from
+       every photo, with "Comparing the photos" and a percentage on the screen and in the
+       notification; a checkpoint can be saved part way, and carries on comparing where it
+       stopped. Up to 256 photos (the app says so on the Stack step). Its video can only be
+       plain, as the picture is only known at the end.
+     - The noise it clips by is measured once, from up to 8 pairs of photos on 64 rows spread down
+       the picture. The noise measure from v2 had bins too narrow for 8-bit values: with whole
+       levels, a narrow bin often holds only even sums of two values, so only even differences,
+       and the fit favoured the bins that looked quieter (1.34 levels measured for 2.0). 8-bit
+       values now go in bins 4 levels wide (2.04 for 2.0); 16-bit raw frames are binned as before.
+     - The per-pixel work runs on bytes (insertion sort under 48 photos, counting from 48 up): as
+       fast as on floats for 24 photos, 2.2 times as fast for 256.
+     - Checked: a synthetic street with people walking through (one standing still for a third of
+       the photos) comes out within 0.01 levels of the mean of the photos with nobody there,
+       where the plain average is 30 levels off; checkpoints while adding and while finishing
+       carry on to the same result. On the OnePlus 15 the results match the desktop's byte for
+       byte (JPEG and TIFF), and the kept photos are deleted afterwards. 24 photos of 38 MP took
+       11.6 s: reading 2.2 s (10.8 photos/s), comparing 8.3 s, writing 0.9 s. The screens with the
+       new kinds were checked on the OnePlus.
+   - Not planned: Photoshop's other stack modes (range, variance, entropy and so on) are for
+     science, not pictures. Later: gap filling for star trails shot with pauses between photos.
+   - Done (2026-12-24): languages. The text moved into Android's string files (191 entries, with
+     plurals and notes for translators), translated into Simplified and Traditional Chinese,
+     Japanese, Korean, Spanish, Portuguese (Brazilian), French, German and Russian. Names come
+     from the photographers' own words and Photoshop's (堆栈, 比較明合成, Strichspuren, треки); a
+     script checks every file against the English for names, placeholders and each language's
+     plural forms. Titles are worked out when shown, so the list follows a change of language;
+     the photo's EXIF description stays English (EXIF text is ASCII). Settings has a Language
+     row that opens Android's per-app language choice (Android 13+, from `locales_config.xml`).
+     The phone test and the engine's own messages stay in English. Arabic and Hebrew (right to
+     left) are for later. The screens were checked on the OnePlus in English, Simplified Chinese,
+     French, German and Japanese: nothing cut off. The translations have not been read by native
+     speakers yet.
 3. **v2: nightscapes from raw files.** Started 2026-12-21. A nightscape is 10 to 30 frames of the
    same view from a tripod; the sky turns between frames and the ground does not, so the two are
    stacked apart and joined along the horizon. The pipeline:
@@ -336,6 +371,11 @@ costs the same to decode.
 | Comet trails (length 10) | 6.3 s | 13 to 14 s (batches) |
 | Mean, 16-bit TIFF | 8.0 s (writing 2.1 s, gallery 0.2 s) | 28 to 35 s (gallery about 15 s) |
 | Lighten, phone locked | 6.8 s | 24 to 40 s (61 s with a 4K video) |
+
+Without passers-by on the OnePlus 15 (2026-12-24), 24 photos upscaled to 38 MP (8192 x 4608),
+phone locked: 11.6 s, of which comparing the photos took 8.3 s. The same 24 photos at 3.2 MP
+(2400 x 1350): 1.5 s, comparing 0.7 s. Comparing costs about the same per pixel and photo at
+either size, so 30 photos of 50 MP should take about 14 s.
 
 The OnePlus 15 is two to three times as fast as the S22 Ultra here.
 

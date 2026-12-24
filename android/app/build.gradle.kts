@@ -32,6 +32,10 @@ android {
 
     buildFeatures { compose = true }
 
+    // A language can be chosen for the app apart from the phone's (Settings, Language): every
+    // download keeps all the languages, rather than only the phone's.
+    bundle { language { enableSplit = false } }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17

@@ -77,8 +77,8 @@ class StackService : Service() {
     private fun createChannel() {
         val manager = getSystemService(NotificationManager::class.java)
         manager.createNotificationChannel(
-            NotificationChannel(CHANNEL, "Stacking", NotificationManager.IMPORTANCE_LOW).apply {
-                description = "Progress and results of stacking photos"
+            NotificationChannel(CHANNEL, getString(R.string.channel_name), NotificationManager.IMPORTANCE_LOW).apply {
+                description = getString(R.string.channel_text)
             },
         )
     }
@@ -92,6 +92,7 @@ class StackService : Service() {
         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
     )
 
+    /** Photos added so far, or, while a stack without passers-by is finished, rows. */
     private fun progressNotification(done: Int, total: Int): Notification {
         val cancel = PendingIntent.getService(
             this,
@@ -102,18 +103,28 @@ class StackService : Service() {
         return Notification.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(
-                when ((StackJob.state.value as? StackState.Running)?.make) {
-                    Make.TimeLapse -> "Making a time lapse"
-                    Make.Both -> "Making a stack and a time lapse"
-                    else -> "Stacking photos"
-                },
+                getString(
+                    when ((StackJob.state.value as? StackState.Running)?.make) {
+                        Make.TimeLapse -> R.string.notify_time_lapse
+                        Make.Both -> R.string.notify_both
+                        else -> R.string.notify_stacking
+                    },
+                ),
             )
-            .setContentText(if (total > 0) "$done of $total" else "Starting")
-            .setProgress(total, done, total == 0)
+            .apply {
+                val finishing = (StackJob.state.value as? StackState.Running)?.finishing
+                if (finishing != null) {
+                    setContentText(getString(R.string.comparing_percent, (finishing * 100).toInt()))
+                    setProgress(100, (finishing * 100).toInt(), false)
+                } else {
+                    setContentText(if (total > 0) getString(R.string.notify_done_of, done, total) else getString(R.string.notify_starting))
+                    setProgress(total, done, total == 0)
+                }
+            }
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setContentIntent(openApp())
-            .addAction(Notification.Action.Builder(Icon.createWithResource(this, R.drawable.ic_notification), "Cancel", cancel).build())
+            .addAction(Notification.Action.Builder(Icon.createWithResource(this, R.drawable.ic_notification), getString(R.string.cancel), cancel).build())
             .setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE)
             .build()
     }
@@ -128,10 +139,13 @@ class StackService : Service() {
     private fun showOutcome() {
         val (title, text) = when (val s = StackJob.state.value) {
             is StackState.Finished -> s.entry.let { e ->
-                val also = e.video?.takeIf { it != e.main }?.let { ". Video: ${it.location}" } ?: ""
-                "Saved: ${e.main?.location}" to "${e.title}, ${photos(e.frames)}$also"
+                val what = resources.title(e.mode, e.make)
+                val frames = resources.photos(e.frames)
+                val video = e.video?.takeIf { it != e.main }
+                getString(R.string.notify_saved, e.main?.location) to
+                    if (video != null) getString(R.string.notify_made_video, what, frames, video.location) else getString(R.string.notify_made, what, frames)
             }
-            is StackState.Failed -> "Not finished" to s.message
+            is StackState.Failed -> getString(R.string.not_finished) to s.message
             else -> return
         }
         val notification = Notification.Builder(this, CHANNEL)
@@ -154,7 +168,7 @@ class StackService : Service() {
             try {
                 context.startForegroundService(Intent(context, StackService::class.java))
             } catch (e: Exception) {
-                StackJob.startFailed("Android would not start stacking in the background: ${e.message}")
+                StackJob.startFailed(context.getString(R.string.service_refused, e.message))
             }
         }
     }

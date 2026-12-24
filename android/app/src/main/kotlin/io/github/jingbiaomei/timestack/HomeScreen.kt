@@ -59,6 +59,8 @@ import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 
 /** The ways to start a stack or a time lapse, the one being made, and those made so far. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -84,8 +86,8 @@ fun HomeScreen(nav: Navigator) {
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Timestack") },
-                actions = { IconButton(onClick = { nav.go(Screen.Settings) }) { Icon(AppIcons.Settings, "Settings") } },
+                title = { Text(stringResource(R.string.app_name)) },
+                actions = { IconButton(onClick = { nav.go(Screen.Settings) }) { Icon(AppIcons.Settings, stringResource(R.string.settings)) } },
             )
         },
     ) { padding ->
@@ -104,9 +106,9 @@ fun HomeScreen(nav: Navigator) {
             when (val s = state) {
                 is StackState.Running -> wide("running") { RunningCard(s) { nav.go(Screen.Job) } }
                 is StackState.Failed -> wide("failed") {
-                    Section("Not finished") {
+                    Section(stringResource(R.string.not_finished)) {
                         Text(s.message)
-                        TextButton(onClick = StackJob::reset) { Text("OK") }
+                        TextButton(onClick = StackJob::reset) { Text(stringResource(R.string.ok)) }
                     }
                 }
                 else -> Unit
@@ -132,10 +134,14 @@ fun HomeScreen(nav: Navigator) {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         val start = Modifier.weight(1f).fillMaxHeight()
-                        StartCard("lighten", "Stack", "Many photos into one picture", !running, start) { nav.go(Screen.New(Make.Stack)) }
-                        StartCard("latest", "Time lapse", "Photos into a video", !running, start) { nav.go(Screen.New(Make.TimeLapse)) }
+                        StartCard("lighten", stringResource(R.string.home_stack), stringResource(R.string.home_stack_text), !running, start) {
+                            nav.go(Screen.New(Make.Stack))
+                        }
+                        StartCard("latest", stringResource(R.string.home_time_lapse), stringResource(R.string.home_time_lapse_text), !running, start) {
+                            nav.go(Screen.New(Make.TimeLapse))
+                        }
                     }
-                    WideStartCard("both", "Stack and time lapse", "A picture and a video from the same photos", !running) {
+                    WideStartCard("both", stringResource(R.string.home_both), stringResource(R.string.home_both_text), !running) {
                         nav.go(Screen.New(Make.Both))
                     }
                 }
@@ -144,7 +150,7 @@ fun HomeScreen(nav: Navigator) {
                 if (!running && loaded) {
                     wide("empty") {
                         Text(
-                            "What you make shows up here.",
+                            stringResource(R.string.home_empty),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             textAlign = TextAlign.Center,
@@ -155,7 +161,7 @@ fun HomeScreen(nav: Navigator) {
             } else {
                 wide("heading") {
                     Text(
-                        "Recent",
+                        stringResource(R.string.home_recent),
                         style = MaterialTheme.typography.titleMedium,
                         modifier = Modifier.padding(top = 8.dp),
                     )
@@ -205,15 +211,25 @@ private fun RunningCard(s: StackState.Running, onClick: () -> Unit) {
                 } ?: KindIllustration(s.mode, Modifier.fillMaxSize())
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(s.title + if (s.saving) ": saving" else "", style = MaterialTheme.typography.titleSmall)
+                val what = title(s.mode, s.make)
+                Text(if (s.saving) stringResource(R.string.home_running_saving, what) else what, style = MaterialTheme.typography.titleSmall)
+                val finishing = s.finishing
                 if (s.saving) {
                     LinearProgressIndicator(Modifier.fillMaxWidth())
                 } else {
-                    LinearProgressIndicator(progress = { s.fraction }, modifier = Modifier.fillMaxWidth())
+                    LinearProgressIndicator(progress = { finishing ?: s.fraction }, modifier = Modifier.fillMaxWidth())
                 }
-                Text("${s.done} of ${photos(s.total)}" + (s.secondsLeft?.let { " · about ${duration(it)} left" } ?: ""), style = MaterialTheme.typography.bodySmall)
+                Text(
+                    if (finishing != null) {
+                        stringResource(R.string.comparing_percent, (finishing * 100).toInt())
+                    } else {
+                        pluralStringResource(R.plurals.done_of_photos, s.total, s.done, s.total) +
+                            (s.secondsLeft?.let { " · " + stringResource(R.string.about_left, duration(it)) } ?: "")
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                )
             }
-            Icon(AppIcons.ChevronRight, "Watch")
+            Icon(AppIcons.ChevronRight, stringResource(R.string.home_watch))
         }
     }
 }
@@ -221,23 +237,23 @@ private fun RunningCard(s: StackState.Running, onClick: () -> Unit) {
 @Composable
 private fun UnfinishedCard(spec: StackSpec, done: Int, onResume: () -> Unit, onDiscard: () -> Unit) {
     val heading = when (spec.make) {
-        Make.Stack -> "Unfinished stack"
-        Make.TimeLapse -> "Unfinished time lapse"
-        Make.Both -> "Unfinished stack and time lapse"
+        Make.Stack -> R.string.unfinished_stack
+        Make.TimeLapse -> R.string.unfinished_time_lapse
+        Make.Both -> R.string.unfinished_both
     }
-    Section(heading) {
-        val what = "${spec.title} of ${photos(spec.inputs.size)}"
+    Section(stringResource(heading)) {
+        val what = title(spec.mode, spec.make)
+        val chosen = photos(spec.inputs.size)
         Text(
-            if (spec.video != null || done == 0) {
-                "$what: the app was stopped before it finished." +
-                    (if (spec.video != null) " A video is made in one go, so it starts again." else "")
-            } else {
-                "$what: $done done when the app was stopped."
+            when {
+                spec.video != null -> stringResource(R.string.unfinished_stopped_video, what, chosen)
+                done == 0 -> stringResource(R.string.unfinished_stopped, what, chosen)
+                else -> stringResource(R.string.unfinished_done, what, chosen, done)
             },
         )
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(onClick = onResume) { Text(if (spec.video != null || done == 0) "Start again" else "Carry on") }
-            TextButton(onClick = onDiscard) { Text("Discard") }
+            Button(onClick = onResume) { Text(stringResource(if (spec.video != null || done == 0) R.string.start_again else R.string.carry_on)) }
+            TextButton(onClick = onDiscard) { Text(stringResource(R.string.discard)) }
         }
     }
 }
@@ -257,11 +273,11 @@ private fun HistoryCard(entry: HistoryEntry, onClick: () -> Unit) {
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 if (entry.isTiff) Badge { Text("TIFF", style = MaterialTheme.typography.labelSmall) }
-                if (entry.video != null) Badge { Icon(AppIcons.Video, "With a video", Modifier.size(14.dp)) }
+                if (entry.video != null) Badge { Icon(AppIcons.Video, stringResource(R.string.with_video), Modifier.size(14.dp)) }
             }
         }
         Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
-            Text(entry.title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(title(entry.mode, entry.make), style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(
                 "${photos(entry.frames)} · ${dateTime(context, entry.finished)}",
                 style = MaterialTheme.typography.bodySmall,
@@ -285,4 +301,4 @@ internal val StackState.Running.fraction get() = if (total > 0) done.toFloat() /
 
 /** About how long the rest will take; null until there is a rate to go by. */
 internal val StackState.Running.secondsLeft: Double?
-    get() = if (framesPerSecond > 0 && !saving) ((total - done) / framesPerSecond).roundToInt().toDouble() else null
+    get() = if (framesPerSecond > 0 && !saving && finishing == null) ((total - done) / framesPerSecond).roundToInt().toDouble() else null

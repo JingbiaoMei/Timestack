@@ -1,0 +1,296 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Timestack, Russian. See values/strings.xml for the notes to translators.
+  Terms: stack = стек, to stack = сложить / сложение, time lapse = таймлапс,
+  picture (the result) = изображение, photo (the input) = фото, leave out = исключить, skip = пропустить.
+-->
+<resources>
+    <!-- Common -->
+    <string name="back">Назад</string>
+    <string name="close">Закрыть</string>
+    <string name="ok">ОК</string>
+    <string name="cancel">Отмена</string>
+    <string name="next">Далее</string>
+    <string name="share">Поделиться</string>
+    <string name="settings">Настройки</string>
+    <string name="not_finished">Не завершено</string>
+    <plurals name="photos">
+        <item quantity="one">%d фото</item>
+        <item quantity="few">%d фото</item>
+        <item quantity="many">%d фото</item>
+        <item quantity="other">%d фото</item>
+    </plurals>
+    <string name="duration_seconds">%d с</string>
+    <string name="duration_minutes">%d мин</string>
+    <string name="duration_minutes_seconds">%1$d мин %2$d с</string>
+    <string name="about_left">осталось около %s</string>
+    <plurals name="done_of_photos">
+        <item quantity="one">%1$d из %2$d фото</item>
+        <item quantity="few">%1$d из %2$d фото</item>
+        <item quantity="many">%1$d из %2$d фото</item>
+        <item quantity="other">%1$d из %2$d фото</item>
+    </plurals>
+    <string name="comparing_photos">Сравнение фото</string>
+    <string name="comparing_percent">Сравнение фото · %d%%</string>
+    <string name="carries_on">Работа продолжится, даже если выключить экран или перейти в другое приложение.</string>
+    <string name="two_sentences">%1$s %2$s</string>
+
+    <!-- What is made: the kinds of stack -->
+    <string name="kind_trails">Треки</string>
+    <string name="kind_trails_text">Сохраняет самое яркое значение каждого пикселя, поэтому всё, что движется и светится, оставляет трек: звёзды, фары машин, самолёты. Фейерверки и молнии накладываются друг на друга.</string>
+    <string name="kind_comet">Кометные треки</string>
+    <string name="kind_comet_text">Треки, которые затухают позади того, что их оставило, как у комет.</string>
+    <string name="kind_average">Среднее</string>
+    <string name="kind_average_text">Среднее по всем фото: меньше шума, шёлковая вода и гладкие облака. Прохожие превращаются в размытых бледных призраков.</string>
+    <string name="kind_median">Без прохожих</string>
+    <string name="kind_median_text">Сохраняет то, что видно на большинстве фото, поэтому люди, машины и всё остальное, что движется через кадр, исчезают. До %d фото; лучше всего 10 и больше.</string>
+    <string name="kind_darkest">Затемнение</string>
+    <string name="kind_darkest_text">Сохраняет самое тёмное значение каждого пикселя: проходящие огни, например фары машин и самолёты, исчезают, а тени со всех фото накладываются друг на друга.</string>
+
+    <!-- Styles of time lapse -->
+    <string name="style_plain">Обычный</string>
+    <string name="style_plain_text">Каждое фото как есть, по одному на кадр.</string>
+    <string name="style_comet_text">Всё, что движется и светится, тянет за собой угасающий хвост.</string>
+    <string name="style_trails">Нарастающие треки</string>
+    <string name="style_trails_text">Треки прорисовываются кадр за кадром, а видео заканчивается готовым изображением.</string>
+    <string name="style_average">Нарастающее среднее</string>
+    <string name="style_average_text">Среднее по уже добавленным фото: шум тает, а всё движущееся размывается.</string>
+    <string name="style_darkest">Нарастающее затемнение</string>
+    <string name="style_darkest_text">Самое тёмное из уже добавленных фото: проходящие огни гаснут, а тени накладываются друг на друга.</string>
+
+    <!-- Titles of what was made -->
+    <string name="title_time_lapse">Таймлапс</string>
+    <string name="title_comet_time_lapse">Кометный таймлапс</string>
+    <string name="title_trails_time_lapse">Таймлапс треков</string>
+    <string name="title_both">%s + таймлапс</string>
+
+    <!-- Home screen -->
+    <string name="home_stack">Стек</string>
+    <string name="home_stack_text">Из многих фото — одно изображение</string>
+    <string name="home_time_lapse">Таймлапс</string>
+    <string name="home_time_lapse_text">Из фото — видео</string>
+    <string name="home_both">Стек и таймлапс</string>
+    <string name="home_both_text">Изображение и видео из одних и тех же фото</string>
+    <string name="home_empty">Здесь появится то, что вы создадите.</string>
+    <string name="home_recent">Недавние</string>
+    <string name="home_running_saving">%s: сохранение</string>
+    <string name="home_watch">Смотреть</string>
+    <string name="unfinished_stack">Незавершённый стек</string>
+    <string name="unfinished_time_lapse">Незавершённый таймлапс</string>
+    <string name="unfinished_both">Незавершённые стек и таймлапс</string>
+    <string name="unfinished_stopped">%1$s, %2$s: приложение было остановлено до завершения.</string>
+    <string name="unfinished_stopped_video">%1$s, %2$s: приложение было остановлено до завершения. Видео создаётся за один проход, поэтому создание начнётся заново.</string>
+    <string name="unfinished_done">%1$s, %2$s: к моменту остановки приложения готово %3$d.</string>
+    <string name="start_again">Начать заново</string>
+    <string name="carry_on">Продолжить</string>
+    <string name="discard">Удалить</string>
+    <string name="with_video">С видео</string>
+
+    <!-- Making something new: the steps -->
+    <string name="new_stack">Новый стек</string>
+    <string name="new_time_lapse">Новый таймлапс</string>
+    <string name="new_both">Новые стек и таймлапс</string>
+    <string name="step_photos">Фото</string>
+    <string name="step_stack">Стек</string>
+    <string name="step_save">Сохранение</string>
+    <string name="step_style">Стиль</string>
+    <string name="step_video">Видео</string>
+    <string name="make_time_lapse">Создать таймлапс</string>
+    <string name="make_both">Создать оба</string>
+    <plurals name="stack_photos">
+        <item quantity="one">Сложить %d фото</item>
+        <item quantity="few">Сложить %d фото</item>
+        <item quantity="many">Сложить %d фото</item>
+        <item quantity="other">Сложить %d фото</item>
+    </plurals>
+    <string name="keep_at_least_2">Оставьте хотя бы 2 фото</string>
+    <string name="up_to_photos_for_this">Для этого — не больше %d фото</string>
+    <string name="reading_folder">Чтение папки…</string>
+    <string name="choose_photos">Выберите фото</string>
+    <string name="choose_photos_text">Серия кадров JPEG, снятых подряд со штатива. Они используются в порядке имён файлов и только читаются: сами фото никогда не изменяются.</string>
+    <string name="a_folder">Папка</string>
+    <string name="a_folder_text">Все JPEG в ней, например папка DCIM с карты памяти камеры через картридер.</string>
+    <string name="some_photos">Отдельные фото</string>
+    <string name="some_photos_text">Выберите фото по одному или диапазоном.</string>
+    <string name="folder_no_jpegs">В этой папке нет JPEG: пока можно складывать только JPEG.</string>
+    <string name="first_to_last">с %1$s по %2$s</string>
+    <string name="choose_again">Выбрать заново</string>
+    <plurals name="other_files_left_out">
+        <item quantity="one">%d другой файл в папке исключён: пока можно складывать только JPEG.</item>
+        <item quantity="few">%d других файла в папке исключены: пока можно складывать только JPEG.</item>
+        <item quantity="many">%d других файлов в папке исключены: пока можно складывать только JPEG.</item>
+        <item quantity="other">%d других файла в папке исключены: пока можно складывать только JPEG.</item>
+    </plurals>
+    <string name="tap_to_leave_out">Нажмите на фото, чтобы исключить его, например если его испортил свет фонарика или толчок штатива.</string>
+    <plurals name="left_out">
+        <item quantity="one">Исключено: %d</item>
+        <item quantity="few">Исключено: %d</item>
+        <item quantity="many">Исключено: %d</item>
+        <item quantity="other">Исключено: %d</item>
+    </plurals>
+    <string name="keep_all">Оставить все</string>
+    <string name="keep_this_photo">Оставить это фото</string>
+    <string name="leave_this_photo_out">Исключить это фото</string>
+    <string name="left_out_mark">Исключено</string>
+    <string name="what_to_make">Что создать</string>
+    <string name="style">Стиль</string>
+    <plurals name="median_too_many">
+        <item quantity="one">Выбрано %d фото: исключите часть или выберите меньше.</item>
+        <item quantity="few">Выбрано %d фото: исключите часть или выберите меньше.</item>
+        <item quantity="many">Выбрано %d фото: исключите часть или выберите меньше.</item>
+        <item quantity="other">Выбрано %d фото: исключите часть или выберите меньше.</item>
+    </plurals>
+    <plurals name="trails_fade_over">
+        <item quantity="one">Треки затухают за %d фото</item>
+        <item quantity="few">Треки затухают за %d фото</item>
+        <item quantity="many">Треки затухают за %d фото</item>
+        <item quantity="other">Треки затухают за %d фото</item>
+    </plurals>
+    <plurals name="longer_trails">
+        <item quantity="one">Длинные треки лучше подходят для длинных серий: выбрано %d фото.</item>
+        <item quantity="few">Длинные треки лучше подходят для длинных серий: выбрано %d фото.</item>
+        <item quantity="many">Длинные треки лучше подходят для длинных серий: выбрано %d фото.</item>
+        <item quantity="other">Длинные треки лучше подходят для длинных серий: выбрано %d фото.</item>
+    </plurals>
+    <string name="picture">Изображение</string>
+    <string name="save_as">Сохранить как</string>
+    <string name="jpeg_text">Чтобы смотреть и делиться. Сохраняет камеру, объектив, время и место съёмки из первого фото.</string>
+    <string name="tiff">16-bit TIFF</string>
+    <string name="best_for_average">Лучше всего для «Среднего»</string>
+    <string name="tiff_text">Чтобы обрабатывать дальше, например в Lightroom. Файлы большие; большинство галерей не может их показать.</string>
+    <string name="video">Видео</string>
+    <string name="plain_time_lapse">Обычный таймлапс</string>
+    <string name="plain_only">Изображение становится известно только после всех фото, поэтому показать, как оно нарастает, нельзя.</string>
+    <string name="save_summary_jpeg">%1$s: %2$s, сохранение как JPEG в Pictures/Timestack.</string>
+    <string name="save_summary_tiff">%1$s: %2$s, сохранение как 16-bit TIFF в Pictures/Timestack.</string>
+    <string name="save_summary_jpeg_video">%1$s: %2$s, сохранение как JPEG в Pictures/Timestack и %3$s.</string>
+    <string name="save_summary_tiff_video">%1$s: %2$s, сохранение как 16-bit TIFF в Pictures/Timestack и %3$s.</string>
+    <string name="video_summary">видео %1$s при %2$d fps в Movies/Timestack</string>
+    <string name="video_summary_sentence">Видео %1$s при %2$d fps в Movies/Timestack.</string>
+    <string name="size">Размер</string>
+    <string name="size_hd">HD (1080p)</string>
+    <string name="frames_per_second">Частота кадров</string>
+    <string name="fps">%d fps</string>
+    <plurals name="video_length">
+        <item quantity="one">Одно фото на кадр: %1$d фото — это %2$.1f с.</item>
+        <item quantity="few">Одно фото на кадр: %1$d фото — это %2$.1f с.</item>
+        <item quantity="many">Одно фото на кадр: %1$d фото — это %2$.1f с.</item>
+        <item quantity="other">Одно фото на кадр: %1$d фото — это %2$.1f с.</item>
+    </plurals>
+    <plurals name="video_length_hold">
+        <item quantity="one">Одно фото на кадр: %1$d фото — это %2$.1f с, затем готовое изображение на %3$d с.</item>
+        <item quantity="few">Одно фото на кадр: %1$d фото — это %2$.1f с, затем готовое изображение на %3$d с.</item>
+        <item quantity="many">Одно фото на кадр: %1$d фото — это %2$.1f с, затем готовое изображение на %3$d с.</item>
+        <item quantity="other">Одно фото на кадр: %1$d фото — это %2$.1f с, затем готовое изображение на %3$d с.</item>
+    </plurals>
+    <string name="video_one_go">Видео создаётся за один проход: если Android остановит приложение, создание начнётся заново.</string>
+    <string name="chosen">Выбрано</string>
+
+    <!-- While it is being made -->
+    <string name="video_so_far">Промежуточное видео</string>
+    <string name="stack_so_far">Промежуточный стек</string>
+    <string name="reading_first_photos">Чтение первых фото…</string>
+    <string name="back_to_list">К списку (работа продолжится)</string>
+    <string name="saving">Сохранение</string>
+    <string name="saving_result">Сохранение результата…</string>
+    <string name="percent">%d%%</string>
+    <plurals name="skipped">
+        <item quantity="one">Пропущено: %d.</item>
+        <item quantity="few">Пропущено: %d.</item>
+        <item quantity="many">Пропущено: %d.</item>
+        <item quantity="other">Пропущено: %d.</item>
+    </plurals>
+    <string name="carries_on_short">Продолжится при выключенном экране или в другом приложении.</string>
+    <string name="stop_time_lapse">Остановить таймлапс?</string>
+    <string name="stop_stacking">Остановить сложение?</string>
+    <string name="stop_text">Уже сделанное будет удалено. Сами фото останутся нетронутыми.</string>
+    <string name="stop">Остановить</string>
+    <string name="keep_going">Продолжить</string>
+
+    <!-- A finished stack or time lapse -->
+    <string name="cannot_show">Это изображение невозможно показать.</string>
+    <string name="play">Воспроизвести</string>
+    <string name="open">Открыть</string>
+    <string name="delete">Удалить</string>
+    <string name="video_location">Видео: %s</string>
+    <string name="tiff_preview">Показано по превью: большинство галерей не может показать 16-bit TIFF. Откройте его в редакторе, например в Lightroom.</string>
+    <plurals name="photos_skipped">
+        <item quantity="one">%d фото пропущено</item>
+        <item quantity="few">%d фото пропущено</item>
+        <item quantity="many">%d фото пропущено</item>
+        <item quantity="other">%d фото пропущено</item>
+    </plurals>
+    <plurals name="photos_skipped_show">
+        <item quantity="one">%d фото пропущено (показать)</item>
+        <item quantity="few">%d фото пропущено (показать)</item>
+        <item quantity="many">%d фото пропущено (показать)</item>
+        <item quantity="other">%d фото пропущено (показать)</item>
+    </plurals>
+    <plurals name="and_more">
+        <item quantity="one">и ещё %d</item>
+        <item quantity="few">и ещё %d</item>
+        <item quantity="many">и ещё %d</item>
+        <item quantity="other">и ещё %d</item>
+    </plurals>
+    <string name="summary_fading">%1$s, затухание за %2$s</string>
+    <string name="summary_time_lapse">%1$s, %2$.1f с</string>
+    <string name="summary_time_lapse_fps">%1$s, %2$.1f с при %3$d fps</string>
+    <string name="summary_video">%1$s, видео %2$.1f с</string>
+    <string name="summary_video_fps">%1$s, видео %2$.1f с при %3$d fps</string>
+    <string name="made_in">создано за %s</string>
+    <string name="no_app_opens">На этом телефоне нет приложения, которое может открыть этот файл.</string>
+
+    <!-- Settings -->
+    <string name="appearance">Оформление</string>
+    <string name="theme_system">Как на телефоне</string>
+    <string name="theme_light">Светлая</string>
+    <string name="theme_dark">Тёмная</string>
+    <string name="theme_text">Тёмная тема щадит глаза, привыкшие к темноте. Изображения всегда показываются на чёрном фоне.</string>
+    <string name="language">Язык</string>
+    <string name="language_change">Изменить</string>
+    <string name="language_text">Timestack использует язык телефона, если вы не выберете для него другой.</string>
+    <string name="where_saved">Где сохраняются стеки</string>
+    <string name="where_saved_text">Изображения — в Pictures/Timestack, видео — в Movies/Timestack, с именем по первому фото.</string>
+    <string name="deleting_text">Если удалить стек здесь, его изображение и видео удалятся с телефона. Фото, из которых он создан, только читаются.</string>
+    <string name="privacy">Конфиденциальность</string>
+    <string name="privacy_text">Всё остаётся на этом телефоне. У Timestack нет доступа к интернету и нет учётных записей.</string>
+    <string name="phone_test">Тест телефона</string>
+    <string name="phone_test_text">Измеряет, на что способен этот телефон при сложении: скорость, нагрев, хранилище и возможности камер. Только на английском.</string>
+    <string name="about">О приложении</string>
+    <string name="about_version">Timestack %s</string>
+    <string name="about_engine">Движок %s</string>
+    <string name="about_source">Открытый исходный код (MIT): github.com/JingbiaoMei/Timestack</string>
+
+    <!-- The notification -->
+    <string name="channel_name">Сложение</string>
+    <string name="channel_text">Ход и результаты сложения фото</string>
+    <string name="notify_stacking">Сложение фото</string>
+    <string name="notify_time_lapse">Создание таймлапса</string>
+    <string name="notify_both">Создание стека и таймлапса</string>
+    <string name="notify_done_of">%1$d из %2$d</string>
+    <string name="notify_starting">Запуск</string>
+    <string name="notify_saved">Сохранено: %s</string>
+    <string name="notify_made">%1$s, %2$s</string>
+    <string name="notify_made_video">%1$s, %2$s. Видео: %3$s</string>
+
+    <!-- When something goes wrong -->
+    <string name="nothing_to_stack">Нечего складывать.</string>
+    <plurals name="too_many_photos">
+        <item quantity="one">«%1$s» принимает до %2$d фото, а выбрано %3$d.</item>
+        <item quantity="few">«%1$s» принимает до %2$d фото, а выбрано %3$d.</item>
+        <item quantity="many">«%1$s» принимает до %2$d фото, а выбрано %3$d.</item>
+        <item quantity="other">«%1$s» принимает до %2$d фото, а выбрано %3$d.</item>
+    </plurals>
+    <string name="unknown_mode">Неизвестный вид стека: %s.</string>
+    <string name="no_room">«%1$s» во время работы хранит каждое фото без сжатия: нужно ещё %2$.1f GB, а на телефоне свободно %3$.1f GB. Освободите место или выберите меньше фото.</string>
+    <string name="video_failed">Не удалось создать видео. %s</string>
+    <string name="no_video">Нет видео. %s</string>
+    <string name="none_stacked">Не удалось сложить ни одного фото.</string>
+    <string name="none_stacked_because">Не удалось сложить ни одного фото. %1$s: %2$s</string>
+    <string name="cannot_encode">Этот телефон не может закодировать видео %1$d×%2$d при %3$d fps.</string>
+    <string name="video_smaller">Размер видео — %1$d×%2$d: этот телефон не может закодировать %3$d×%4$d при %5$d fps.</string>
+    <string name="gallery_refused_picture">Галерея не приняла изображение.</string>
+    <string name="gallery_refused_video">Галерея не приняла видео.</string>
+    <string name="could_not_open">Не удалось открыть.</string>
+    <string name="service_refused">Android не разрешил начать сложение в фоновом режиме: %s</string>
+</resources>

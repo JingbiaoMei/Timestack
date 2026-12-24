@@ -71,12 +71,13 @@ data class StackSpec(
     val timeLapse: Boolean = false,
 ) {
     val picture get() = !timeLapse
+    /** The video shows the photos as they are: asked for, or the stack cannot be shown building up (median). */
+    val plainVideo get() = video?.plain == true || (video != null && mode == "median")
     val make get() = when {
         timeLapse -> Make.TimeLapse
         video != null -> Make.Both
         else -> Make.Stack
     }
-    val title get() = StackJob.title(mode, make)
 
     fun toJson(): JSONObject = JSONObject()
         .put("mode", mode)
@@ -116,9 +117,7 @@ sealed interface StackState {
     data object Idle : StackState
 
     data class Running(
-        /** What is being made, such as "Trails" or "Time lapse". */
-        val title: String,
-        /** The stack's mode: lighten, comet, mean or latest. */
+        /** The stack's mode: lighten, comet, mean, latest, darken or median. */
         val mode: String,
         val make: Make,
         val done: Int,
@@ -127,6 +126,8 @@ sealed interface StackState {
         val preview: Bitmap?,
         val skipped: Int,
         val saving: Boolean = false,
+        /** Without passers-by: how far finishing has got, from 0 to 1, once every photo is in. */
+        val finishing: Float? = null,
     ) : StackState
 
     /** Done: the stack is in [History] as [entry]. */
@@ -148,6 +149,12 @@ object StackJob {
 
     /** A video of trails building up ends on the finished picture for this long. */
     private const val VIDEO_HOLD_SECONDS = 2
+
+    /** The most photos a stack without passers-by takes: it compares them all at once. */
+    const val MAX_MEDIAN_PHOTOS = 256
+
+    /** Room left free beside the photos a stack without passers-by keeps. */
+    private const val SPARE_BYTES = 256L shl 20
 
     /** How long a video of a stack in [mode], or of the [plain] photos, dwells on its last frame. */
     fun holdSeconds(mode: String, plain: Boolean) = if (mode == "lighten" && !plain) VIDEO_HOLD_SECONDS else 0
@@ -221,12 +228,13 @@ object StackJob {
         _state.value = StackState.Failed(message)
     }
 
-    private fun running(spec: StackSpec, done: Int, rate: Double, preview: Bitmap?, skipped: Int, saving: Boolean = false) =
-        StackState.Running(spec.title, spec.mode, spec.make, done, spec.inputs.size, rate, preview, skipped, saving)
+    private fun running(spec: StackSpec, done: Int, rate: Double, preview: Bitmap?, skipped: Int, saving: Boolean = false, finishing: Float? = null) =
+        StackState.Running(spec.mode, spec.make, done, spec.inputs.size, rate, preview, skipped, saving, finishing)
 
     private fun readSpec(context: Context): StackSpec? =
         runCatching { StackSpec.fromJson(JSONObject(specFile(context).readText())) }.getOrNull()
 
+    /** The job's spec, checkpoint, preview and result, and the photos a stack without passers-by keeps. */
     private fun clearFiles(context: Context, keep: Set<Uri> = emptySet()) {
         readSpec(context)?.grants?.filter { it !in keep }?.forEach {
             quietly { context.contentResolver.releasePersistableUriPermission(it, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
@@ -274,11 +282,15 @@ object StackJob {
         val spec = readSpec(context)
         if (spec == null || spec.inputs.isEmpty()) {
             log("FAILED there is nothing to stack")
-            _state.value = StackState.Failed("There is nothing to stack.")
+            _state.value = StackState.Failed(context.getString(R.string.nothing_to_stack))
             return
         }
         discardOnStop = false
         val total = spec.inputs.size
+        if (spec.mode == "median" && total > MAX_MEDIAN_PHOTOS) {
+            fail(context, context.resources.getQuantityString(R.plurals.too_many_photos, total, context.resources.modeTitle(spec.mode), MAX_MEDIAN_PHOTOS, total))
+            return
+        }
         val checkpoint = checkpointFile(context)
         if (spec.video != null) checkpoint.delete()
         var handle = if (checkpoint.exists()) Native.stackLoad(checkpoint.path) else 0L
@@ -292,12 +304,12 @@ object StackJob {
             }
             log("Carrying on from $done of $total")
         } else {
-            handle = Native.stackNew(spec.mode, spec.cometLength)
+            handle = Native.stackNew(spec.mode, spec.cometLength, dir(context).path)
             if (handle == 0L) {
-                fail(context, "Unknown stacking mode ${spec.mode}.")
+                fail(context, context.getString(R.string.unknown_mode, spec.mode))
                 return
             }
-            val withVideo = spec.video?.let { if (it.plain) ", with a plain video" else ", with a video" } ?: ""
+            val withVideo = spec.video?.let { if (spec.plainVideo) ", with a plain video" else ", with a video" } ?: ""
             log("Stacking $total photos: ${spec.mode}$withVideo" + (if (spec.picture) "" else ", no picture"))
         }
 
@@ -309,6 +321,7 @@ object StackJob {
         var preview: Bitmap? = null
         var video: VideoOutput? = null
         var videoNote: String? = null
+        var roomChecked = spec.mode != "median"
         try {
             var lastPreview = 0L
             var lastCheckpoint = started
@@ -323,7 +336,7 @@ object StackJob {
                     try {
                         val pfd = context.contentResolver.openFileDescriptor(batch[i].uri, "r")
                         if (pfd == null) {
-                            openErrors[i] = "it could not be opened"
+                            openErrors[i] = context.getString(R.string.could_not_open)
                             -1
                         } else pfd.detachFd()
                     } catch (e: Exception) {
@@ -346,6 +359,19 @@ object StackJob {
                 }
                 done += batch.size
 
+                // Without passers-by keeps every photo, uncompressed: once the first is in, its size
+                // says how much room the rest need.
+                if (!roomChecked && added.optInt("frames") > 0) {
+                    roomChecked = true
+                    val photoBytes = added.getLong("width") * added.getLong("height") * 3
+                    val needed = photoBytes * (total - added.getInt("frames")) + SPARE_BYTES
+                    val free = dir(context).usableSpace
+                    if (free < needed) {
+                        fail(context, context.getString(R.string.no_room, context.resources.modeTitle(spec.mode), needed / 1e9, free / 1e9))
+                        return
+                    }
+                }
+
                 // The video starts once a photo is in (its size sets the video's), then takes a frame
                 // per photo. If it fails, the picture is still made; without a picture, the job fails.
                 if (spec.video != null && videoNote == null) {
@@ -360,10 +386,10 @@ object StackJob {
                         video?.let { discardVideo(context, it) }
                         video = null
                         if (!spec.picture) {
-                            fail(context, "The video could not be made: " + (e.message ?: e.toString()))
+                            fail(context, context.getString(R.string.video_failed, e.message ?: e.toString()))
                             return
                         }
-                        videoNote = noVideo(e)
+                        videoNote = noVideo(context, e)
                         log(videoNote)
                     }
                 }
@@ -389,8 +415,44 @@ object StackJob {
 
             val frames = JSONObject(Native.stackInfo(handle)).optInt("frames")
             if (frames == 0) {
-                fail(context, "None of the photos could be stacked" + (skipped.firstOrNull()?.let { ". ${it.name}: ${it.reason}" } ?: "."))
+                fail(
+                    context,
+                    skipped.firstOrNull()?.let { context.getString(R.string.none_stacked_because, it.name, it.reason) }
+                        ?: context.getString(R.string.none_stacked),
+                )
                 return
+            }
+
+            // Without passers-by compares every photo at once, strip by strip, now they are all in.
+            val finishStart = SystemClock.elapsedRealtime()
+            var lastStep = finishStart
+            while (true) {
+                currentCoroutineContext().ensureActive()
+                val step = JSONObject(Native.stackFinishStep(handle))
+                if (step.has("error")) {
+                    fail(context, step.getString("error"))
+                    return
+                }
+                val (rows, all) = step.getInt("done") to step.getInt("total")
+                if (rows >= all) break
+                val now = SystemClock.elapsedRealtime()
+                if (lastStep == finishStart) log("Finishing $all rows")
+                if (now - lastPreview >= PREVIEW_EVERY_MS) {
+                    preview = makePreview(handle, previewFile, orientation) ?: preview
+                    lastPreview = SystemClock.elapsedRealtime()
+                }
+                if (spec.video == null && now - lastCheckpoint >= CHECKPOINT_EVERY_MS) {
+                    val saved = JSONObject(Native.stackSave(handle, checkpoint.path, note(done, skipped).toString()))
+                    if (saved.has("error")) log("Checkpoint: ${saved.getString("error")}")
+                    lastCheckpoint = SystemClock.elapsedRealtime()
+                }
+                lastStep = now
+                _state.value = running(spec, done, 0.0, preview, skipped.size, finishing = rows.toFloat() / all)
+                onProgress(rows, all)
+            }
+            if (lastStep != finishStart) {
+                log("Finished in %.1f s".format((SystemClock.elapsedRealtime() - finishStart) / 1000.0))
+                preview = makePreview(handle, previewFile, orientation) ?: preview
             }
             _state.value = running(spec, done, 0.0, preview, skipped.size, saving = true)
 
@@ -400,7 +462,7 @@ object StackJob {
                 try {
                     val videoStart = SystemClock.elapsedRealtime()
                     // Trails building up end on the finished picture for a moment.
-                    repeat(v.fps * holdSeconds(spec.mode, spec.video?.plain == true)) { v.writer.frame { fill(handle, it, again = true) } }
+                    repeat(v.fps * holdSeconds(spec.mode, spec.plainVideo)) { v.writer.frame { fill(handle, it, again = true) } }
                     v.writer.finish()
                     videoSeconds = v.writer.frames.toDouble() / v.fps
                     savedVideo = publishVideo(context, v, outputName(spec, frames, video = true) + ".mp4")
@@ -409,10 +471,10 @@ object StackJob {
                     discardVideo(context, v)
                     video = null
                     if (!spec.picture) {
-                        fail(context, "The video could not be made: " + (e.message ?: e.toString()))
+                        fail(context, context.getString(R.string.video_failed, e.message ?: e.toString()))
                         return
                     }
-                    videoNote = noVideo(e)
+                    videoNote = noVideo(context, e)
                     log(videoNote)
                 }
                 video = null
@@ -497,18 +559,18 @@ object StackJob {
             size.getInt("width") to size.getInt("height")
         }
         val (width, height) = sizes.firstOrNull { (w, h) -> VideoWriter.supports(w, h, video.fps) }
-            ?: error("this phone cannot encode a ${sizes.first().first}x${sizes.first().second} video at ${video.fps} fps.")
+            ?: error(context.getString(R.string.cannot_encode, sizes.first().first, sizes.first().second, video.fps))
         val note = if ((width to height) != sizes.first()) {
-            "The video is ${width}x$height: this phone cannot encode ${sizes.first().first}x${sizes.first().second} at ${video.fps} fps."
+            context.getString(R.string.video_smaller, width, height, sizes.first().first, sizes.first().second, video.fps)
         } else null
         val name = outputName(spec, spec.inputs.size, video = true) + ".mp4"
         val uri = newGalleryItem(context, name, "video/mp4", video = true)
         var file: ParcelFileDescriptor? = null
         var writer: VideoWriter? = null
         try {
-            file = context.contentResolver.openFileDescriptor(uri, "rw") ?: error("the gallery would not take the video.")
+            file = context.contentResolver.openFileDescriptor(uri, "rw") ?: error(context.getString(R.string.gallery_refused_video))
             writer = VideoWriter.create(file.fileDescriptor, width, height, video.fps, rotationDegrees(orientation))
-            val begun = JSONObject(Native.stackVideoStart(handle, width, height, video.plain))
+            val begun = JSONObject(Native.stackVideoStart(handle, width, height, spec.plainVideo))
             if (begun.has("error")) error(begun.getString("error"))
             log("Making a ${width}x$height video at ${video.fps} fps")
             return VideoOutput(uri, file, writer, name, video.fps) to note
@@ -520,7 +582,7 @@ object StackJob {
         }
     }
 
-    private fun noVideo(e: Exception) = "No video: " + (e.message ?: e.toString()).replaceFirstChar { it.lowercase() }
+    private fun noVideo(context: Context, e: Exception) = context.getString(R.string.no_video, e.message ?: e.toString())
 
     /** Gives the encoder every video frame waiting in the engine. */
     private fun feed(handle: Long, writer: VideoWriter) {
@@ -611,23 +673,10 @@ object StackJob {
             }
             val version = runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull()
             target.setAttribute(ExifInterface.TAG_SOFTWARE, "Timestack ${version ?: ""}".trim())
-            target.setAttribute(ExifInterface.TAG_IMAGE_DESCRIPTION, "${modeTitle(spec.mode)}: a stack of $frames photos")
+            target.setAttribute(ExifInterface.TAG_IMAGE_DESCRIPTION, "${context.english().modeTitle(spec.mode)}: a stack of $frames photos")
             target.saveAttributes()
         } catch (e: Exception) {
             log("EXIF not copied: ${e.message}")
-        }
-    }
-
-    fun modeTitle(mode: String) = stackKinds.firstOrNull { it.mode == mode }?.title ?: mode
-
-    /** What a stack, a time lapse, or both, in [mode] is called in lists and titles. */
-    fun title(mode: String, make: Make) = when (make) {
-        Make.Stack -> modeTitle(mode)
-        Make.Both -> modeTitle(mode) + " + time lapse"
-        Make.TimeLapse -> when (mode) {
-            "comet" -> "Comet time lapse"
-            "lighten" -> "Trails time lapse"
-            else -> "Time lapse"
         }
     }
 
@@ -635,10 +684,12 @@ object StackJob {
     private fun outputName(spec: StackSpec, frames: Int, video: Boolean = false): String {
         val first = spec.inputs.first().name.substringBeforeLast('.')
         val what = when {
-            video && spec.video?.plain == true -> "timelapse"
+            video && spec.plainVideo -> "timelapse"
             spec.mode == "lighten" -> "trails"
             spec.mode == "mean" -> "average"
             spec.mode == "latest" -> "timelapse"
+            spec.mode == "darken" -> "darkest"
+            spec.mode == "median" -> "clean"
             else -> spec.mode
         }
         return "${first}_${what}_$frames"
@@ -657,7 +708,8 @@ object StackJob {
         } else {
             MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
         }
-        return context.contentResolver.insert(collection, values) ?: error("The gallery would not take the ${if (video) "video" else "picture"}.")
+        return context.contentResolver.insert(collection, values)
+            ?: error(context.getString(if (video) R.string.gallery_refused_video else R.string.gallery_refused_picture))
     }
 
     /**
@@ -683,7 +735,7 @@ object StackJob {
         val uri = newGalleryItem(context, name, mime, video = false)
         try {
             val copyStart = SystemClock.elapsedRealtime()
-            (resolver.openOutputStream(uri) ?: error("The gallery would not take the picture.")).use { out ->
+            (resolver.openOutputStream(uri) ?: error(context.getString(R.string.gallery_refused_picture))).use { out ->
                 file.inputStream().use { it.copyTo(out, 1 shl 20) }
             }
             val showStart = SystemClock.elapsedRealtime()

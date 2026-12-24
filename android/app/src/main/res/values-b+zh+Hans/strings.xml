@@ -1,0 +1,291 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Timestack's words in Simplified Chinese. See values/strings.xml for notes to translators. -->
+<resources>
+
+    <!-- Common -->
+    <string name="back">返回</string>
+    <string name="close">关闭</string>
+    <string name="ok">确定</string>
+    <string name="cancel">取消</string>
+    <string name="next">下一步</string>
+    <string name="share">分享</string>
+    <string name="settings">设置</string>
+    <string name="not_finished">未完成</string>
+    <!-- A count of photos, used inside other sentences: "Trails · 24 photos". -->
+    <plurals name="photos">
+        <item quantity="other">%d 张照片</item>
+    </plurals>
+    <!-- Durations, short: "45 s", "3 min", "3 min 20 s". -->
+    <string name="duration_seconds">%d 秒</string>
+    <string name="duration_minutes">%d 分钟</string>
+    <string name="duration_minutes_seconds">%1$d 分 %2$d 秒</string>
+    <!-- How long is left: %s is a duration such as "3 min". -->
+    <string name="about_left">还剩约 %s</string>
+    <!-- Photos done so far, out of the total. -->
+    <plurals name="done_of_photos">
+        <item quantity="other">%1$d / %2$d 张照片</item>
+    </plurals>
+    <string name="comparing_photos">正在比对照片</string>
+    <!-- Comparing the photos, and how far it has got, such as "40%". -->
+    <string name="comparing_percent">正在比对照片 · %d%%</string>
+    <string name="carries_on">熄屏或切换到其他应用时，它也会继续进行。</string>
+    <string name="two_sentences">%1$s%2$s</string>
+
+    <!-- What is made: the kinds of stack, each a title and a description. -->
+    <string name="kind_trails">轨迹</string>
+    <string name="kind_trails_text">保留每个像素最亮的值，所以移动的发光物体都会画出轨迹：星星、车灯、飞机。烟花和闪电会叠加在一起。</string>
+    <string name="kind_comet">彗星轨迹</string>
+    <string name="kind_comet_text">在发光物体身后逐渐淡去的轨迹，就像彗星一样。</string>
+    <string name="kind_average">平均值</string>
+    <string name="kind_average_text">所有照片的平均值：噪点更少，水流如丝，云彩柔顺。路过的行人会模糊成淡淡的虚影。</string>
+    <!-- A picture of the scene with the people, cars and anything else passing through it left out. -->
+    <string name="kind_median">去除路人</string>
+    <!-- %d is the most photos it takes (256). -->
+    <string name="kind_median_text">保留大多数照片中都有的内容，所以行人、车辆和其他经过的东西都会消失。最多 %d 张照片；10 张或以上效果最好。</string>
+    <string name="kind_darkest">最暗值</string>
+    <string name="kind_darkest_text">保留每个像素最暗的值：经过的灯光会消失，比如车灯和飞机，而各张照片中的阴影会叠加在一起。</string>
+
+    <!-- Styles of time lapse. -->
+    <string name="style_plain">普通</string>
+    <string name="style_plain_text">每张照片保持原样，每帧一张。</string>
+    <string name="style_comet_text">移动的发光物体身后拖着一条逐渐淡去的尾巴。</string>
+    <string name="style_trails">轨迹逐步形成</string>
+    <string name="style_trails_text">轨迹随照片一张张画出来，视频最后停在最终图片上。</string>
+    <string name="style_average">平均值逐步形成</string>
+    <string name="style_average_text">已有照片的平均值：噪点逐渐消退，移动的物体变得模糊。</string>
+    <string name="style_darkest">最暗值逐步形成</string>
+    <string name="style_darkest_text">已有照片的最暗值：经过的灯光逐渐消失，阴影不断叠加。</string>
+
+    <!-- Titles of what was made, in the list and elsewhere. -->
+    <string name="title_time_lapse">延时视频</string>
+    <string name="title_comet_time_lapse">彗星延时视频</string>
+    <string name="title_trails_time_lapse">轨迹延时视频</string>
+    <!-- A stack and a time lapse made together: %s is the kind of stack, such as "Trails". -->
+    <string name="title_both">%s + 延时视频</string>
+
+    <!-- Home screen -->
+    <string name="home_stack">堆栈</string>
+    <string name="home_stack_text">多张照片合成一张图片</string>
+    <string name="home_time_lapse">延时视频</string>
+    <string name="home_time_lapse_text">照片合成一段视频</string>
+    <string name="home_both">堆栈和延时视频</string>
+    <string name="home_both_text">用同一组照片生成图片和视频</string>
+    <string name="home_empty">你制作的作品会显示在这里。</string>
+    <string name="home_recent">最近</string>
+    <!-- What is being made, and that it is being saved: "Trails: saving". -->
+    <string name="home_running_saving">%s：正在保存</string>
+    <string name="home_watch">查看</string>
+    <string name="unfinished_stack">未完成的堆栈</string>
+    <string name="unfinished_time_lapse">未完成的延时视频</string>
+    <string name="unfinished_both">未完成的堆栈和延时视频</string>
+    <!-- %1$s is what was being made ("Trails"), %2$s the photos ("24 photos"). -->
+    <string name="unfinished_stopped">%1$s，%2$s：应用在完成前被停止了。</string>
+    <string name="unfinished_stopped_video">%1$s，%2$s：应用在完成前被停止了。视频需要一次性制作完成，所以会重新开始。</string>
+    <!-- %3$d is how many photos were done. -->
+    <string name="unfinished_done">%1$s，%2$s：应用停止时已完成 %3$d 张。</string>
+    <string name="start_again">重新开始</string>
+    <string name="carry_on">继续</string>
+    <string name="discard">舍弃</string>
+    <string name="with_video">含视频</string>
+
+    <!-- Making something new: the steps. -->
+    <string name="new_stack">新建堆栈</string>
+    <string name="new_time_lapse">新建延时视频</string>
+    <string name="new_both">新建堆栈和延时视频</string>
+    <string name="step_photos">照片</string>
+    <!-- The step where the kind of stack is chosen. -->
+    <string name="step_stack">堆栈</string>
+    <string name="step_save">保存</string>
+    <!-- The step where the style of time lapse is chosen. -->
+    <string name="step_style">样式</string>
+    <string name="step_video">视频</string>
+    <string name="make_time_lapse">制作延时视频</string>
+    <string name="make_both">两者都制作</string>
+    <!-- The button that starts stacking. -->
+    <plurals name="stack_photos">
+        <item quantity="other">堆栈 %d 张照片</item>
+    </plurals>
+    <string name="keep_at_least_2">至少保留 2 张照片</string>
+    <!-- The button, when more photos are chosen than Without passers-by takes. -->
+    <string name="up_to_photos_for_this">此方式最多 %d 张照片</string>
+    <string name="reading_folder">正在读取文件夹…</string>
+    <string name="choose_photos">选择照片</string>
+    <string name="choose_photos_text">用三脚架连续拍摄的一组 JPEG。按文件名顺序使用，并且只会读取：照片本身绝不会被修改。</string>
+    <string name="a_folder">文件夹</string>
+    <string name="a_folder_text">其中所有的 JPEG，例如通过读卡器读取相机存储卡的 DCIM 文件夹。</string>
+    <string name="some_photos">部分照片</string>
+    <string name="some_photos_text">逐张挑选照片，或选择一段连续的照片。</string>
+    <string name="folder_no_jpegs">该文件夹中没有 JPEG：目前只能堆栈 JPEG。</string>
+    <!-- The first and last photo's names: "DSC0001.JPG to DSC0300.JPG". -->
+    <string name="first_to_last">%1$s 至 %2$s</string>
+    <string name="choose_again">重新选择</string>
+    <plurals name="other_files_left_out">
+        <item quantity="other">文件夹中另有 %d 个文件被排除：目前只能堆栈 JPEG。</item>
+    </plurals>
+    <string name="tap_to_leave_out">点按照片即可将其排除，例如被手电筒照到或三脚架被碰到而拍坏的照片。</string>
+    <plurals name="left_out">
+        <item quantity="other">已排除 %d 张</item>
+    </plurals>
+    <string name="keep_all">全部保留</string>
+    <string name="keep_this_photo">保留这张照片</string>
+    <string name="leave_this_photo_out">排除这张照片</string>
+    <string name="left_out_mark">已排除</string>
+    <string name="what_to_make">制作内容</string>
+    <string name="style">样式</string>
+    <!-- Under Without passers-by, when more photos are chosen than it takes. -->
+    <plurals name="median_too_many">
+        <item quantity="other">已选择 %d 张照片：请排除一些，或少选一些。</item>
+    </plurals>
+    <!-- Comet trails: how many photos a trail takes to fade. -->
+    <plurals name="trails_fade_over">
+        <item quantity="other">轨迹在 %d 张照片内淡出</item>
+    </plurals>
+    <plurals name="longer_trails">
+        <item quantity="other">较长的轨迹适合较长的序列：已选择 %d 张照片。</item>
+    </plurals>
+    <string name="picture">图片</string>
+    <string name="save_as">保存为</string>
+    <string name="jpeg_text">用于查看和分享。保留第一张照片的相机、镜头、时间和地点。</string>
+    <string name="tiff">16-bit TIFF</string>
+    <string name="best_for_average">最适合平均值</string>
+    <string name="tiff_text">用于进一步编辑，例如在 Lightroom 中。文件较大；多数图库无法显示。</string>
+    <string name="video">视频</string>
+    <string name="plain_time_lapse">普通延时视频</string>
+    <string name="plain_only">要等所有照片都读入后才能得到这张图片，所以无法展示它逐步形成的过程。</string>
+    <!-- %1$s is the kind ("Trails"), %2$s the photos ("24 photos"). -->
+    <string name="save_summary_jpeg">%1$s：%2$s，以 JPEG 保存到 Pictures/Timestack。</string>
+    <string name="save_summary_tiff">%1$s：%2$s，以 16-bit TIFF 保存到 Pictures/Timestack。</string>
+    <!-- %3$s is the video, such as "a 4K video at 30 fps in Movies/Timestack". -->
+    <string name="save_summary_jpeg_video">%1$s：%2$s，以 JPEG 保存到 Pictures/Timestack；%3$s。</string>
+    <string name="save_summary_tiff_video">%1$s：%2$s，以 16-bit TIFF 保存到 Pictures/Timestack；%3$s。</string>
+    <!-- Inside the sentences above: %1$s is 4K or HD, %2$d the frames per second. -->
+    <string name="video_summary">视频为 %1$s、%2$d fps，保存到 Movies/Timestack</string>
+    <!-- The same, as a sentence of its own. -->
+    <string name="video_summary_sentence">视频为 %1$s、%2$d fps，保存到 Movies/Timestack。</string>
+    <string name="size">分辨率</string>
+    <string name="size_hd">HD (1080p)</string>
+    <string name="frames_per_second">帧率</string>
+    <string name="fps">%d fps</string>
+    <!-- %1$d photos, %2$.1f seconds of video. -->
+    <plurals name="video_length">
+        <item quantity="other">每帧一张照片：%1$d 张照片共 %2$.1f 秒。</item>
+    </plurals>
+    <!-- The same, then the finished picture for %3$d seconds. -->
+    <plurals name="video_length_hold">
+        <item quantity="other">每帧一张照片：%1$d 张照片共 %2$.1f 秒，然后显示最终图片 %3$d 秒。</item>
+    </plurals>
+    <string name="video_one_go">视频需要一次性制作完成：如果 Android 停止了应用，会重新开始。</string>
+    <string name="chosen">已选择</string>
+
+    <!-- While it is being made -->
+    <string name="video_so_far">目前的视频</string>
+    <string name="stack_so_far">目前的堆栈</string>
+    <string name="reading_first_photos">正在读取前几张照片…</string>
+    <string name="back_to_list">返回列表（仍会继续）</string>
+    <string name="saving">正在保存</string>
+    <string name="saving_result">正在保存结果…</string>
+    <!-- A percentage: "40%". -->
+    <string name="percent">%d%%</string>
+    <plurals name="skipped">
+        <item quantity="other">已跳过 %d 张。</item>
+    </plurals>
+    <string name="carries_on_short">熄屏或切换到其他应用时仍会继续。</string>
+    <string name="stop_time_lapse">停止制作延时视频？</string>
+    <string name="stop_stacking">停止堆栈？</string>
+    <string name="stop_text">目前已完成的部分会被丢弃。照片本身不受影响。</string>
+    <string name="stop">停止</string>
+    <string name="keep_going">继续</string>
+
+    <!-- A finished stack or time lapse -->
+    <string name="cannot_show">无法显示这张图片。</string>
+    <string name="play">播放</string>
+    <string name="open">打开</string>
+    <string name="delete">删除</string>
+    <!-- Where the video is: %s is a folder and file name. -->
+    <string name="video_location">视频：%s</string>
+    <string name="tiff_preview">此处显示的是预览：多数图库无法显示 16-bit TIFF。请在 Lightroom 等编辑软件中打开。</string>
+    <plurals name="photos_skipped">
+        <item quantity="other">已跳过 %d 张照片</item>
+    </plurals>
+    <plurals name="photos_skipped_show">
+        <item quantity="other">已跳过 %d 张照片（查看）</item>
+    </plurals>
+    <plurals name="and_more">
+        <item quantity="other">还有 %d 张</item>
+    </plurals>
+    <!-- Comet trails: %1$s is the title, %2$s the photos a trail fades over ("30 photos"). -->
+    <string name="summary_fading">%1$s，在 %2$s内淡出</string>
+    <!-- After the photos ("24 photos"): the time lapse's length, then with its frame rate. -->
+    <string name="summary_time_lapse">%1$s，%2$.1f 秒</string>
+    <string name="summary_time_lapse_fps">%1$s，%2$.1f 秒，%3$d fps</string>
+    <!-- The same for a video made beside a picture. -->
+    <string name="summary_video">%1$s，%2$.1f 秒视频</string>
+    <string name="summary_video_fps">%1$s，%2$.1f 秒视频，%3$d fps</string>
+    <!-- How long it took: %s is a duration. -->
+    <string name="made_in">耗时 %s</string>
+    <string name="no_app_opens">这部手机上没有应用能打开此文件。</string>
+
+    <!-- Settings -->
+    <string name="appearance">外观</string>
+    <string name="theme_system">跟随系统</string>
+    <string name="theme_light">浅色</string>
+    <string name="theme_dark">深色</string>
+    <string name="theme_text">深色对已适应黑暗的眼睛更友好。图片始终显示在黑色背景上。</string>
+    <string name="language">语言</string>
+    <string name="language_change">更改</string>
+    <string name="language_text">除非你另选一种语言，Timestack 会跟随手机的语言。</string>
+    <string name="where_saved">堆栈保存位置</string>
+    <string name="where_saved_text">图片保存在 Pictures/Timestack，视频保存在 Movies/Timestack，以第一张照片命名。</string>
+    <string name="deleting_text">在这里删除堆栈，会从手机上删除它的图片和视频。用来制作它的照片只会被读取。</string>
+    <string name="privacy">隐私</string>
+    <string name="privacy_text">所有内容都保留在这部手机上。Timestack 没有网络访问权限，也不使用账号。</string>
+    <string name="phone_test">手机测试</string>
+    <string name="phone_test_text">测量这部手机的堆栈能力：速度、发热、存储，以及相机支持的功能。仅提供英文。</string>
+    <string name="about">关于</string>
+    <!-- %s is the app's version. -->
+    <string name="about_version">Timestack %s</string>
+    <!-- %s is the version of the app's engine. -->
+    <string name="about_engine">引擎 %s</string>
+    <string name="about_source">开源（MIT）：github.com/JingbiaoMei/Timestack</string>
+
+    <!-- The notification -->
+    <string name="channel_name">堆栈</string>
+    <string name="channel_text">照片堆栈的进度和结果</string>
+    <string name="notify_stacking">正在堆栈照片</string>
+    <string name="notify_time_lapse">正在制作延时视频</string>
+    <string name="notify_both">正在制作堆栈和延时视频</string>
+    <!-- Photos done of all the photos: "12 of 300". -->
+    <string name="notify_done_of">%1$d / %2$d</string>
+    <string name="notify_starting">正在启动</string>
+    <!-- %s is a folder and file name. -->
+    <string name="notify_saved">已保存：%s</string>
+    <!-- %1$s is what was made ("Trails"), %2$s the photos ("24 photos"). -->
+    <string name="notify_made">%1$s，%2$s</string>
+    <!-- The same, and where the video is (a folder and file name). -->
+    <string name="notify_made_video">%1$s，%2$s。视频：%3$s</string>
+
+    <!-- When something goes wrong. Messages from the engine itself stay in English. -->
+    <string name="nothing_to_stack">没有可堆栈的内容。</string>
+    <!-- %1$s is the kind (Without passers-by), %2$d the most photos it takes, %3$d the photos chosen. -->
+    <plurals name="too_many_photos">
+        <item quantity="other">%1$s最多 %2$d 张照片；已选择 %3$d 张。</item>
+    </plurals>
+    <string name="unknown_mode">未知的堆栈类型：%s。</string>
+    <!-- %1$s is the kind (Without passers-by); %2$.1f the gigabytes it needs, %3$.1f those free. -->
+    <string name="no_room">%1$s在处理时会保留每张照片的未压缩数据：还需要 %2$.1f GB，而手机可用空间为 %3$.1f GB。请释放一些空间，或少选一些照片。</string>
+    <!-- %s says why, in a sentence. -->
+    <string name="video_failed">无法制作视频。%s</string>
+    <string name="no_video">未生成视频。%s</string>
+    <string name="none_stacked">所有照片都无法堆栈。</string>
+    <!-- %1$s is the first photo that could not be stacked, %2$s why. -->
+    <string name="none_stacked_because">所有照片都无法堆栈。%1$s：%2$s</string>
+    <!-- %1$d x %2$d is a video size in pixels, %3$d its frames per second. -->
+    <string name="cannot_encode">这部手机无法编码 %1$d×%2$d、%3$d fps 的视频。</string>
+    <!-- The video had to be smaller than asked: its size, then the size asked for and the frame rate. -->
+    <string name="video_smaller">视频为 %1$d×%2$d：这部手机无法编码 %3$d×%4$d、%5$d fps 的视频。</string>
+    <string name="gallery_refused_picture">图库拒绝接收这张图片。</string>
+    <string name="gallery_refused_video">图库拒绝接收这段视频。</string>
+    <string name="could_not_open">无法打开。</string>
+    <!-- %s is Android's own message. -->
+    <string name="service_refused">Android 拒绝在后台开始堆栈：%s</string>
+</resources>

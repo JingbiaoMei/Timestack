@@ -5,10 +5,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathOperation
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -21,24 +23,114 @@ private val starColours = listOf(
 )
 
 /**
- * A small drawing of what a kind of stack makes, with stars: [mode] lighten (trails), comet (trails
- * that fade), mean (an average: still stars over a smooth sky), latest (a plain time lapse: a frame
- * of film) or both (trails on film: a stack and a time lapse).
+ * A small drawing of what a kind of stack makes: [mode] lighten (trails), comet (trails that fade),
+ * mean (an average: still stars over a smooth sky), latest (a plain time lapse: a frame of film),
+ * both (trails on film: a stack and a time lapse), median (an empty square, with the ghosts of the
+ * people who walked through) or darken (a still dusk, with no lights on the road).
  */
 @Composable
 internal fun KindIllustration(mode: String, modifier: Modifier = Modifier) {
     Canvas(modifier) {
         clipRect {
-            drawRect(Brush.verticalGradient(listOf(Color(0xFF03050F), Color(0xFF0E1838), Color(0xFF1B2A55))))
             when (mode) {
-                "lighten", "both" -> trails(fade = false)
-                "comet" -> trails(fade = true)
-                else -> stars()
+                "median" -> square()
+                "darken" -> dusk()
+                else -> {
+                    drawRect(Brush.verticalGradient(listOf(Color(0xFF03050F), Color(0xFF0E1838), Color(0xFF1B2A55))))
+                    when (mode) {
+                        "lighten", "both" -> trails(fade = false)
+                        "comet" -> trails(fade = true)
+                        else -> stars()
+                    }
+                    ground()
+                    if (mode == "latest" || mode == "both") filmStrip()
+                }
             }
-            ground()
-            if (mode == "latest" || mode == "both") filmStrip()
         }
     }
+}
+
+/** A square in daylight, buildings and an arch behind it, and faint ghosts of people passing. */
+private fun DrawScope.square() {
+    val w = size.width
+    val h = size.height
+    val horizon = h * 0.74f
+    val sky = Brush.verticalGradient(listOf(Color(0xFF5F8FCB), Color(0xFFA9C7E8), Color(0xFFEAD9BC)), endY = horizon)
+    drawRect(sky)
+    val stone = Color(0xFF3A4258)
+    val window = Color(0xFF59627A)
+    // Left block, a tower, the arch and a right block.
+    val blocks = listOf(
+        Triple(0.03f, 0.40f, 0.22f),
+        Triple(0.25f, 0.16f, 0.12f),
+        Triple(0.37f, 0.30f, 0.34f),
+        Triple(0.71f, 0.44f, 0.26f),
+    )
+    for ((x, top, width) in blocks) {
+        drawRect(stone, Offset(w * x, h * top), Size(w * width, horizon - h * top + 1))
+        // Rows of windows.
+        var y = h * top + h * 0.06f
+        while (y < horizon - h * 0.10f) {
+            var wx = w * x + w * 0.025f
+            while (wx < w * (x + width) - w * 0.04f) {
+                drawRect(window, Offset(wx, y), Size(w * 0.022f, h * 0.05f))
+                wx += w * 0.05f
+            }
+            y += h * 0.10f
+        }
+    }
+    val archX = w * 0.37f + w * 0.34f * 0.32f
+    val archW = w * 0.34f * 0.36f
+    val archTop = h * 0.46f
+    // A round-topped way through, standing on the ground, with the sky beyond it.
+    val arch = Path().apply {
+        moveTo(archX, horizon + 1)
+        lineTo(archX, archTop + archW / 2)
+        arcTo(Rect(archX, archTop, archX + archW, archTop + archW), 180f, 180f, false)
+        lineTo(archX + archW, horizon + 1)
+        close()
+    }
+    drawPath(arch, sky)
+    drawRect(Brush.verticalGradient(listOf(Color(0xFFC2B6A0), Color(0xFF8E8471)), startY = horizon, endY = h), Offset(0f, horizon), Size(w, h - horizon))
+    // The people who walked through, nearly gone.
+    for ((x, scale) in listOf(0.18f to 1.0f, 0.47f to 0.8f, 0.62f to 0.9f, 0.86f to 1.1f)) {
+        person(Offset(w * x, h * (0.93f + scale * 0.03f)), h * 0.34f * scale, Color.White.copy(alpha = 0.22f))
+    }
+}
+
+/** A figure standing with its feet at [feet], [height] tall. */
+private fun DrawScope.person(feet: Offset, height: Float, colour: Color) {
+    val head = height * 0.18f
+    drawCircle(colour, head / 2, Offset(feet.x, feet.y - height + head / 2))
+    val body = height - head * 1.1f
+    drawRoundRect(colour, Offset(feet.x - height * 0.13f, feet.y - body), Size(height * 0.26f, body), CornerRadius(height * 0.12f))
+}
+
+/** A still dusk: a crescent moon, dark hills and a road with no lights on it. */
+private fun DrawScope.dusk() {
+    val w = size.width
+    val h = size.height
+    drawRect(Brush.verticalGradient(listOf(Color(0xFF0A1030), Color(0xFF2A2D5C), Color(0xFF6E4B6F), Color(0xFFC07A5C)), endY = h * 0.85f))
+    val moon = Offset(w * 0.24f, h * 0.26f)
+    val r = h * 0.11f
+    // The full disc less a slightly smaller one beside it, so the sky shows through the cut.
+    val crescent = Path.combine(
+        PathOperation.Difference,
+        Path().apply { addOval(Rect(moon, r)) },
+        Path().apply { addOval(Rect(moon + Offset(r * 0.45f, -r * 0.2f), r * 0.92f)) },
+    )
+    drawPath(crescent, Color(0xFFF4EBCB))
+    ground()
+    val road = Path().apply {
+        moveTo(w * 0.30f, h)
+        cubicTo(w * 0.42f, h * 0.92f, w * 0.70f, h * 0.90f, w * 0.60f, h * 0.84f)
+        cubicTo(w * 0.55f, h * 0.81f, w * 0.64f, h * 0.79f, w * 0.68f, h * 0.78f)
+        lineTo(w * 0.69f, h * 0.78f)
+        cubicTo(w * 0.67f, h * 0.80f, w * 0.60f, h * 0.82f, w * 0.66f, h * 0.85f)
+        cubicTo(w * 0.80f, h * 0.91f, w * 0.62f, h * 0.95f, w * 0.52f, h)
+        close()
+    }
+    drawPath(road, Color(0xFF262833))
 }
 
 /** The edges of a strip of film, with sprocket holes, along the top and bottom. */

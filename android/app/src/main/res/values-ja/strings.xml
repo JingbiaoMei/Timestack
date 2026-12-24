@@ -1,0 +1,296 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Timestack's words in Japanese. See values/strings.xml for the notes for translators.
+  Terms: stack = 合成 (to stack = 合成する), time lapse = タイムラプス, photo (input) = 写真,
+  picture (result) = 画像, frame = コマ, Trails = 比較明合成, Comet trails = 彗星風の光跡,
+  Average = 加算平均, Without passers-by = 通行人を消す, Darkest = 比較暗合成, Plain = 通常.
+-->
+<resources>
+
+    <!-- Common -->
+    <string name="back">戻る</string>
+    <string name="close">閉じる</string>
+    <string name="ok">OK</string>
+    <string name="cancel">キャンセル</string>
+    <string name="next">次へ</string>
+    <string name="share">共有</string>
+    <string name="settings">設定</string>
+    <string name="not_finished">未完了</string>
+    <!-- A count of photos, used inside other sentences: "Trails · 24 photos". -->
+    <plurals name="photos">
+        <item quantity="other">%d枚</item>
+    </plurals>
+    <!-- Durations, short: "45 s", "3 min", "3 min 20 s". -->
+    <string name="duration_seconds">%d秒</string>
+    <string name="duration_minutes">%d分</string>
+    <string name="duration_minutes_seconds">%1$d分%2$d秒</string>
+    <!-- How long is left: %s is a duration such as "3 min". -->
+    <string name="about_left">残り約%s</string>
+    <!-- Photos done so far, out of the total. -->
+    <plurals name="done_of_photos">
+        <item quantity="other">%1$d / %2$d枚</item>
+    </plurals>
+    <string name="comparing_photos">写真を比較中</string>
+    <!-- Comparing the photos, and how far it has got, such as "40%". -->
+    <string name="comparing_percent">写真を比較中 · %d%%</string>
+    <string name="carries_on">画面をオフにしても、ほかのアプリに切り替えても処理は続きます。</string>
+    <string name="two_sentences">%1$s%2$s</string>
+
+    <!-- What is made: the kinds of stack, each a title and a description. -->
+    <string name="kind_trails">比較明合成</string>
+    <string name="kind_trails_text">各ピクセルのいちばん明るい値を残すので、星や車のライト、飛行機など、動いて光るものが光跡を描きます。花火や雷は積み重なります。</string>
+    <string name="kind_comet">彗星風の光跡</string>
+    <string name="kind_comet_text">彗星のように、光源の後ろでだんだん薄れていく光跡です。</string>
+    <string name="kind_average">加算平均</string>
+    <string name="kind_average_text">すべての写真の平均です。ノイズが減り、水は絹のように、雲はなめらかになります。通り過ぎる人は、うっすらとした幽霊のようにぼやけます。</string>
+    <!-- A picture of the scene with the people, cars and anything else passing through it left out. -->
+    <string name="kind_median">通行人を消す</string>
+    <!-- %d is the most photos it takes (256). -->
+    <string name="kind_median_text">大半の写真に写っているものを残すので、通り過ぎる人や車などが消えます。最大%d枚まで。10枚以上がおすすめです。</string>
+    <string name="kind_darkest">比較暗合成</string>
+    <string name="kind_darkest_text">各ピクセルのいちばん暗い値を残します。車のライトや飛行機など、通り過ぎる光は消え、各写真の影が積み重なります。</string>
+
+    <!-- Styles of time lapse. -->
+    <string name="style_plain">通常</string>
+    <string name="style_plain_text">写真をそのまま、1枚を1コマにします。</string>
+    <string name="style_comet_text">動いて光るものが、薄れていく尾を後ろに引きます。</string>
+    <string name="style_trails">比較明合成を重ねていく</string>
+    <string name="style_trails_text">光跡が1枚ずつ伸びていき、動画は完成した画像で終わります。</string>
+    <string name="style_average">加算平均を重ねていく</string>
+    <string name="style_average_text">その時点までの写真の平均です。ノイズが薄れ、動くものはぼやけていきます。</string>
+    <string name="style_darkest">比較暗合成を重ねていく</string>
+    <string name="style_darkest_text">その時点までの写真でいちばん暗い値です。通り過ぎる光は消えていき、影が積み重なります。</string>
+
+    <!-- Titles of what was made, in the list and elsewhere. -->
+    <string name="title_time_lapse">タイムラプス</string>
+    <string name="title_comet_time_lapse">彗星風タイムラプス</string>
+    <string name="title_trails_time_lapse">比較明合成タイムラプス</string>
+    <!-- A stack and a time lapse made together: %s is the kind of stack, such as "Trails". -->
+    <string name="title_both">%s + タイムラプス</string>
+
+    <!-- Home screen -->
+    <string name="home_stack">合成</string>
+    <string name="home_stack_text">たくさんの写真を1枚の画像に</string>
+    <string name="home_time_lapse">タイムラプス</string>
+    <string name="home_time_lapse_text">写真を動画に</string>
+    <string name="home_both">合成とタイムラプス</string>
+    <string name="home_both_text">同じ写真から画像と動画を</string>
+    <string name="home_empty">作ったものはここに表示されます。</string>
+    <string name="home_recent">最近</string>
+    <!-- What is being made, and that it is being saved: "Trails: saving". -->
+    <string name="home_running_saving">%s：保存中</string>
+    <string name="home_watch">見る</string>
+    <string name="unfinished_stack">未完了の合成</string>
+    <string name="unfinished_time_lapse">未完了のタイムラプス</string>
+    <string name="unfinished_both">未完了の合成とタイムラプス</string>
+    <!-- %1$s is what was being made ("Trails"), %2$s the photos ("24 photos"). -->
+    <string name="unfinished_stopped">%1$s、%2$s：完了する前にアプリが停止しました。</string>
+    <string name="unfinished_stopped_video">%1$s、%2$s：完了する前にアプリが停止しました。動画は一度に作るため、最初からやり直します。</string>
+    <!-- %3$d is how many photos were done. -->
+    <string name="unfinished_done">%1$s、%2$s：アプリが停止した時点で%3$d枚が完了していました。</string>
+    <string name="start_again">やり直す</string>
+    <string name="carry_on">再開</string>
+    <string name="discard">破棄</string>
+    <string name="with_video">動画付き</string>
+
+    <!-- Making something new: the steps. -->
+    <string name="new_stack">新しい合成</string>
+    <string name="new_time_lapse">新しいタイムラプス</string>
+    <string name="new_both">新しい合成とタイムラプス</string>
+    <string name="step_photos">写真</string>
+    <!-- The step where the kind of stack is chosen. -->
+    <string name="step_stack">合成</string>
+    <string name="step_save">保存</string>
+    <!-- The step where the style of time lapse is chosen. -->
+    <string name="step_style">スタイル</string>
+    <string name="step_video">動画</string>
+    <string name="make_time_lapse">タイムラプスを作成</string>
+    <string name="make_both">両方を作成</string>
+    <!-- The button that starts stacking. -->
+    <plurals name="stack_photos">
+        <item quantity="other">%d枚を合成</item>
+    </plurals>
+    <string name="keep_at_least_2">写真を2枚以上残してください</string>
+    <!-- The button, when more photos are chosen than Without passers-by takes. -->
+    <string name="up_to_photos_for_this">この合成は最大%d枚まで</string>
+    <string name="reading_folder">フォルダを読み込み中…</string>
+    <string name="choose_photos">写真を選択</string>
+    <string name="choose_photos_text">三脚で続けて撮ったJPEGの連続写真です。ファイル名の順に使われ、読み込むだけなので、写真そのものが変更されることはありません。</string>
+    <string name="a_folder">フォルダ</string>
+    <string name="a_folder_text">フォルダ内のすべてのJPEGです。たとえば、カードリーダーでつないだカメラのメモリーカードのDCIMフォルダ。</string>
+    <string name="some_photos">個別の写真</string>
+    <string name="some_photos_text">写真を1枚ずつ、または範囲で選びます。</string>
+    <string name="folder_no_jpegs">そのフォルダにはJPEGがありません。今のところ合成できるのはJPEGだけです。</string>
+    <!-- The first and last photo's names: "DSC0001.JPG to DSC0300.JPG". -->
+    <string name="first_to_last">%1$s 〜 %2$s</string>
+    <string name="choose_again">選び直す</string>
+    <plurals name="other_files_left_out">
+        <item quantity="other">フォルダ内のほかのファイル%d個は除外されます。今のところ合成できるのはJPEGだけです。</item>
+    </plurals>
+    <string name="tap_to_leave_out">写真をタップすると除外できます。懐中電灯の光が入ったり、三脚にぶつかったりして失敗した写真などに。</string>
+    <plurals name="left_out">
+        <item quantity="other">%d枚を除外</item>
+    </plurals>
+    <string name="keep_all">すべて残す</string>
+    <string name="keep_this_photo">この写真を残す</string>
+    <string name="leave_this_photo_out">この写真を除外</string>
+    <string name="left_out_mark">除外</string>
+    <string name="what_to_make">作るもの</string>
+    <string name="style">スタイル</string>
+    <!-- Under Without passers-by, when more photos are chosen than it takes. -->
+    <plurals name="median_too_many">
+        <item quantity="other">%d枚選ばれています。いくつか除外するか、選ぶ枚数を減らしてください。</item>
+    </plurals>
+    <!-- Comet trails: how many photos a trail takes to fade. -->
+    <plurals name="trails_fade_over">
+        <item quantity="other">光跡が%d枚かけて薄れる</item>
+    </plurals>
+    <plurals name="longer_trails">
+        <item quantity="other">長い光跡は枚数の多い連続写真に向いています。選んでいるのは%d枚です。</item>
+    </plurals>
+    <string name="picture">画像</string>
+    <string name="save_as">保存形式</string>
+    <string name="jpeg_text">表示や共有に。1枚目の写真のカメラ、レンズ、撮影日時、撮影場所の情報を残します。</string>
+    <string name="tiff">16-bit TIFF</string>
+    <string name="best_for_average">平均系の合成に最適</string>
+    <string name="tiff_text">Lightroomなどでさらに編集するときに。ファイルが大きく、ほとんどのギャラリーアプリでは表示できません。</string>
+    <string name="video">動画</string>
+    <string name="plain_time_lapse">通常のタイムラプス</string>
+    <string name="plain_only">すべての写真がそろうまで画像が決まらないため、重ねていく様子は表示できません。</string>
+    <!-- %1$s is the kind ("Trails"), %2$s the photos ("24 photos"). -->
+    <string name="save_summary_jpeg">%1$s：%2$s。Pictures/TimestackにJPEGで保存します。</string>
+    <string name="save_summary_tiff">%1$s：%2$s。Pictures/Timestackに16-bit TIFFで保存します。</string>
+    <!-- %3$s is the video, such as "a 4K video at 30 fps in Movies/Timestack". -->
+    <string name="save_summary_jpeg_video">%1$s：%2$s。Pictures/TimestackにJPEG、%3$sを保存します。</string>
+    <string name="save_summary_tiff_video">%1$s：%2$s。Pictures/Timestackに16-bit TIFF、%3$sを保存します。</string>
+    <!-- Inside the sentences above: %1$s is 4K or HD, %2$d the frames per second. -->
+    <string name="video_summary">Movies/Timestackに%1$s・%2$d fpsの動画</string>
+    <!-- The same, as a sentence of its own. -->
+    <string name="video_summary_sentence">Movies/Timestackに%1$s・%2$d fpsの動画を保存します。</string>
+    <string name="size">サイズ</string>
+    <string name="size_hd">HD (1080p)</string>
+    <string name="frames_per_second">フレームレート</string>
+    <string name="fps">%d fps</string>
+    <!-- %1$d photos, %2$.1f seconds of video. -->
+    <plurals name="video_length">
+        <item quantity="other">1枚を1コマとして、%1$d枚で%2$.1f秒です。</item>
+    </plurals>
+    <!-- The same, then the finished picture for %3$d seconds. -->
+    <plurals name="video_length_hold">
+        <item quantity="other">1枚を1コマとして、%1$d枚で%2$.1f秒。そのあと完成した画像を%3$d秒表示します。</item>
+    </plurals>
+    <string name="video_one_go">動画は一度に作るため、Androidがアプリを停止すると最初からやり直します。</string>
+    <string name="chosen">選択中</string>
+
+    <!-- While it is being made -->
+    <string name="video_so_far">ここまでの動画</string>
+    <string name="stack_so_far">ここまでの合成</string>
+    <string name="reading_first_photos">最初の写真を読み込み中…</string>
+    <string name="back_to_list">一覧に戻る（処理は続きます）</string>
+    <string name="saving">保存中</string>
+    <string name="saving_result">結果を保存中…</string>
+    <!-- A percentage: "40%". -->
+    <string name="percent">%d%%</string>
+    <plurals name="skipped">
+        <item quantity="other">%d枚をスキップしました。</item>
+    </plurals>
+    <string name="carries_on_short">画面オフやほかのアプリの使用中も続きます。</string>
+    <string name="stop_time_lapse">タイムラプスを中止しますか？</string>
+    <string name="stop_stacking">合成を中止しますか？</string>
+    <string name="stop_text">ここまでの結果は破棄されます。写真そのものは変更されません。</string>
+    <string name="stop">中止</string>
+    <string name="keep_going">続ける</string>
+
+    <!-- A finished stack or time lapse -->
+    <string name="cannot_show">この画像は表示できません。</string>
+    <string name="play">再生</string>
+    <string name="open">開く</string>
+    <string name="delete">削除</string>
+    <!-- Where the video is: %s is a folder and file name. -->
+    <string name="video_location">動画：%s</string>
+    <string name="tiff_preview">プレビューを表示しています。ほとんどのギャラリーアプリは16-bit TIFFを表示できません。Lightroomなどの編集アプリで開いてください。</string>
+    <plurals name="photos_skipped">
+        <item quantity="other">%d枚をスキップ</item>
+    </plurals>
+    <plurals name="photos_skipped_show">
+        <item quantity="other">%d枚をスキップ（表示）</item>
+    </plurals>
+    <plurals name="and_more">
+        <item quantity="other">ほか%d枚</item>
+    </plurals>
+    <!-- Comet trails: %1$s is the title, %2$s the photos a trail fades over ("30 photos"). -->
+    <string name="summary_fading">%1$s、%2$sかけて薄れる</string>
+    <!-- After the photos ("24 photos"): the time lapse's length, then with its frame rate. -->
+    <string name="summary_time_lapse">%1$s、%2$.1f秒</string>
+    <string name="summary_time_lapse_fps">%1$s、%2$.1f秒（%3$d fps）</string>
+    <!-- The same for a video made beside a picture. -->
+    <string name="summary_video">%1$s、%2$.1f秒の動画</string>
+    <string name="summary_video_fps">%1$s、%2$.1f秒の動画（%3$d fps）</string>
+    <!-- How long it took: %s is a duration. -->
+    <string name="made_in">%sで作成</string>
+    <string name="no_app_opens">このファイルを開けるアプリがこのスマートフォンにありません。</string>
+
+    <!-- Settings -->
+    <string name="appearance">外観</string>
+    <string name="theme_system">スマートフォンに合わせる</string>
+    <string name="theme_light">ライト</string>
+    <string name="theme_dark">ダーク</string>
+    <string name="theme_text">暗さに慣れた目には、ダークのほうが負担が少なくなります。画像はいつも黒の背景に表示されます。</string>
+    <string name="language">言語</string>
+    <string name="language_change">変更</string>
+    <string name="language_text">ほかの言語を選ばない限り、Timestackはスマートフォンの言語に合わせます。</string>
+    <string name="where_saved">合成の保存先</string>
+    <string name="where_saved_text">画像はPictures/Timestack、動画はMovies/Timestackに、1枚目の写真の名前で保存されます。</string>
+    <string name="deleting_text">ここで合成を削除すると、その画像と動画がスマートフォンから削除されます。元になった写真は読み込むだけです。</string>
+    <string name="privacy">プライバシー</string>
+    <string name="privacy_text">すべてこのスマートフォンの中にとどまります。Timestackはインターネットに接続せず、アカウントも使いません。</string>
+    <string name="phone_test">スマートフォンのテスト</string>
+    <string name="phone_test_text">このスマートフォンが合成にどこまで使えるかを測ります：速度、発熱、ストレージ、カメラでできること。英語のみです。</string>
+    <string name="about">このアプリについて</string>
+    <!-- %s is the app's version. -->
+    <string name="about_version">Timestack %s</string>
+    <!-- %s is the version of the app's engine. -->
+    <string name="about_engine">エンジン %s</string>
+    <string name="about_source">オープンソース（MIT）：github.com/JingbiaoMei/Timestack</string>
+
+    <!-- The notification -->
+    <string name="channel_name">合成</string>
+    <string name="channel_text">写真の合成の進行状況と結果</string>
+    <string name="notify_stacking">写真を合成中</string>
+    <string name="notify_time_lapse">タイムラプスを作成中</string>
+    <string name="notify_both">合成とタイムラプスを作成中</string>
+    <!-- Photos done of all the photos: "12 of 300". -->
+    <string name="notify_done_of">%1$d / %2$d</string>
+    <string name="notify_starting">開始しています</string>
+    <!-- %s is a folder and file name. -->
+    <string name="notify_saved">保存しました：%s</string>
+    <!-- %1$s is what was made ("Trails"), %2$s the photos ("24 photos"). -->
+    <string name="notify_made">%1$s、%2$s</string>
+    <!-- The same, and where the video is (a folder and file name). -->
+    <string name="notify_made_video">%1$s、%2$s。動画：%3$s</string>
+
+    <!-- When something goes wrong. Messages from the engine itself stay in English. -->
+    <string name="nothing_to_stack">合成するものがありません。</string>
+    <!-- %1$s is the kind (Without passers-by), %2$d the most photos it takes, %3$d the photos chosen. -->
+    <plurals name="too_many_photos">
+        <item quantity="other">「%1$s」で使えるのは最大%2$d枚です。選ばれたのは%3$d枚です。</item>
+    </plurals>
+    <string name="unknown_mode">不明な合成の種類です：%s。</string>
+    <!-- %1$s is the kind (Without passers-by); %2$.1f the gigabytes it needs, %3$.1f those free. -->
+    <string name="no_room">「%1$s」は処理中にすべての写真を非圧縮で保持するため、あと%2$.1f GB必要ですが、スマートフォンの空き容量は%3$.1f GBです。空き容量を増やすか、写真の枚数を減らしてください。</string>
+    <!-- %s says why, in a sentence. -->
+    <string name="video_failed">動画を作成できませんでした。%s</string>
+    <string name="no_video">動画はありません。%s</string>
+    <string name="none_stacked">どの写真も合成できませんでした。</string>
+    <!-- %1$s is the first photo that could not be stacked, %2$s why. -->
+    <string name="none_stacked_because">どの写真も合成できませんでした。%1$s：%2$s</string>
+    <!-- %1$d x %2$d is a video size in pixels, %3$d its frames per second. -->
+    <string name="cannot_encode">このスマートフォンでは%1$d×%2$d・%3$d fpsの動画をエンコードできません。</string>
+    <!-- The video had to be smaller than asked: its size, then the size asked for and the frame rate. -->
+    <string name="video_smaller">動画は%1$d×%2$dになりました。このスマートフォンでは%3$d×%4$d・%5$d fpsをエンコードできません。</string>
+    <string name="gallery_refused_picture">ギャラリーが画像を受け付けませんでした。</string>
+    <string name="gallery_refused_video">ギャラリーが動画を受け付けませんでした。</string>
+    <string name="could_not_open">開けませんでした。</string>
+    <!-- %s is Android's own message. -->
+    <string name="service_refused">Androidがバックグラウンドで合成を開始しませんでした：%s</string>
+</resources>

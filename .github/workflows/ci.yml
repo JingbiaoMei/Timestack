@@ -26,6 +26,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+      - name: Translations
+        run: python3 scripts/check_strings.py
       - uses: actions/setup-java@v6
         with:
           distribution: temurin

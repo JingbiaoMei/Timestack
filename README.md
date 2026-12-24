@@ -3,11 +3,12 @@
 (Called NightStack until 2026-12-22.)
 
 Photo stacking and time lapses on an Android phone, made for the night: trails of stars or lights,
-averages that cut noise and smooth water and clouds, time lapses, and next, nightscapes from raw
-files. From your camera's files or the phone's own photos.
+averages that cut noise and smooth water and clouds, scenes without the people walking through
+them, time lapses, and next, nightscapes from raw files. From your camera's files or the phone's own photos.
 
 **Status: v1 done, v2 started.** The app stacks a sequence of JPEGs into **trails** (of stars,
-car lights or planes), **comet trails** or an **average**, saved as a JPEG or a 16-bit TIFF in
+car lights or planes), **comet trails**, an **average**, a picture **without passers-by** or the
+**darkest** value of each pixel, saved as a JPEG or a 16-bit TIFF in
 Pictures/Timestack, or makes a **time lapse** video of them in Movies/Timestack, or both at once. It also keeps
 the step 0 **phone test**, which measures what a phone can do; results from a OnePlus 15 and a Galaxy
 S22 Ultra are in [docs/plan.md](docs/plan.md#measured-speeds). The engine for v2 (nightscapes from
@@ -17,10 +18,10 @@ raw files) runs on a desktop so far.
 
 1. **Step 0 (done): the phone test.** It times the hard parts on your phone and reports what the
    cameras allow.
-2. **v1 (done): stacking JPEGs.** Trails, comet trails and an average from a folder of JPEGs,
-   saved as a JPEG or 16-bit TIFF, and time lapses: plain, with comet trails, or with the trails
-   building up, alone or beside the picture. Tested on a OnePlus 15 and a Galaxy S22 Ultra. Next: more kinds of stack (darkest
-   value, and an average that removes people passing through) and other languages.
+2. **v1 (done): stacking JPEGs.** Trails, comet trails, an average, without passers-by and darkest
+   from a folder of JPEGs, saved as a JPEG or 16-bit TIFF, and time lapses: plain, with comet
+   trails, or with the trails building up, alone or beside the picture, in ten languages. Tested on
+   a OnePlus 15 and a Galaxy S22 Ultra.
 3. **v2 (now): nightscapes from raw files.** The sky is aligned on the stars and the foreground is
    kept sharp, using a sky mask. The result is a 16-bit TIFF or DNG. The engine (star finding,
    matching, stacking in strips) runs on a desktop; the app and the sky mask come next.
@@ -41,13 +42,17 @@ The reasoning behind the plan is in [docs/plan.md](docs/plan.md).
    1. **Photos:** choose **A folder** (every JPEG in it, in name order) or **Some photos**. The photos
       show as small pictures; tap one to leave it out, for example one spoiled by a torch.
    2. For a stack (or both), what to make: **Trails** (the brightest value of each pixel), **Comet
-      trails** (trails that fade, over a chosen number of photos) or **Average**. For a time lapse,
+      trails** (trails that fade, over a chosen number of photos), **Average**, **Without
+      passers-by** (what most of the photos show at each pixel, so people and cars passing through
+      disappear; up to 256 photos) or **Darkest** (the darkest value of each pixel, so passing
+      lights disappear). For a time lapse,
       the style: **Plain** (each photo as it is), **Comet trails** (moving lights drag a fading tail), or
       **Trails building up** (the trails draw themselves, and the video ends on the finished
       picture for 2 s).
    3. For a stack, **JPEG** or **16-bit TIFF**. For a time lapse, 4K or HD at 24, 30 or 60 frames a
       second, one photo per frame. For both, the picture's format, and a video that is a **plain
-      time lapse** or shows the stack building up (the trails, comet trails or average).
+      time lapse** or shows the stack building up (the trails, comet trails, average or darkest;
+      without passers-by is only known once every photo is in, so its video is always plain).
 
    The choices are remembered for next time.
 3. Tap **Stack**, **Make the time lapse** or **Make both**. The result fills the screen as it
@@ -62,10 +67,23 @@ The reasoning behind the plan is in [docs/plan.md](docs/plan.md).
 The app follows the phone's light or dark theme; **Settings → Appearance** can keep it light or dark.
 Pictures are always shown on black.
 
-The picture is saved in **Pictures/Timestack**, named after the first photo (for example
-`DSC06943_trails_300.jpg`). A JPEG keeps the first photo's camera, lens, settings, time and
-place. A video is saved in **Movies/Timestack** in the same way (`DSC06943_timelapse_300.mp4` for a
-plain time lapse, or `_comet_`, `_trails_` or `_average_` for one of the stack).
+The app speaks English, Simplified and Traditional Chinese, Japanese, Korean, Spanish, Portuguese,
+French, German and Russian, following the phone's language. On Android 13 and later, **Settings →
+Language → Change** picks another for Timestack alone. The phone test stays in English, and so do
+messages from the engine itself (for example why a photo was skipped). The words are in
+`android/app/src/main/res/values*/strings.xml`; the English file has notes for translators, and
+`scripts/check_strings.py` checks every translation against it.
+
+The picture is saved in **Pictures/Timestack**, named after the first photo and the kind
+(`DSC06943_trails_300.jpg`, or `_comet_`, `_average_`, `_clean_` without passers-by, `_darkest_`).
+A JPEG keeps the first photo's camera, lens, settings, time and place. A video is saved in
+**Movies/Timestack** in the same way (`DSC06943_timelapse_300.mp4` for a plain time lapse, or
+`_comet_`, `_trails_`, `_average_` or `_darkest_` for one of the stack).
+
+Without passers-by needs every photo at once: while the photos are read, the app keeps each one,
+uncompressed, in its own folder (a 50 MP photo takes 150 MB; it checks there is room first) and shows
+their average. Then it compares them all, a strip of the picture at a time ("Comparing the photos"),
+and deletes what it kept. On a OnePlus 15, 24 photos of 38 MP took 12 s, 8 s of it comparing.
 
 A photo that cannot be read, or has a different size from the first, is skipped and listed. On a
 OnePlus 15, 60 photos of 51 MP stack in about 6 s (8 s with a 4K video), and in 7 s with the phone
@@ -100,7 +118,7 @@ With the phone connected over USB or wireless debugging, and unlocked:
 ```bash
 scripts/build_android.sh
 scripts/phone_test.sh [--heat 300] DSC00001.ARW DSC00001.JPG phone.dng
-scripts/phone_stack.sh [--mode lighten|comet|mean|latest] [--format jpeg|tiff] [--video 4k|hd] [--plain] [--time-lapse] DSC*.jpg
+scripts/phone_stack.sh [--mode lighten|comet|mean|median|darken|latest] [--format jpeg|tiff] [--video 4k|hd] [--plain] [--time-lapse] DSC*.jpg
 ```
 
 `phone_test.sh` installs the APK and copies the files into the app's folder
@@ -162,6 +180,7 @@ scripts/bench_desktop.sh FILE…   # the phone test's timings on this computer, 
 scripts/build_android.sh         # APK in android/app/build/outputs/apk/debug/
 scripts/phone_test.sh FILE…      # install and run the phone test on a connected phone (adb)
 scripts/phone_stack.sh FILE…     # stack JPEGs on a connected phone (adb)
+scripts/check_strings.py         # check the translations against the English words
 ```
 
 Gradle builds the Rust engine itself (task `cargoNdkBuild`), always optimised.

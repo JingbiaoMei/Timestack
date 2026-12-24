@@ -1,0 +1,283 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  French. Terms used throughout: stack = empilement / empiler, time lapse = timelapse (masculine),
+  Trails = Traînées lumineuses (a trail = une traînée), Comet trails = Traînées en comète, Average = Moyenne,
+  Without passers-by = Sans passants, Darkest = Plus sombre, Plain = Classique,
+  left out = exclu(e), skipped = ignoré(e), picture = image, frame = image (de la vidéo).
+-->
+<resources>
+
+    <!-- Common -->
+    <string name="back">Retour</string>
+    <string name="close">Fermer</string>
+    <string name="ok">OK</string>
+    <string name="cancel">Annuler</string>
+    <string name="next">Suivant</string>
+    <string name="share">Partager</string>
+    <string name="settings">Paramètres</string>
+    <string name="not_finished">Non terminé</string>
+    <plurals name="photos">
+        <item quantity="one">%d photo</item>
+        <item quantity="many">%d photos</item>
+        <item quantity="other">%d photos</item>
+    </plurals>
+    <string name="duration_seconds">%d s</string>
+    <string name="duration_minutes">%d min</string>
+    <string name="duration_minutes_seconds">%1$d min %2$d s</string>
+    <string name="about_left">il reste environ %s</string>
+    <plurals name="done_of_photos">
+        <item quantity="one">%1$d sur %2$d photo</item>
+        <item quantity="many">%1$d sur %2$d photos</item>
+        <item quantity="other">%1$d sur %2$d photos</item>
+    </plurals>
+    <string name="comparing_photos">Comparaison des photos</string>
+    <string name="comparing_percent">Comparaison des photos · %d %%</string>
+    <string name="carries_on">Cela continue écran éteint ou dans une autre appli.</string>
+    <string name="two_sentences">%1$s %2$s</string>
+
+    <!-- The kinds of stack -->
+    <string name="kind_trails">Traînées lumineuses</string>
+    <string name="kind_trails_text">Garde la valeur la plus lumineuse de chaque pixel, si bien que tout ce qui bouge et brille laisse une traînée : étoiles, phares de voitures, avions. Feux d\'artifice et éclairs s\'additionnent.</string>
+    <string name="kind_comet">Traînées en comète</string>
+    <string name="kind_comet_text">Des traînées qui s\'estompent derrière ce qui les a tracées, comme des comètes.</string>
+    <string name="kind_average">Moyenne</string>
+    <string name="kind_average_text">La moyenne de toutes les photos : moins de bruit, une eau soyeuse et des nuages lisses. Les passants se fondent en fantômes à peine visibles.</string>
+    <string name="kind_median">Sans passants</string>
+    <string name="kind_median_text">Garde ce que montrent la plupart des photos, si bien que les gens, les voitures et tout ce qui ne fait que passer disparaissent. Jusqu\'à %d photos ; 10 ou plus donnent les meilleurs résultats.</string>
+    <string name="kind_darkest">Plus sombre</string>
+    <string name="kind_darkest_text">Garde la valeur la plus sombre de chaque pixel : les lumières de passage disparaissent, comme les phares de voitures et les avions, et les ombres de toutes les photos s\'additionnent.</string>
+
+    <!-- Styles of time lapse -->
+    <string name="style_plain">Classique</string>
+    <string name="style_plain_text">Chaque photo telle quelle, une par image.</string>
+    <string name="style_comet_text">Tout ce qui bouge et brille traîne derrière lui une queue qui s\'estompe.</string>
+    <string name="style_trails">Traînées progressives</string>
+    <string name="style_trails_text">Les traînées se dessinent photo après photo, et la vidéo se termine sur l\'image finale.</string>
+    <string name="style_average">Moyenne progressive</string>
+    <string name="style_average_text">La moyenne des photos jusqu\'ici : le bruit s\'estompe et ce qui bouge devient flou.</string>
+    <string name="style_darkest">Plus sombre progressif</string>
+    <string name="style_darkest_text">Le plus sombre des photos jusqu\'ici : les lumières de passage s\'estompent et les ombres s\'additionnent.</string>
+
+    <!-- Titles of what was made -->
+    <string name="title_time_lapse">Timelapse</string>
+    <string name="title_comet_time_lapse">Timelapse en comète</string>
+    <string name="title_trails_time_lapse">Timelapse de traînées</string>
+    <string name="title_both">%s + timelapse</string>
+
+    <!-- Home screen -->
+    <string name="home_stack">Empilement</string>
+    <string name="home_stack_text">Plusieurs photos en une seule image</string>
+    <string name="home_time_lapse">Timelapse</string>
+    <string name="home_time_lapse_text">Des photos en une vidéo</string>
+    <string name="home_both">Empilement et timelapse</string>
+    <string name="home_both_text">Une image et une vidéo à partir des mêmes photos</string>
+    <string name="home_empty">Ce que vous créez s\'affiche ici.</string>
+    <string name="home_recent">Récents</string>
+    <string name="home_running_saving">%s : enregistrement</string>
+    <string name="home_watch">Suivre</string>
+    <string name="unfinished_stack">Empilement inachevé</string>
+    <string name="unfinished_time_lapse">Timelapse inachevé</string>
+    <string name="unfinished_both">Empilement et timelapse inachevés</string>
+    <string name="unfinished_stopped">%1$s, %2$s : l\'appli a été arrêtée avant la fin.</string>
+    <string name="unfinished_stopped_video">%1$s, %2$s : l\'appli a été arrêtée avant la fin. Une vidéo se fait d\'une traite, elle repart donc du début.</string>
+    <string name="unfinished_done">%1$s, %2$s : l\'appli a été arrêtée après la photo %3$d.</string>
+    <string name="start_again">Recommencer</string>
+    <string name="carry_on">Reprendre</string>
+    <string name="discard">Abandonner</string>
+    <string name="with_video">Avec une vidéo</string>
+
+    <!-- Making something new -->
+    <string name="new_stack">Nouvel empilement</string>
+    <string name="new_time_lapse">Nouveau timelapse</string>
+    <string name="new_both">Nouvel empilement et timelapse</string>
+    <string name="step_photos">Photos</string>
+    <string name="step_stack">Empilement</string>
+    <string name="step_save">Enregistrer</string>
+    <string name="step_style">Style</string>
+    <string name="step_video">Vidéo</string>
+    <string name="make_time_lapse">Créer le timelapse</string>
+    <string name="make_both">Créer les deux</string>
+    <plurals name="stack_photos">
+        <item quantity="one">Empiler %d photo</item>
+        <item quantity="many">Empiler %d photos</item>
+        <item quantity="other">Empiler %d photos</item>
+    </plurals>
+    <string name="keep_at_least_2">Gardez au moins 2 photos</string>
+    <string name="up_to_photos_for_this">Jusqu\'à %d photos pour cet empilement</string>
+    <string name="reading_folder">Lecture du dossier…</string>
+    <string name="choose_photos">Choisir les photos</string>
+    <string name="choose_photos_text">Une série de JPEG pris sur trépied, l\'un après l\'autre. Ils sont utilisés par ordre de nom et seulement lus : les photos elles-mêmes ne sont jamais modifiées.</string>
+    <string name="a_folder">Un dossier</string>
+    <string name="a_folder_text">Tous les JPEG qu\'il contient, par exemple le dossier DCIM d\'une carte mémoire, via un lecteur de cartes.</string>
+    <string name="some_photos">Quelques photos</string>
+    <string name="some_photos_text">Choisissez les photos une par une, ou toute une plage.</string>
+    <string name="folder_no_jpegs">Ce dossier ne contient aucun JPEG : seuls les JPEG peuvent être empilés pour l\'instant.</string>
+    <string name="first_to_last">%1$s à %2$s</string>
+    <string name="choose_again">Choisir à nouveau</string>
+    <plurals name="other_files_left_out">
+        <item quantity="one">%d autre fichier du dossier est exclu : seuls les JPEG peuvent être empilés pour l\'instant.</item>
+        <item quantity="many">%d autres fichiers du dossier sont exclus : seuls les JPEG peuvent être empilés pour l\'instant.</item>
+        <item quantity="other">%d autres fichiers du dossier sont exclus : seuls les JPEG peuvent être empilés pour l\'instant.</item>
+    </plurals>
+    <string name="tap_to_leave_out">Appuyez sur une photo pour l\'exclure, par exemple une photo gâchée par une lampe torche ou un choc sur le trépied.</string>
+    <plurals name="left_out">
+        <item quantity="one">%d exclue</item>
+        <item quantity="many">%d exclues</item>
+        <item quantity="other">%d exclues</item>
+    </plurals>
+    <string name="keep_all">Tout garder</string>
+    <string name="keep_this_photo">Garder cette photo</string>
+    <string name="leave_this_photo_out">Exclure cette photo</string>
+    <string name="left_out_mark">Exclue</string>
+    <string name="what_to_make">Que créer</string>
+    <string name="style">Style</string>
+    <plurals name="median_too_many">
+        <item quantity="one">%d photo est choisie : excluez-en quelques-unes, ou choisissez-en moins.</item>
+        <item quantity="many">%d photos sont choisies : excluez-en quelques-unes, ou choisissez-en moins.</item>
+        <item quantity="other">%d photos sont choisies : excluez-en quelques-unes, ou choisissez-en moins.</item>
+    </plurals>
+    <plurals name="trails_fade_over">
+        <item quantity="one">Les traînées s\'estompent sur %d photo</item>
+        <item quantity="many">Les traînées s\'estompent sur %d photos</item>
+        <item quantity="other">Les traînées s\'estompent sur %d photos</item>
+    </plurals>
+    <plurals name="longer_trails">
+        <item quantity="one">Des traînées plus longues conviennent aux séquences plus longues : %d photo est choisie.</item>
+        <item quantity="many">Des traînées plus longues conviennent aux séquences plus longues : %d photos sont choisies.</item>
+        <item quantity="other">Des traînées plus longues conviennent aux séquences plus longues : %d photos sont choisies.</item>
+    </plurals>
+    <string name="picture">Image</string>
+    <string name="save_as">Enregistrer au format</string>
+    <string name="jpeg_text">Pour afficher et partager. Conserve l\'appareil, l\'objectif, la date et le lieu de la première photo.</string>
+    <string name="tiff">TIFF 16-bit</string>
+    <string name="best_for_average">Idéal pour une moyenne</string>
+    <string name="tiff_text">Pour retoucher ensuite, par exemple dans Lightroom. Fichiers volumineux ; la plupart des galeries ne peuvent pas les afficher.</string>
+    <string name="video">Vidéo</string>
+    <string name="plain_time_lapse">Timelapse classique</string>
+    <string name="plain_only">L\'image n\'est connue qu\'une fois toutes les photos prises en compte : elle ne peut donc pas être montrée progressivement.</string>
+    <string name="save_summary_jpeg">%1$s : %2$s, image enregistrée en JPEG dans Pictures/Timestack.</string>
+    <string name="save_summary_tiff">%1$s : %2$s, image enregistrée en TIFF 16-bit dans Pictures/Timestack.</string>
+    <string name="save_summary_jpeg_video">%1$s : %2$s, image enregistrée en JPEG dans Pictures/Timestack, et %3$s.</string>
+    <string name="save_summary_tiff_video">%1$s : %2$s, image enregistrée en TIFF 16-bit dans Pictures/Timestack, et %3$s.</string>
+    <string name="video_summary">une vidéo %1$s à %2$d fps dans Movies/Timestack</string>
+    <string name="video_summary_sentence">Une vidéo %1$s à %2$d fps dans Movies/Timestack.</string>
+    <string name="size">Définition</string>
+    <string name="size_hd">HD (1080p)</string>
+    <string name="frames_per_second">Images par seconde</string>
+    <string name="fps">%d fps</string>
+    <plurals name="video_length">
+        <item quantity="one">Une photo par image : %1$d photo donne %2$.1f s.</item>
+        <item quantity="many">Une photo par image : %1$d photos donnent %2$.1f s.</item>
+        <item quantity="other">Une photo par image : %1$d photos donnent %2$.1f s.</item>
+    </plurals>
+    <plurals name="video_length_hold">
+        <item quantity="one">Une photo par image : %1$d photo donne %2$.1f s, puis l\'image finale pendant %3$d s.</item>
+        <item quantity="many">Une photo par image : %1$d photos donnent %2$.1f s, puis l\'image finale pendant %3$d s.</item>
+        <item quantity="other">Une photo par image : %1$d photos donnent %2$.1f s, puis l\'image finale pendant %3$d s.</item>
+    </plurals>
+    <string name="video_one_go">Une vidéo se fait d\'une traite : si Android arrête l\'appli, elle repart du début.</string>
+    <string name="chosen">Choisi</string>
+
+    <!-- While it is being made -->
+    <string name="video_so_far">La vidéo jusqu\'ici</string>
+    <string name="stack_so_far">L\'empilement jusqu\'ici</string>
+    <string name="reading_first_photos">Lecture des premières photos…</string>
+    <string name="back_to_list">Retour à la liste (cela continue)</string>
+    <string name="saving">Enregistrement</string>
+    <string name="saving_result">Enregistrement du résultat…</string>
+    <string name="percent">%d %%</string>
+    <plurals name="skipped">
+        <item quantity="one">%d ignorée.</item>
+        <item quantity="many">%d ignorées.</item>
+        <item quantity="other">%d ignorées.</item>
+    </plurals>
+    <string name="carries_on_short">Continue écran éteint ou dans une autre appli.</string>
+    <string name="stop_time_lapse">Arrêter le timelapse ?</string>
+    <string name="stop_stacking">Arrêter l\'empilement ?</string>
+    <string name="stop_text">Ce qui est déjà fait sera perdu. Les photos elles-mêmes ne sont pas touchées.</string>
+    <string name="stop">Arrêter</string>
+    <string name="keep_going">Continuer</string>
+
+    <!-- A finished stack or time lapse -->
+    <string name="cannot_show">Impossible d\'afficher cette image.</string>
+    <string name="play">Lire</string>
+    <string name="open">Ouvrir</string>
+    <string name="delete">Supprimer</string>
+    <string name="video_location">Vidéo : %s</string>
+    <string name="tiff_preview">Affichage à partir d\'un aperçu : la plupart des galeries ne peuvent pas afficher un TIFF 16-bit. Ouvrez-le dans un logiciel de retouche comme Lightroom.</string>
+    <plurals name="photos_skipped">
+        <item quantity="one">%d photo ignorée</item>
+        <item quantity="many">%d photos ignorées</item>
+        <item quantity="other">%d photos ignorées</item>
+    </plurals>
+    <plurals name="photos_skipped_show">
+        <item quantity="one">%d photo ignorée (afficher)</item>
+        <item quantity="many">%d photos ignorées (afficher)</item>
+        <item quantity="other">%d photos ignorées (afficher)</item>
+    </plurals>
+    <plurals name="and_more">
+        <item quantity="one">et %d autre</item>
+        <item quantity="many">et %d autres</item>
+        <item quantity="other">et %d autres</item>
+    </plurals>
+    <string name="summary_fading">%1$s, qui s\'estompe sur %2$s</string>
+    <string name="summary_time_lapse">%1$s, %2$.1f s</string>
+    <string name="summary_time_lapse_fps">%1$s, %2$.1f s à %3$d fps</string>
+    <string name="summary_video">%1$s, une vidéo de %2$.1f s</string>
+    <string name="summary_video_fps">%1$s, une vidéo de %2$.1f s à %3$d fps</string>
+    <string name="made_in">créé en %s</string>
+    <string name="no_app_opens">Aucune appli de ce téléphone ne peut ouvrir ce fichier.</string>
+
+    <!-- Settings -->
+    <string name="appearance">Apparence</string>
+    <string name="theme_system">Comme le téléphone</string>
+    <string name="theme_light">Clair</string>
+    <string name="theme_dark">Sombre</string>
+    <string name="theme_text">Le thème sombre ménage les yeux habitués à l\'obscurité. Les images sont toujours affichées sur fond noir.</string>
+    <string name="language">Langue</string>
+    <string name="language_change">Modifier</string>
+    <string name="language_text">Timestack suit la langue du téléphone, sauf si vous lui en choisissez une autre.</string>
+    <string name="where_saved">Où sont enregistrés les empilements</string>
+    <string name="where_saved_text">Les images dans Pictures/Timestack, les vidéos dans Movies/Timestack, nommées d\'après la première photo.</string>
+    <string name="deleting_text">Supprimer un empilement ici supprime son image et sa vidéo du téléphone. Les photos qui ont servi à le créer sont seulement lues.</string>
+    <string name="privacy">Confidentialité</string>
+    <string name="privacy_text">Tout reste sur ce téléphone. Timestack n\'a pas accès à Internet et n\'utilise aucun compte.</string>
+    <string name="phone_test">Test du téléphone</string>
+    <string name="phone_test_text">Mesure ce que ce téléphone peut faire pour l\'empilement : vitesse, chauffe, stockage et possibilités de ses appareils photo. En anglais uniquement.</string>
+    <string name="about">À propos</string>
+    <string name="about_version">Timestack %s</string>
+    <string name="about_engine">Moteur %s</string>
+    <string name="about_source">Open source (MIT) : github.com/JingbiaoMei/Timestack</string>
+
+    <!-- The notification -->
+    <string name="channel_name">Empilement</string>
+    <string name="channel_text">Progression et résultats de l\'empilement des photos</string>
+    <string name="notify_stacking">Empilement des photos</string>
+    <string name="notify_time_lapse">Création d\'un timelapse</string>
+    <string name="notify_both">Création d\'un empilement et d\'un timelapse</string>
+    <string name="notify_done_of">%1$d sur %2$d</string>
+    <string name="notify_starting">Démarrage</string>
+    <string name="notify_saved">Enregistré : %s</string>
+    <string name="notify_made">%1$s, %2$s</string>
+    <string name="notify_made_video">%1$s, %2$s. Vidéo : %3$s</string>
+
+    <!-- When something goes wrong -->
+    <string name="nothing_to_stack">Il n\'y a rien à empiler.</string>
+    <plurals name="too_many_photos">
+        <item quantity="one">%1$s accepte jusqu\'à %2$d photos ; %3$d a été choisie.</item>
+        <item quantity="many">%1$s accepte jusqu\'à %2$d photos ; %3$d ont été choisies.</item>
+        <item quantity="other">%1$s accepte jusqu\'à %2$d photos ; %3$d ont été choisies.</item>
+    </plurals>
+    <string name="unknown_mode">Type d\'empilement inconnu : %s.</string>
+    <string name="no_room">%1$s conserve chaque photo non compressée pendant le traitement : il faut %2$.1f GB de plus, et le téléphone dispose de %3$.1f GB libres. Libérez de l\'espace, ou choisissez moins de photos.</string>
+    <string name="video_failed">Impossible de créer la vidéo. %s</string>
+    <string name="no_video">Pas de vidéo. %s</string>
+    <string name="none_stacked">Aucune photo n\'a pu être empilée.</string>
+    <string name="none_stacked_because">Aucune photo n\'a pu être empilée. %1$s : %2$s</string>
+    <string name="cannot_encode">Ce téléphone ne peut pas encoder de vidéo %1$d×%2$d à %3$d fps.</string>
+    <string name="video_smaller">La vidéo est en %1$d×%2$d : ce téléphone ne peut pas encoder en %3$d×%4$d à %5$d fps.</string>
+    <string name="gallery_refused_picture">La galerie a refusé l\'image.</string>
+    <string name="gallery_refused_video">La galerie a refusé la vidéo.</string>
+    <string name="could_not_open">Impossible de l\'ouvrir.</string>
+    <string name="service_refused">Android a refusé de lancer l\'empilement en arrière-plan : %s</string>
+</resources>

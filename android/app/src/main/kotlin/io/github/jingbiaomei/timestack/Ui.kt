@@ -35,10 +35,10 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import kotlin.math.max
 import kotlin.math.min
-import kotlin.math.roundToInt
 
 @Composable
 internal fun Section(title: String, content: @Composable () -> Unit) {
@@ -57,7 +57,7 @@ internal fun BackBar(
     title: String,
     onBack: () -> Unit,
     icon: ImageVector = AppIcons.Back,
-    iconDescription: String = "Back",
+    iconDescription: String = stringResource(R.string.back),
     actions: @Composable () -> Unit = {},
 ) {
     TopAppBar(
@@ -65,17 +65,6 @@ internal fun BackBar(
         navigationIcon = { IconButton(onClick = onBack) { Icon(icon, iconDescription) } },
         actions = { actions() },
     )
-}
-
-internal fun photos(n: Int) = if (n == 1) "1 photo" else "$n photos"
-
-internal fun duration(seconds: Double): String {
-    val s = seconds.roundToInt()
-    return when {
-        s < 60 -> "$s s"
-        s % 60 == 0 -> "${s / 60} min"
-        else -> "${s / 60} min ${s % 60} s"
-    }
 }
 
 internal fun dateTime(context: Context, millis: Long): String = DateUtils.formatDateTime(
@@ -89,14 +78,14 @@ internal fun openFile(context: Context, file: Saved) {
     try {
         context.startActivity(view)
     } catch (_: ActivityNotFoundException) {
-        Toast.makeText(context, "No app on this phone can open this file.", Toast.LENGTH_LONG).show()
+        Toast.makeText(context, context.getString(R.string.no_app_opens), Toast.LENGTH_LONG).show()
     }
 }
 
 internal fun shareFile(context: Context, file: Saved) {
     val send = Intent(Intent.ACTION_SEND).setType(file.mime).putExtra(Intent.EXTRA_STREAM, file.uri)
         .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-    context.startActivity(Intent.createChooser(send, "Share"))
+    context.startActivity(Intent.createChooser(send, context.getString(R.string.share)))
 }
 
 /**

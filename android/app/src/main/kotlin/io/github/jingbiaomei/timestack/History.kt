@@ -47,7 +47,6 @@ data class HistoryEntry(
         video != null -> Make.Both
         else -> Make.Stack
     }
-    val title get() = StackJob.title(mode, make)
 
     /** The picture, or for a time lapse without one, the video. */
     val main: Saved? get() = picture ?: video

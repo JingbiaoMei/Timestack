@@ -33,8 +33,11 @@ object Native {
     // Stacking. A stack lives in the engine; Kotlin holds a handle to it, uses it from one thread at
     // a time and frees it with stackFree.
 
-    /** A new stack: [mode] is lighten, comet or mean. Returns 0 for an unknown mode. */
-    external fun stackNew(mode: String, cometLength: Float): Long
+    /**
+     * A new stack: [mode] is lighten, comet, mean, latest, darken or median (without passers-by,
+     * which keeps every photo in [frameDir] until it is finished). Returns 0 for an unknown mode.
+     */
+    external fun stackNew(mode: String, cometLength: Float, frameDir: String): Long
 
     /** A stack saved with [stackSave]; 0 if it cannot be loaded. */
     external fun stackLoad(path: String): Long
@@ -51,6 +54,12 @@ object Native {
      * a message was skipped.
      */
     external fun stackAdd(handle: Long, fds: IntArray): String
+
+    /**
+     * Finishes the next strip of a stack without passers-by: `{"done", "total"}` in rows, equal once
+     * finished (at once for every other kind), or `{"error"}`. Call it until done before [stackWrite].
+     */
+    external fun stackFinishStep(handle: Long): String
 
     /** Saves a small JPEG of the stack so far, at most [maxSide] pixels on its longer side. */
     external fun stackPreview(handle: Long, path: String, maxSide: Int): String

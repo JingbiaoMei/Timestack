@@ -1,0 +1,254 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Timestack's words in Traditional Chinese (Taiwan). See values/strings.xml for the notes.
+  Terms: stack 疊圖 (to stack photos: 疊合), time lapse 縮時影片, Trails 光軌, Comet trails 彗星光軌,
+  Average 平均, Without passers-by 去除路人, Darkest 最暗, Plain 一般, photo 照片, picture 圖片,
+  video 影片, frame 影格, leave out 排除, skip 略過, gallery 相簿.
+-->
+<resources>
+
+    <!-- Common -->
+    <string name="back">返回</string>
+    <string name="close">關閉</string>
+    <string name="ok">確定</string>
+    <string name="cancel">取消</string>
+    <string name="next">下一步</string>
+    <string name="share">分享</string>
+    <string name="settings">設定</string>
+    <string name="not_finished">未完成</string>
+    <plurals name="photos">
+        <item quantity="other">%d 張照片</item>
+    </plurals>
+    <string name="duration_seconds">%d 秒</string>
+    <string name="duration_minutes">%d 分鐘</string>
+    <string name="duration_minutes_seconds">%1$d 分 %2$d 秒</string>
+    <string name="about_left">約剩 %s</string>
+    <plurals name="done_of_photos">
+        <item quantity="other">%1$d / %2$d 張照片</item>
+    </plurals>
+    <string name="comparing_photos">正在比對照片</string>
+    <string name="comparing_percent">正在比對照片 · %d%%</string>
+    <string name="carries_on">關閉螢幕或切換到其他應用程式時，也會繼續進行。</string>
+    <string name="two_sentences">%1$s%2$s</string>
+
+    <!-- What is made: the kinds of stack. -->
+    <string name="kind_trails">光軌</string>
+    <string name="kind_trails_text">保留每個像素最亮的值，因此移動的亮光都會畫出軌跡：星星、車燈、飛機。煙火和閃電則會層層累積。</string>
+    <string name="kind_comet">彗星光軌</string>
+    <string name="kind_comet_text">光軌在光源後方逐漸淡出，就像彗星一樣。</string>
+    <string name="kind_average">平均</string>
+    <string name="kind_average_text">所有照片的平均：雜訊更少，水流如絲、雲彩柔順。路過的行人會模糊成淡淡的鬼影。</string>
+    <string name="kind_median">去除路人</string>
+    <string name="kind_median_text">保留大多數照片都有的畫面，因此路過的行人、車輛和其他經過的東西都會消失。最多 %d 張照片；10 張以上效果最好。</string>
+    <string name="kind_darkest">最暗</string>
+    <string name="kind_darkest_text">保留每個像素最暗的值：經過的光線會消失，例如車燈和飛機，而各張照片中的陰影則會累積起來。</string>
+
+    <!-- Styles of time lapse. -->
+    <string name="style_plain">一般</string>
+    <string name="style_plain_text">每張照片維持原樣，一張一個影格。</string>
+    <string name="style_comet_text">移動的亮光後方會拖著一條逐漸淡出的尾巴。</string>
+    <string name="style_trails">光軌累積</string>
+    <string name="style_trails_text">光軌隨著一張張照片逐步畫出，影片最後停在完成的圖片上。</string>
+    <string name="style_average">平均累積</string>
+    <string name="style_average_text">到目前為止所有照片的平均：雜訊逐漸消退，移動的東西變得模糊。</string>
+    <string name="style_darkest">最暗累積</string>
+    <string name="style_darkest_text">到目前為止所有照片中最暗的值：經過的光線逐漸淡出，陰影則累積起來。</string>
+
+    <!-- Titles of what was made. -->
+    <string name="title_time_lapse">縮時影片</string>
+    <string name="title_comet_time_lapse">彗星縮時影片</string>
+    <string name="title_trails_time_lapse">光軌縮時影片</string>
+    <string name="title_both">%s + 縮時影片</string>
+
+    <!-- Home screen -->
+    <string name="home_stack">疊圖</string>
+    <string name="home_stack_text">多張照片合成一張圖片</string>
+    <string name="home_time_lapse">縮時影片</string>
+    <string name="home_time_lapse_text">照片製成影片</string>
+    <string name="home_both">疊圖與縮時影片</string>
+    <string name="home_both_text">用同一組照片做出圖片和影片</string>
+    <string name="home_empty">你製作的內容會顯示在這裡。</string>
+    <string name="home_recent">最近</string>
+    <string name="home_running_saving">%s：儲存中</string>
+    <string name="home_watch">查看</string>
+    <string name="unfinished_stack">未完成的疊圖</string>
+    <string name="unfinished_time_lapse">未完成的縮時影片</string>
+    <string name="unfinished_both">未完成的疊圖與縮時影片</string>
+    <string name="unfinished_stopped">%1$s，%2$s：應用程式在完成前就被停止了。</string>
+    <string name="unfinished_stopped_video">%1$s，%2$s：應用程式在完成前就被停止了。影片必須一次做完，所以會重新開始。</string>
+    <string name="unfinished_done">%1$s，%2$s：應用程式停止時已完成 %3$d 張。</string>
+    <string name="start_again">重新開始</string>
+    <string name="carry_on">繼續</string>
+    <string name="discard">捨棄</string>
+    <string name="with_video">含影片</string>
+
+    <!-- Making something new: the steps. -->
+    <string name="new_stack">新增疊圖</string>
+    <string name="new_time_lapse">新增縮時影片</string>
+    <string name="new_both">新增疊圖與縮時影片</string>
+    <string name="step_photos">照片</string>
+    <string name="step_stack">疊圖</string>
+    <string name="step_save">儲存</string>
+    <string name="step_style">樣式</string>
+    <string name="step_video">影片</string>
+    <string name="make_time_lapse">製作縮時影片</string>
+    <string name="make_both">兩者都製作</string>
+    <plurals name="stack_photos">
+        <item quantity="other">疊合 %d 張照片</item>
+    </plurals>
+    <string name="keep_at_least_2">至少保留 2 張照片</string>
+    <string name="up_to_photos_for_this">這種疊圖最多 %d 張照片</string>
+    <string name="reading_folder">正在讀取資料夾…</string>
+    <string name="choose_photos">選擇照片</string>
+    <string name="choose_photos_text">用腳架一張接一張連續拍攝的一系列 JPEG。照片會依檔名順序使用，而且只會被讀取：照片本身絕不會被更改。</string>
+    <string name="a_folder">資料夾</string>
+    <string name="a_folder_text">資料夾中的所有 JPEG，例如透過讀卡機讀取的相機記憶卡 DCIM 資料夾。</string>
+    <string name="some_photos">部分照片</string>
+    <string name="some_photos_text">逐張挑選照片，或選取一段範圍。</string>
+    <string name="folder_no_jpegs">這個資料夾裡沒有 JPEG：目前只能疊合 JPEG。</string>
+    <string name="first_to_last">%1$s 至 %2$s</string>
+    <string name="choose_again">重新選擇</string>
+    <plurals name="other_files_left_out">
+        <item quantity="other">資料夾中另有 %d 個檔案已排除：目前只能疊合 JPEG。</item>
+    </plurals>
+    <string name="tap_to_leave_out">點一下照片即可排除它，例如被手電筒照到或腳架被碰到而拍壞的照片。</string>
+    <plurals name="left_out">
+        <item quantity="other">已排除 %d 張</item>
+    </plurals>
+    <string name="keep_all">全部保留</string>
+    <string name="keep_this_photo">保留這張照片</string>
+    <string name="leave_this_photo_out">排除這張照片</string>
+    <string name="left_out_mark">已排除</string>
+    <string name="what_to_make">要製作什麼</string>
+    <string name="style">樣式</string>
+    <plurals name="median_too_many">
+        <item quantity="other">已選擇 %d 張照片：請排除一些，或少選一些。</item>
+    </plurals>
+    <plurals name="trails_fade_over">
+        <item quantity="other">光軌在 %d 張照片內淡出</item>
+    </plurals>
+    <plurals name="longer_trails">
+        <item quantity="other">較長的光軌適合較長的序列：已選擇 %d 張照片。</item>
+    </plurals>
+    <string name="picture">圖片</string>
+    <string name="save_as">儲存為</string>
+    <string name="jpeg_text">適合觀看與分享。保留第一張照片的相機、鏡頭、時間和地點資訊。</string>
+    <string name="tiff">16-bit TIFF</string>
+    <string name="best_for_average">最適合平均</string>
+    <string name="tiff_text">適合進一步後製，例如在 Lightroom 中。檔案較大；多數相簿無法顯示。</string>
+    <string name="video">影片</string>
+    <string name="plain_time_lapse">一般縮時影片</string>
+    <string name="plain_only">要等所有照片都納入後才能得出圖片，因此無法呈現逐步累積的過程。</string>
+    <string name="save_summary_jpeg">%1$s：%2$s，以 JPEG 儲存在 Pictures/Timestack。</string>
+    <string name="save_summary_tiff">%1$s：%2$s，以 16-bit TIFF 儲存在 Pictures/Timestack。</string>
+    <string name="save_summary_jpeg_video">%1$s：%2$s，以 JPEG 儲存在 Pictures/Timestack，以及%3$s。</string>
+    <string name="save_summary_tiff_video">%1$s：%2$s，以 16-bit TIFF 儲存在 Pictures/Timestack，以及%3$s。</string>
+    <!-- Inside the sentences above: "一段 4K、30 fps 的影片，儲存在 Movies/Timestack". -->
+    <string name="video_summary">一段 %1$s、%2$d fps 的影片，儲存在 Movies/Timestack</string>
+    <string name="video_summary_sentence">一段 %1$s、%2$d fps 的影片，儲存在 Movies/Timestack。</string>
+    <string name="size">解析度</string>
+    <string name="size_hd">HD (1080p)</string>
+    <string name="frames_per_second">每秒影格數</string>
+    <string name="fps">%d fps</string>
+    <plurals name="video_length">
+        <item quantity="other">每張照片一個影格：%1$d 張照片共 %2$.1f 秒。</item>
+    </plurals>
+    <plurals name="video_length_hold">
+        <item quantity="other">每張照片一個影格：%1$d 張照片共 %2$.1f 秒，接著顯示完成的圖片 %3$d 秒。</item>
+    </plurals>
+    <string name="video_one_go">影片必須一次做完：如果 Android 停止了應用程式，就會重新開始。</string>
+    <string name="chosen">已選擇</string>
+
+    <!-- While it is being made -->
+    <string name="video_so_far">目前為止的影片</string>
+    <string name="stack_so_far">目前為止的疊圖</string>
+    <string name="reading_first_photos">正在讀取前幾張照片…</string>
+    <string name="back_to_list">返回清單（會繼續進行）</string>
+    <string name="saving">儲存中</string>
+    <string name="saving_result">正在儲存結果…</string>
+    <string name="percent">%d%%</string>
+    <plurals name="skipped">
+        <item quantity="other">已略過 %d 張。</item>
+    </plurals>
+    <string name="carries_on_short">關閉螢幕或切換到其他應用程式時，仍會繼續進行。</string>
+    <string name="stop_time_lapse">停止製作縮時影片？</string>
+    <string name="stop_stacking">停止疊圖？</string>
+    <string name="stop_text">目前已完成的部分會被捨棄。照片本身不會受到任何影響。</string>
+    <string name="stop">停止</string>
+    <string name="keep_going">繼續</string>
+
+    <!-- A finished stack or time lapse -->
+    <string name="cannot_show">無法顯示這張圖片。</string>
+    <string name="play">播放</string>
+    <string name="open">開啟</string>
+    <string name="delete">刪除</string>
+    <string name="video_location">影片：%s</string>
+    <string name="tiff_preview">目前顯示的是預覽：多數相簿無法顯示 16-bit TIFF。請用 Lightroom 等編修軟體開啟。</string>
+    <plurals name="photos_skipped">
+        <item quantity="other">已略過 %d 張照片</item>
+    </plurals>
+    <plurals name="photos_skipped_show">
+        <item quantity="other">已略過 %d 張照片（查看）</item>
+    </plurals>
+    <plurals name="and_more">
+        <item quantity="other">還有 %d 張</item>
+    </plurals>
+    <string name="summary_fading">%1$s，在 %2$s內淡出</string>
+    <string name="summary_time_lapse">%1$s，%2$.1f 秒</string>
+    <string name="summary_time_lapse_fps">%1$s，%2$.1f 秒，%3$d fps</string>
+    <string name="summary_video">%1$s，%2$.1f 秒的影片</string>
+    <string name="summary_video_fps">%1$s，%2$.1f 秒、%3$d fps 的影片</string>
+    <string name="made_in">耗時 %s</string>
+    <string name="no_app_opens">這支手機上沒有應用程式可以開啟這個檔案。</string>
+
+    <!-- Settings -->
+    <string name="appearance">外觀</string>
+    <string name="theme_system">跟隨手機</string>
+    <string name="theme_light">淺色</string>
+    <string name="theme_dark">深色</string>
+    <string name="theme_text">深色模式對已適應黑暗的眼睛比較舒服。圖片一律在黑色背景上顯示。</string>
+    <string name="language">語言</string>
+    <string name="language_change">變更</string>
+    <string name="language_text">除非你另外選擇，否則 Timestack 會跟隨手機的語言。</string>
+    <string name="where_saved">疊圖的儲存位置</string>
+    <string name="where_saved_text">圖片存放在 Pictures/Timestack，影片存放在 Movies/Timestack，並以第一張照片命名。</string>
+    <string name="deleting_text">在這裡刪除疊圖，會一併從手機刪除它的圖片和影片。用來製作它的照片只會被讀取。</string>
+    <string name="privacy">隱私權</string>
+    <string name="privacy_text">所有資料都只留在這支手機上。Timestack 沒有網路存取權，也不建立任何帳號。</string>
+    <string name="phone_test">手機測試</string>
+    <string name="phone_test_text">測量這支手機的疊圖能力：速度、發熱、儲存空間，以及相機允許的設定。僅提供英文版。</string>
+    <string name="about">關於</string>
+    <string name="about_version">Timestack %s</string>
+    <string name="about_engine">引擎 %s</string>
+    <string name="about_source">開放原始碼（MIT）：github.com/JingbiaoMei/Timestack</string>
+
+    <!-- The notification -->
+    <string name="channel_name">疊圖</string>
+    <string name="channel_text">照片疊圖的進度與結果</string>
+    <string name="notify_stacking">正在疊合照片</string>
+    <string name="notify_time_lapse">正在製作縮時影片</string>
+    <string name="notify_both">正在製作疊圖與縮時影片</string>
+    <string name="notify_done_of">%1$d / %2$d</string>
+    <string name="notify_starting">啟動中</string>
+    <string name="notify_saved">已儲存：%s</string>
+    <string name="notify_made">%1$s，%2$s</string>
+    <string name="notify_made_video">%1$s，%2$s。影片：%3$s</string>
+
+    <!-- When something goes wrong -->
+    <string name="nothing_to_stack">沒有可以疊合的內容。</string>
+    <plurals name="too_many_photos">
+        <item quantity="other">「%1$s」最多使用 %2$d 張照片；已選擇 %3$d 張。</item>
+    </plurals>
+    <string name="unknown_mode">未知的疊圖類型：%s。</string>
+    <string name="no_room">「%1$s」處理時會保留每張未壓縮的照片：還需要 %2$.1f GB，但手機只剩 %3$.1f GB 可用空間。請釋放一些空間，或選擇較少的照片。</string>
+    <string name="video_failed">無法製作影片。%s</string>
+    <string name="no_video">未產生影片。%s</string>
+    <string name="none_stacked">沒有任何照片能疊合。</string>
+    <string name="none_stacked_because">沒有任何照片能疊合。%1$s：%2$s</string>
+    <string name="cannot_encode">這支手機無法編碼 %1$d×%2$d、%3$d fps 的影片。</string>
+    <string name="video_smaller">影片為 %1$d×%2$d：這支手機無法編碼 %3$d×%4$d、%5$d fps 的影片。</string>
+    <string name="gallery_refused_picture">相簿拒絕接收這張圖片。</string>
+    <string name="gallery_refused_video">相簿拒絕接收這段影片。</string>
+    <string name="could_not_open">無法開啟。</string>
+    <string name="service_refused">Android 不允許在背景開始疊圖：%s</string>
+</resources>

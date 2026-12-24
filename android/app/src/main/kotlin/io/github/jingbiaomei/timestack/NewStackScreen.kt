@@ -9,6 +9,7 @@ import android.net.Uri
 import android.os.Build
 import android.provider.DocumentsContract
 import android.provider.OpenableColumns
+import androidx.annotation.StringRes
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -75,7 +76,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.ViewModelProvider
@@ -86,36 +90,39 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/** A kind of stack the app makes, or a style of time lapse. */
-data class StackKind(val mode: String, val title: String, val description: String)
+/**
+ * A kind of stack the app makes, or a style of time lapse: its name and what it does, as string
+ * resources. The description may take one number, the most photos the kind takes.
+ */
+data class StackKind(val mode: String, @StringRes val title: Int, @StringRes val description: Int)
 
 val stackKinds = listOf(
-    StackKind(
-        "lighten",
-        "Trails",
-        "Keeps the brightest value of each pixel, so whatever moves and shines draws a trail: stars, car lights, " +
-            "planes. Fireworks and lightning add up.",
-    ),
-    StackKind("comet", "Comet trails", "Trails that fade behind whatever made them, like comets."),
-    StackKind(
-        "mean",
-        "Average",
-        "The average of all the photos: less noise, silky water and smooth clouds, and people passing by fade away.",
-    ),
+    StackKind("lighten", R.string.kind_trails, R.string.kind_trails_text),
+    StackKind("comet", R.string.kind_comet, R.string.kind_comet_text),
+    StackKind("mean", R.string.kind_average, R.string.kind_average_text),
+    StackKind("median", R.string.kind_median, R.string.kind_median_text),
+    StackKind("darken", R.string.kind_darkest, R.string.kind_darkest_text),
 )
 
 /** Time lapse styles: each photo becomes a video frame, showing the stack after that photo. */
 val timeLapseStyles = listOf(
-    StackKind("latest", "Plain", "Each photo as it is, one per frame."),
-    StackKind("comet", "Comet trails", "Whatever moves and shines drags a fading tail behind it."),
-    StackKind("lighten", "Trails building up", "The trails draw themselves photo by photo, and the video ends on the finished picture."),
+    StackKind("latest", R.string.style_plain, R.string.style_plain_text),
+    StackKind("comet", R.string.kind_comet, R.string.style_comet_text),
+    StackKind("lighten", R.string.style_trails, R.string.style_trails_text),
 )
 
-/** A video of a stack in [mode] building up, beside the stack itself. */
-private fun buildingUp(mode: String) = when (mode) {
-    "mean" -> StackKind(mode, "Average building up", "The average of the photos so far: noise fades and moving things blur.")
-    else -> timeLapseStyles.first { it.mode == mode }
+/**
+ * A video of a stack in [mode] building up, beside the stack itself; null if it cannot be shown
+ * building up (without passers-by is only known once every photo is in).
+ */
+private fun buildingUp(mode: String): StackKind? = when (mode) {
+    "mean" -> StackKind(mode, R.string.style_average, R.string.style_average_text)
+    "darken" -> StackKind(mode, R.string.style_darkest, R.string.style_darkest_text)
+    else -> timeLapseStyles.firstOrNull { it.mode == mode }
 }
+
+@Composable
+private fun kindDescription(kind: StackKind) = stringResource(kind.description, StackJob.MAX_MEDIAN_PHOTOS)
 
 /**
  * Something new to [make] being set up: the photos chosen and the settings, kept across screen
@@ -143,7 +150,11 @@ class NewStackViewModel(app: Application, val make: Make) : AndroidViewModel(app
 
     val timeLapse get() = make == Make.TimeLapse
     val kinds = if (timeLapse) timeLapseStyles else stackKinds
-    val stepTitles = if (timeLapse) listOf("Photos", "Style", "Video") else listOf("Photos", "Stack", "Save")
+    val stepTitles = if (timeLapse) {
+        listOf(R.string.step_photos, R.string.step_style, R.string.step_video)
+    } else {
+        listOf(R.string.step_photos, R.string.step_stack, R.string.step_save)
+    }
     private val modeKey = if (timeLapse) "time_lapse_mode" else "mode"
 
     var mode by mutableStateOf(prefs.getString(modeKey, null)?.takeIf { m -> kinds.any { it.mode == m } } ?: kinds.first().mode)
@@ -153,7 +164,11 @@ class NewStackViewModel(app: Application, val make: Make) : AndroidViewModel(app
     var videoFps by mutableIntStateOf(prefs.getInt("video_fps", 30))
     /** Beside a stack, a video of the photos as they are rather than of the stack building up. */
     var plainVideo by mutableStateOf(prefs.getBoolean("plain_video", true))
-    val holdSeconds get() = StackJob.holdSeconds(mode, plain = make == Make.Both && plainVideo)
+    /** The video beside a stack is plain: chosen so, or the stack cannot be shown building up. */
+    val videoIsPlain get() = plainVideo || buildingUp(mode) == null
+    val holdSeconds get() = StackJob.holdSeconds(mode, plain = make == Make.Both && videoIsPlain)
+    /** More photos are chosen than the kind of stack can take. */
+    val tooMany get() = mode == "median" && kept.size > StackJob.MAX_MEDIAN_PHOTOS
 
     val kept: List<StackInput> get() = inputs.filter { it.uri !in leftOut }
     val keptMb: Double get() = kept.sumOf { sizes[it.uri] ?: 0L } / 1e6
@@ -266,7 +281,7 @@ class NewStackViewModel(app: Application, val make: Make) : AndroidViewModel(app
         val spec = when (make) {
             Make.Stack -> StackSpec(mode, cometLength, format, kept, grants)
             Make.TimeLapse -> StackSpec(mode, cometLength, "jpeg", kept, grants, VideoSpec(videoShortSide, videoFps), timeLapse = true)
-            Make.Both -> StackSpec(mode, cometLength, format, kept, grants, VideoSpec(videoShortSide, videoFps, plainVideo))
+            Make.Both -> StackSpec(mode, cometLength, format, kept, grants, VideoSpec(videoShortSide, videoFps, videoIsPlain))
         }
         StackJob.start(getApplication(), spec)
         grants = emptyList()
@@ -330,16 +345,18 @@ fun NewStackScreen(nav: Navigator, make: Make) {
     BackHandler(enabled = vm.step > 0) { vm.step-- }
     BackHandler(enabled = vm.step == 0) { close() }
     val canGoOn = vm.kept.size >= 2 && !vm.listing
+    // The kind is chosen on the second step: from there on, too many photos for it stop the job.
+    val tooMany = vm.step >= 1 && vm.tooMany
 
     Scaffold(
         topBar = {
             Column {
                 val title = when (make) {
-                    Make.Stack -> "New stack"
-                    Make.TimeLapse -> "New time lapse"
-                    Make.Both -> "New stack and time lapse"
+                    Make.Stack -> R.string.new_stack
+                    Make.TimeLapse -> R.string.new_time_lapse
+                    Make.Both -> R.string.new_both
                 }
-                BackBar(title, onBack = close, icon = AppIcons.Close, iconDescription = "Close")
+                BackBar(stringResource(title), onBack = close, icon = AppIcons.Close, iconDescription = stringResource(R.string.close))
                 Steps(vm.stepTitles, vm.step, enabled = canGoOn) { vm.step = it }
             }
         },
@@ -351,21 +368,22 @@ fun NewStackScreen(nav: Navigator, make: Make) {
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     if (vm.step > 0) {
-                        OutlinedButton(onClick = { vm.step-- }, modifier = Modifier.height(56.dp)) { Text("Back") }
+                        OutlinedButton(onClick = { vm.step-- }, modifier = Modifier.height(56.dp)) { Text(stringResource(R.string.back)) }
                     }
                     val last = vm.step == vm.stepTitles.lastIndex
                     Button(
-                        enabled = canGoOn,
+                        enabled = canGoOn && !tooMany,
                         onClick = { if (last) startStacking() else vm.step++ },
                         modifier = Modifier.weight(1f).height(56.dp),
                     ) {
                         Text(
                             when {
-                                last && make == Make.TimeLapse -> "Make the time lapse"
-                                last && make == Make.Both -> "Make both"
-                                last -> "Stack ${photos(vm.kept.size)}"
-                                vm.inputs.isEmpty() || canGoOn -> "Next"
-                                else -> "Keep at least 2 photos"
+                                tooMany -> stringResource(R.string.up_to_photos_for_this, StackJob.MAX_MEDIAN_PHOTOS)
+                                last && make == Make.TimeLapse -> stringResource(R.string.make_time_lapse)
+                                last && make == Make.Both -> stringResource(R.string.make_both)
+                                last -> pluralStringResource(R.plurals.stack_photos, vm.kept.size, vm.kept.size)
+                                vm.inputs.isEmpty() || canGoOn -> stringResource(R.string.next)
+                                else -> stringResource(R.string.keep_at_least_2)
                             },
                             style = MaterialTheme.typography.titleMedium,
                         )
@@ -391,7 +409,7 @@ fun NewStackScreen(nav: Navigator, make: Make) {
 
 /** The steps, the current one lit; tapping a step goes to it once photos are chosen. */
 @Composable
-private fun Steps(stepTitles: List<String>, current: Int, enabled: Boolean, onStep: (Int) -> Unit) {
+private fun Steps(stepTitles: List<Int>, current: Int, enabled: Boolean, onStep: (Int) -> Unit) {
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -425,10 +443,13 @@ private fun Steps(stepTitles: List<String>, current: Int, enabled: Boolean, onSt
                 }
                 Spacer(Modifier.width(8.dp))
                 Text(
-                    title,
+                    stringResource(title),
                     style = MaterialTheme.typography.labelLarge,
                     color = if (i == current) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
                     fontWeight = if (i == current) FontWeight.SemiBold else FontWeight.Normal,
+                    // Some languages' step names are long: one line, cut short if need be.
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
         }
@@ -445,7 +466,7 @@ private fun PhotosStep(vm: NewStackViewModel, onFolder: () -> Unit, onFiles: () 
         ) {
             CircularProgressIndicator()
             Spacer(Modifier.height(16.dp))
-            Text("Reading the folder...")
+            Text(stringResource(R.string.reading_folder))
         }
         vm.inputs.isEmpty() -> ChooseSource(vm.otherFiles, onFolder, onFiles)
         else -> PhotoGrid(vm)
@@ -456,21 +477,20 @@ private fun PhotosStep(vm: NewStackViewModel, onFolder: () -> Unit, onFiles: () 
 private fun ChooseSource(otherFiles: Int, onFolder: () -> Unit, onFiles: () -> Unit) {
     LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
-            Text("Choose the photos", style = MaterialTheme.typography.headlineSmall)
+            Text(stringResource(R.string.choose_photos), style = MaterialTheme.typography.headlineSmall)
             Spacer(Modifier.height(4.dp))
             Text(
-                "A sequence of JPEGs shot from a tripod, one after another. They are used in name order, " +
-                    "and only read: the photos themselves are never changed.",
+                stringResource(R.string.choose_photos_text),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
         item {
-            BigChoice(AppIcons.Folder, "A folder", "Every JPEG in it, for example a camera card's DCIM folder through a card reader.", onFolder)
+            BigChoice(AppIcons.Folder, stringResource(R.string.a_folder), stringResource(R.string.a_folder_text), onFolder)
         }
-        item { BigChoice(AppIcons.Photos, "Some photos", "Pick the photos one by one, or a range of them.", onFiles) }
+        item { BigChoice(AppIcons.Photos, stringResource(R.string.some_photos), stringResource(R.string.some_photos_text), onFiles) }
         if (otherFiles > 0) {
-            item { Text("That folder has no JPEGs: only JPEGs can be stacked for now.", color = MaterialTheme.colorScheme.tertiary) }
+            item { Text(stringResource(R.string.folder_no_jpegs), color = MaterialTheme.colorScheme.tertiary) }
         }
     }
 }
@@ -509,16 +529,16 @@ private fun PhotoGrid(vm: NewStackViewModel) {
                             style = MaterialTheme.typography.titleLarge,
                         )
                         Text(
-                            "${vm.inputs.first().name} to ${vm.inputs.last().name}",
+                            stringResource(R.string.first_to_last, vm.inputs.first().name, vm.inputs.last().name),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                    TextButton(onClick = vm::chooseAgain) { Text("Choose again") }
+                    TextButton(onClick = vm::chooseAgain) { Text(stringResource(R.string.choose_again)) }
                 }
                 if (vm.otherFiles > 0) {
                     Text(
-                        "${vm.otherFiles} other files in the folder are left out: only JPEGs can be stacked for now.",
+                        pluralStringResource(R.plurals.other_files_left_out, vm.otherFiles, vm.otherFiles),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -527,18 +547,18 @@ private fun PhotoGrid(vm: NewStackViewModel) {
                 Row(Modifier.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
                     if (vm.leftOut.isEmpty()) {
                         Text(
-                            "Tap a photo to leave it out, for example one spoiled by a torch or a knock to the tripod.",
+                            stringResource(R.string.tap_to_leave_out),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     } else {
                         Text(
-                            "${vm.leftOut.size} left out",
+                            pluralStringResource(R.plurals.left_out, vm.leftOut.size, vm.leftOut.size),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.tertiary,
                             modifier = Modifier.weight(1f),
                         )
-                        TextButton(onClick = vm::keepAll) { Text("Keep all") }
+                        TextButton(onClick = vm::keepAll) { Text(stringResource(R.string.keep_all)) }
                     }
                 }
             }
@@ -559,7 +579,7 @@ private fun PhotoCell(vm: NewStackViewModel, input: StackInput, left: Boolean, o
             .aspectRatio(3f / 2f)
             .clip(RoundedCornerShape(6.dp))
             .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-            .clickable(onClickLabel = if (left) "Keep this photo" else "Leave this photo out", onClick = onClick),
+            .clickable(onClickLabel = stringResource(if (left) R.string.keep_this_photo else R.string.leave_this_photo_out), onClick = onClick),
     ) {
         thumb?.let {
             Image(
@@ -573,7 +593,7 @@ private fun PhotoCell(vm: NewStackViewModel, input: StackInput, left: Boolean, o
             Box(
                 Modifier.align(Alignment.Center).size(28.dp).clip(CircleShape).background(MaterialTheme.colorScheme.tertiary),
                 contentAlignment = Alignment.Center,
-            ) { Icon(AppIcons.Close, "Left out", Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onTertiary) }
+            ) { Icon(AppIcons.Close, stringResource(R.string.left_out_mark), Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onTertiary) }
         }
     }
 }
@@ -582,7 +602,7 @@ private fun PhotoCell(vm: NewStackViewModel, input: StackInput, left: Boolean, o
 @Composable
 private fun KindStep(vm: NewStackViewModel) {
     LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        item { Text(if (vm.timeLapse) "Style" else "What to make", style = MaterialTheme.typography.headlineSmall) }
+        item { Text(stringResource(if (vm.timeLapse) R.string.style else R.string.what_to_make), style = MaterialTheme.typography.headlineSmall) }
         vm.kinds.forEach { kind ->
             item(key = kind.mode) {
                 val selected = vm.mode == kind.mode
@@ -590,20 +610,29 @@ private fun KindStep(vm: NewStackViewModel) {
                     Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
                         KindIllustration(kind.mode, Modifier.size(width = 120.dp, height = 80.dp).clip(RoundedCornerShape(10.dp)))
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text(kind.title, style = MaterialTheme.typography.titleMedium)
-                            Text(kind.description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(stringResource(kind.title), style = MaterialTheme.typography.titleMedium)
+                            Text(kindDescription(kind), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
+                    }
+                    if (kind.mode == "median" && vm.kept.size > StackJob.MAX_MEDIAN_PHOTOS) {
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            pluralStringResource(R.plurals.median_too_many, vm.kept.size, vm.kept.size),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.tertiary,
+                        )
                     }
                     if (selected && kind.mode == "comet") {
                         Spacer(Modifier.height(12.dp))
-                        Text("Trails fade over ${photos(vm.cometLength.roundToInt())}", style = MaterialTheme.typography.bodyMedium)
+                        val length = vm.cometLength.roundToInt()
+                        Text(pluralStringResource(R.plurals.trails_fade_over, length, length), style = MaterialTheme.typography.bodyMedium)
                         val slider = remember { SliderState(vm.cometLength, 0, 5f..200f) }
                         Slider(slider, onValueChange = {
                             slider.value = it
                             vm.cometLength = it
                         })
                         Text(
-                            "Longer trails suit longer sequences: ${vm.kept.size} photos are chosen.",
+                            pluralStringResource(R.plurals.longer_trails, vm.kept.size, vm.kept.size),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -619,12 +648,12 @@ private fun KindStep(vm: NewStackViewModel) {
 private fun SaveStep(vm: NewStackViewModel) {
     val both = vm.make == Make.Both
     LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        item { Text(if (both) "Picture" else "Save as", style = MaterialTheme.typography.headlineSmall) }
+        item { Text(stringResource(if (both) R.string.picture else R.string.save_as), style = MaterialTheme.typography.headlineSmall) }
         item {
             ChoiceCard(vm.format == "jpeg", onClick = { vm.format = "jpeg" }) {
-                Text("JPEG", style = MaterialTheme.typography.titleMedium)
+                Text(stringResource(R.string.jpeg), style = MaterialTheme.typography.titleMedium)
                 Text(
-                    "To view and share. Keeps the first photo's camera, lens, time and place.",
+                    stringResource(R.string.jpeg_text),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -633,10 +662,10 @@ private fun SaveStep(vm: NewStackViewModel) {
         item {
             ChoiceCard(vm.format == "tiff", onClick = { vm.format = "tiff" }) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("16-bit TIFF", style = MaterialTheme.typography.titleMedium)
-                    if (vm.mode == "mean") {
+                    Text(stringResource(R.string.tiff), style = MaterialTheme.typography.titleMedium)
+                    if (vm.mode == "mean" || vm.mode == "median") {
                         Text(
-                            "Best for an average",
+                            stringResource(R.string.best_for_average),
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onTertiaryContainer,
                             modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(MaterialTheme.colorScheme.tertiaryContainer)
@@ -645,39 +674,46 @@ private fun SaveStep(vm: NewStackViewModel) {
                     }
                 }
                 Text(
-                    "To edit further, for example in Lightroom. Large files; most galleries cannot show them.",
+                    stringResource(R.string.tiff_text),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
         }
         if (both) {
-            item { Text("Video", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(top = 12.dp)) }
+            item { Text(stringResource(R.string.video), style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(top = 12.dp)) }
+            val style = buildingUp(vm.mode)
             item {
-                ChoiceCard(vm.plainVideo, onClick = { vm.plainVideo = true }) {
-                    Text("Plain time lapse", style = MaterialTheme.typography.titleMedium)
+                ChoiceCard(vm.videoIsPlain, onClick = { vm.plainVideo = true }) {
+                    Text(stringResource(R.string.plain_time_lapse), style = MaterialTheme.typography.titleMedium)
                     Text(
-                        "Each photo as it is, one per frame.",
+                        stringResource(R.string.style_plain_text).let { if (style == null) sentences(it, stringResource(R.string.plain_only)) else it },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
             }
-            item {
-                val style = buildingUp(vm.mode)
-                ChoiceCard(!vm.plainVideo, onClick = { vm.plainVideo = false }) {
-                    Text(style.title, style = MaterialTheme.typography.titleMedium)
-                    Text(style.description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (style != null) {
+                item {
+                    ChoiceCard(!vm.videoIsPlain, onClick = { vm.plainVideo = false }) {
+                        Text(stringResource(style.title), style = MaterialTheme.typography.titleMedium)
+                        Text(kindDescription(style), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                 }
             }
             item { VideoSettings(vm) }
         }
         item {
-            val where = if (vm.format == "tiff") "a 16-bit TIFF" else "a JPEG"
-            val video = if (both) ", and ${videoSummary(vm)}" else ""
+            val tiff = vm.format == "tiff"
+            val what = modeTitle(vm.mode)
+            val chosen = photos(vm.kept.size)
+            val summary = if (both) {
+                stringResource(if (tiff) R.string.save_summary_tiff_video else R.string.save_summary_jpeg_video, what, chosen, videoSummary(vm))
+            } else {
+                stringResource(if (tiff) R.string.save_summary_tiff else R.string.save_summary_jpeg, what, chosen)
+            }
             Text(
-                "${StackJob.modeTitle(vm.mode)} from ${photos(vm.kept.size)}, saved as $where in Pictures/Timestack$video. " +
-                    "It carries on with the screen off or in another app.",
+                sentences(summary, stringResource(R.string.carries_on)),
                 style = MaterialTheme.typography.bodyMedium,
                 modifier = Modifier.padding(top = 8.dp),
             )
@@ -688,11 +724,11 @@ private fun SaveStep(vm: NewStackViewModel) {
 @Composable
 private fun VideoStep(vm: NewStackViewModel) {
     LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        item { Text("Video", style = MaterialTheme.typography.headlineSmall) }
+        item { Text(stringResource(R.string.video), style = MaterialTheme.typography.headlineSmall) }
         item { VideoSettings(vm) }
         item {
             Text(
-                videoSummary(vm).replaceFirstChar { it.uppercase() } + ". It carries on with the screen off or in another app.",
+                sentences(stringResource(R.string.video_summary_sentence, videoSize(vm), vm.videoFps), stringResource(R.string.carries_on)),
                 style = MaterialTheme.typography.bodyMedium,
                 modifier = Modifier.padding(top = 8.dp),
             )
@@ -705,15 +741,18 @@ private fun VideoStep(vm: NewStackViewModel) {
 private fun VideoSettings(vm: NewStackViewModel) {
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("Size", style = MaterialTheme.typography.titleMedium)
-            Choices(listOf(2160 to "4K", 1080 to "HD (1080p)"), vm.videoShortSide) { vm.videoShortSide = it }
-            Text("Frames per second", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 4.dp))
-            Choices(listOf(24, 30, 60).map { it to "$it fps" }, vm.videoFps) { vm.videoFps = it }
+            Text(stringResource(R.string.size), style = MaterialTheme.typography.titleMedium)
+            Choices(listOf(2160 to stringResource(R.string.size_4k), 1080 to stringResource(R.string.size_hd)), vm.videoShortSide) { vm.videoShortSide = it }
+            Text(stringResource(R.string.frames_per_second), style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 4.dp))
+            Choices(listOf(24, 30, 60).map { it to stringResource(R.string.fps, it) }, vm.videoFps) { vm.videoFps = it }
             val hold = vm.holdSeconds
+            val n = vm.kept.size
+            val seconds = n.toDouble() / vm.videoFps
             Text(
-                "One photo per frame: ${photos(vm.kept.size)} make %.1f s".format(vm.kept.size.toDouble() / vm.videoFps) +
-                    (if (hold > 0) ", then the finished picture for $hold s." else ".") +
-                    " A video is made in one go: if Android stops the app, it starts again.",
+                sentences(
+                    if (hold > 0) pluralStringResource(R.plurals.video_length_hold, n, n, seconds, hold) else pluralStringResource(R.plurals.video_length, n, n, seconds),
+                    stringResource(R.string.video_one_go),
+                ),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -721,8 +760,11 @@ private fun VideoSettings(vm: NewStackViewModel) {
     }
 }
 
-private fun videoSummary(vm: NewStackViewModel) =
-    "a ${if (vm.videoShortSide == 2160) "4K" else "HD"} video at ${vm.videoFps} fps in Movies/Timestack"
+@Composable
+private fun videoSize(vm: NewStackViewModel) = stringResource(if (vm.videoShortSide == 2160) R.string.size_4k else R.string.size_hd_short)
+
+@Composable
+private fun videoSummary(vm: NewStackViewModel) = stringResource(R.string.video_summary, videoSize(vm), vm.videoFps)
 
 /** A card that is one of several choices: lit and ticked when chosen. */
 @Composable
@@ -742,7 +784,7 @@ private fun ChoiceCard(selected: Boolean, onClick: () -> Unit, content: @Composa
                 Box(
                     Modifier.align(Alignment.TopEnd).padding(10.dp).size(22.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary),
                     contentAlignment = Alignment.Center,
-                ) { Icon(AppIcons.Check, "Chosen", Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onPrimary) }
+                ) { Icon(AppIcons.Check, stringResource(R.string.chosen), Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onPrimary) }
             }
         }
     }

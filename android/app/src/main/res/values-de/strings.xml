@@ -1,0 +1,312 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Timestack's words in German. See values/strings.xml for the notes for translators.
+  Terms: Stack (noun), stapeln (verb), Zeitraffer (time lapse), Strichspuren (Trails),
+  Kometenspuren (Comet trails), Mittelwert (Average), Ohne Passanten (Without passers-by),
+  Abdunkeln (Darkest), Normal (Plain), schrittweise (building up), Frame (video frame),
+  Bild (the finished picture), Handy (phone), weglassen (leave out).
+-->
+<resources>
+
+    <!-- Common -->
+    <string name="back">Zurück</string>
+    <string name="close">Schließen</string>
+    <string name="ok">OK</string>
+    <string name="cancel">Abbrechen</string>
+    <string name="next">Weiter</string>
+    <string name="share">Teilen</string>
+    <string name="settings">Einstellungen</string>
+    <string name="not_finished">Nicht fertig</string>
+    <!-- A count of photos, used inside other sentences: "Trails · 24 photos". -->
+    <plurals name="photos">
+        <item quantity="one">%d Foto</item>
+        <item quantity="other">%d Fotos</item>
+    </plurals>
+    <!-- Durations, short: "45 s", "3 min", "3 min 20 s". -->
+    <string name="duration_seconds">%d s</string>
+    <string name="duration_minutes">%d min</string>
+    <string name="duration_minutes_seconds">%1$d min %2$d s</string>
+    <!-- How long is left: %s is a duration such as "3 min". -->
+    <string name="about_left">noch etwa %s</string>
+    <!-- Photos done so far, out of the total. -->
+    <plurals name="done_of_photos">
+        <item quantity="one">%1$d von %2$d Foto</item>
+        <item quantity="other">%1$d von %2$d Fotos</item>
+    </plurals>
+    <string name="comparing_photos">Fotos werden verglichen</string>
+    <!-- Comparing the photos, and how far it has got, such as "40%". -->
+    <string name="comparing_percent">Fotos werden verglichen · %d%%</string>
+    <string name="carries_on">Es läuft auch bei ausgeschaltetem Bildschirm oder in einer anderen App weiter.</string>
+    <string name="two_sentences">%1$s %2$s</string>
+
+    <!-- What is made: the kinds of stack, each a title and a description. -->
+    <string name="kind_trails">Strichspuren</string>
+    <string name="kind_trails_text">Behält den hellsten Wert jedes Pixels, sodass alles, was sich bewegt und leuchtet, eine Spur zieht: Sterne, Autolichter, Flugzeuge. Feuerwerk und Blitze sammeln sich an.</string>
+    <string name="kind_comet">Kometenspuren</string>
+    <string name="kind_comet_text">Spuren, die hinter dem, was sie zieht, verblassen, wie bei Kometen.</string>
+    <string name="kind_average">Mittelwert</string>
+    <string name="kind_average_text">Der Mittelwert aller Fotos: weniger Rauschen, seidiges Wasser und weiche Wolken. Passanten verschwimmen zu blassen Geistern.</string>
+    <!-- A picture of the scene with the people, cars and anything else passing through it left out. -->
+    <string name="kind_median">Ohne Passanten</string>
+    <!-- %d is the most photos it takes (256). -->
+    <string name="kind_median_text">Behält, was die meisten Fotos zeigen, sodass Menschen, Autos und alles andere, was durchs Bild zieht, verschwinden. Bis zu %d Fotos; am besten 10 oder mehr.</string>
+    <string name="kind_darkest">Abdunkeln</string>
+    <string name="kind_darkest_text">Behält den dunkelsten Wert jedes Pixels: Lichter, die durchs Bild ziehen, verschwinden, etwa Autolichter und Flugzeuge, und Schatten aus allen Fotos sammeln sich an.</string>
+
+    <!-- Styles of time lapse. -->
+    <string name="style_plain">Normal</string>
+    <string name="style_plain_text">Jedes Foto, wie es ist, eins pro Frame.</string>
+    <string name="style_comet_text">Alles, was sich bewegt und leuchtet, zieht einen verblassenden Schweif hinter sich her.</string>
+    <string name="style_trails">Schrittweise Strichspuren</string>
+    <string name="style_trails_text">Die Spuren entstehen Foto für Foto, und das Video endet mit dem fertigen Bild.</string>
+    <string name="style_average">Schrittweiser Mittelwert</string>
+    <string name="style_average_text">Der Mittelwert der bisherigen Fotos: Rauschen nimmt ab und Bewegtes verschwimmt.</string>
+    <string name="style_darkest">Schrittweises Abdunkeln</string>
+    <string name="style_darkest_text">Die dunkelsten Werte der bisherigen Fotos: vorbeiziehende Lichter verblassen und Schatten sammeln sich an.</string>
+
+    <!-- Titles of what was made, in the list and elsewhere. -->
+    <string name="title_time_lapse">Zeitraffer</string>
+    <string name="title_comet_time_lapse">Kometen-Zeitraffer</string>
+    <string name="title_trails_time_lapse">Strichspuren-Zeitraffer</string>
+    <!-- A stack and a time lapse made together: %s is the kind of stack, such as "Trails". -->
+    <string name="title_both">%s + Zeitraffer</string>
+
+    <!-- Home screen -->
+    <string name="home_stack">Stack</string>
+    <string name="home_stack_text">Viele Fotos zu einem Bild</string>
+    <string name="home_time_lapse">Zeitraffer</string>
+    <string name="home_time_lapse_text">Fotos zu einem Video</string>
+    <string name="home_both">Stack und Zeitraffer</string>
+    <string name="home_both_text">Ein Bild und ein Video aus denselben Fotos</string>
+    <string name="home_empty">Was du erstellst, erscheint hier.</string>
+    <string name="home_recent">Zuletzt</string>
+    <!-- What is being made, and that it is being saved: "Trails: saving". -->
+    <string name="home_running_saving">%s: wird gespeichert</string>
+    <string name="home_watch">Ansehen</string>
+    <string name="unfinished_stack">Unfertiger Stack</string>
+    <string name="unfinished_time_lapse">Unfertiger Zeitraffer</string>
+    <string name="unfinished_both">Unfertiger Stack und Zeitraffer</string>
+    <!-- %1$s is what was being made ("Trails"), %2$s the photos ("24 photos"). -->
+    <string name="unfinished_stopped">%1$s, %2$s: Die App wurde beendet, bevor sie fertig war.</string>
+    <string name="unfinished_stopped_video">%1$s, %2$s: Die App wurde beendet, bevor sie fertig war. Ein Video entsteht in einem Durchgang, daher beginnt es von vorn.</string>
+    <!-- %3$d is how many photos were done. -->
+    <string name="unfinished_done">%1$s, %2$s: %3$d fertig, als die App beendet wurde.</string>
+    <string name="start_again">Neu starten</string>
+    <string name="carry_on">Fortsetzen</string>
+    <string name="discard">Verwerfen</string>
+    <string name="with_video">Mit Video</string>
+
+    <!-- Making something new: the steps. -->
+    <string name="new_stack">Neuer Stack</string>
+    <string name="new_time_lapse">Neuer Zeitraffer</string>
+    <string name="new_both">Neuer Stack und Zeitraffer</string>
+    <string name="step_photos">Fotos</string>
+    <!-- The step where the kind of stack is chosen. -->
+    <string name="step_stack">Stack</string>
+    <string name="step_save">Speichern</string>
+    <!-- The step where the style of time lapse is chosen. -->
+    <string name="step_style">Stil</string>
+    <string name="step_video">Video</string>
+    <string name="make_time_lapse">Zeitraffer erstellen</string>
+    <string name="make_both">Beides erstellen</string>
+    <!-- The button that starts stacking. -->
+    <plurals name="stack_photos">
+        <item quantity="one">%d Foto stapeln</item>
+        <item quantity="other">%d Fotos stapeln</item>
+    </plurals>
+    <string name="keep_at_least_2">Mindestens 2 Fotos behalten</string>
+    <!-- The button, when more photos are chosen than Without passers-by takes. -->
+    <string name="up_to_photos_for_this">Hierfür bis zu %d Fotos</string>
+    <string name="reading_folder">Ordner wird gelesen…</string>
+    <string name="choose_photos">Fotos auswählen</string>
+    <string name="choose_photos_text">Eine Serie von JPEGs, nacheinander vom Stativ aufgenommen. Sie werden nach Namen sortiert verwendet und nur gelesen: Die Fotos selbst werden nie verändert.</string>
+    <string name="a_folder">Ein Ordner</string>
+    <string name="a_folder_text">Alle JPEGs darin, zum Beispiel der DCIM-Ordner einer Speicherkarte über einen Kartenleser.</string>
+    <string name="some_photos">Einzelne Fotos</string>
+    <string name="some_photos_text">Wähle die Fotos einzeln aus oder einen Bereich davon.</string>
+    <string name="folder_no_jpegs">Dieser Ordner enthält keine JPEGs: Vorerst lassen sich nur JPEGs stapeln.</string>
+    <!-- The first and last photo's names: "DSC0001.JPG to DSC0300.JPG". -->
+    <string name="first_to_last">%1$s bis %2$s</string>
+    <string name="choose_again">Neu auswählen</string>
+    <plurals name="other_files_left_out">
+        <item quantity="one">%d weitere Datei im Ordner wird weggelassen: Vorerst lassen sich nur JPEGs stapeln.</item>
+        <item quantity="other">%d weitere Dateien im Ordner werden weggelassen: Vorerst lassen sich nur JPEGs stapeln.</item>
+    </plurals>
+    <string name="tap_to_leave_out">Tippe auf ein Foto, um es wegzulassen, zum Beispiel eines, das eine Taschenlampe oder ein Stoß ans Stativ ruiniert hat.</string>
+    <plurals name="left_out">
+        <item quantity="one">%d weggelassen</item>
+        <item quantity="other">%d weggelassen</item>
+    </plurals>
+    <string name="keep_all">Alle behalten</string>
+    <string name="keep_this_photo">Dieses Foto behalten</string>
+    <string name="leave_this_photo_out">Dieses Foto weglassen</string>
+    <string name="left_out_mark">Weggelassen</string>
+    <string name="what_to_make">Was erstellt wird</string>
+    <string name="style">Stil</string>
+    <!-- Under Without passers-by, when more photos are chosen than it takes. -->
+    <plurals name="median_too_many">
+        <item quantity="one">%d Foto ist ausgewählt: Lass einige weg oder wähle weniger aus.</item>
+        <item quantity="other">%d Fotos sind ausgewählt: Lass einige weg oder wähle weniger aus.</item>
+    </plurals>
+    <!-- Comet trails: how many photos a trail takes to fade. -->
+    <plurals name="trails_fade_over">
+        <item quantity="one">Spuren verblassen über %d Foto</item>
+        <item quantity="other">Spuren verblassen über %d Fotos</item>
+    </plurals>
+    <plurals name="longer_trails">
+        <item quantity="one">Längere Spuren passen zu längeren Serien: %d Foto ist ausgewählt.</item>
+        <item quantity="other">Längere Spuren passen zu längeren Serien: %d Fotos sind ausgewählt.</item>
+    </plurals>
+    <string name="picture">Bild</string>
+    <string name="save_as">Speichern als</string>
+    <string name="jpeg_text">Zum Ansehen und Teilen. Behält Kamera, Objektiv, Zeit und Ort des ersten Fotos.</string>
+    <string name="tiff">16-bit TIFF</string>
+    <string name="best_for_average">Ideal für Mittelwert</string>
+    <string name="tiff_text">Zur weiteren Bearbeitung, zum Beispiel in Lightroom. Große Dateien; die meisten Galerie-Apps können sie nicht anzeigen.</string>
+    <string name="video">Video</string>
+    <string name="plain_time_lapse">Normaler Zeitraffer</string>
+    <string name="plain_only">Das Bild steht erst fest, wenn alle Fotos eingerechnet sind, daher lässt es sich nicht schrittweise zeigen.</string>
+    <!-- %1$s is the kind ("Trails"), %2$s the photos ("24 photos"). -->
+    <string name="save_summary_jpeg">%1$s: %2$s, als JPEG in Pictures/Timestack gespeichert.</string>
+    <string name="save_summary_tiff">%1$s: %2$s, als 16-bit TIFF in Pictures/Timestack gespeichert.</string>
+    <!-- %3$s is the video, such as "a 4K video at 30 fps in Movies/Timestack". -->
+    <string name="save_summary_jpeg_video">%1$s: %2$s, als JPEG in Pictures/Timestack gespeichert, und %3$s.</string>
+    <string name="save_summary_tiff_video">%1$s: %2$s, als 16-bit TIFF in Pictures/Timestack gespeichert, und %3$s.</string>
+    <!-- Inside the sentences above: %1$s is 4K or HD, %2$d the frames per second. -->
+    <string name="video_summary">ein %1$s-Video mit %2$d fps in Movies/Timestack</string>
+    <!-- The same, as a sentence of its own. -->
+    <string name="video_summary_sentence">Ein %1$s-Video mit %2$d fps in Movies/Timestack.</string>
+    <string name="size">Auflösung</string>
+    <string name="size_hd">HD (1080p)</string>
+    <string name="frames_per_second">Frames pro Sekunde</string>
+    <string name="fps">%d fps</string>
+    <!-- %1$d photos, %2$.1f seconds of video. -->
+    <plurals name="video_length">
+        <item quantity="one">Ein Foto pro Frame: %1$d Foto ergibt %2$.1f s.</item>
+        <item quantity="other">Ein Foto pro Frame: %1$d Fotos ergeben %2$.1f s.</item>
+    </plurals>
+    <!-- The same, then the finished picture for %3$d seconds. -->
+    <plurals name="video_length_hold">
+        <item quantity="one">Ein Foto pro Frame: %1$d Foto ergibt %2$.1f s, danach %3$d s das fertige Bild.</item>
+        <item quantity="other">Ein Foto pro Frame: %1$d Fotos ergeben %2$.1f s, danach %3$d s das fertige Bild.</item>
+    </plurals>
+    <string name="video_one_go">Ein Video entsteht in einem Durchgang: Wenn Android die App beendet, beginnt es von vorn.</string>
+    <string name="chosen">Ausgewählt</string>
+
+    <!-- While it is being made -->
+    <string name="video_so_far">Das Video bisher</string>
+    <string name="stack_so_far">Der Stack bisher</string>
+    <string name="reading_first_photos">Erste Fotos werden gelesen…</string>
+    <string name="back_to_list">Zurück zur Liste (läuft weiter)</string>
+    <string name="saving">Wird gespeichert</string>
+    <string name="saving_result">Ergebnis wird gespeichert…</string>
+    <!-- A percentage: "40%". -->
+    <string name="percent">%d%%</string>
+    <plurals name="skipped">
+        <item quantity="one">%d übersprungen.</item>
+        <item quantity="other">%d übersprungen.</item>
+    </plurals>
+    <string name="carries_on_short">Läuft auch bei ausgeschaltetem Bildschirm oder in einer anderen App weiter.</string>
+    <string name="stop_time_lapse">Zeitraffer stoppen?</string>
+    <string name="stop_stacking">Stapeln stoppen?</string>
+    <string name="stop_text">Was bisher fertig ist, wird verworfen. Die Fotos selbst bleiben unberührt.</string>
+    <string name="stop">Stoppen</string>
+    <string name="keep_going">Weitermachen</string>
+
+    <!-- A finished stack or time lapse -->
+    <string name="cannot_show">Dieses Bild kann nicht angezeigt werden.</string>
+    <string name="play">Abspielen</string>
+    <string name="open">Öffnen</string>
+    <string name="delete">Löschen</string>
+    <!-- Where the video is: %s is a folder and file name. -->
+    <string name="video_location">Video: %s</string>
+    <string name="tiff_preview">Angezeigt wird eine Vorschau: Die meisten Galerie-Apps können kein 16-bit TIFF anzeigen. Öffne es in einem Editor wie Lightroom.</string>
+    <plurals name="photos_skipped">
+        <item quantity="one">%d Foto übersprungen</item>
+        <item quantity="other">%d Fotos übersprungen</item>
+    </plurals>
+    <plurals name="photos_skipped_show">
+        <item quantity="one">%d Foto übersprungen (anzeigen)</item>
+        <item quantity="other">%d Fotos übersprungen (anzeigen)</item>
+    </plurals>
+    <plurals name="and_more">
+        <item quantity="one">und %d weiteres</item>
+        <item quantity="other">und %d weitere</item>
+    </plurals>
+    <!-- Comet trails: %1$s is the title, %2$s the photos a trail fades over ("30 photos"). -->
+    <string name="summary_fading">%1$s, über %2$s verblassend</string>
+    <!-- After the photos ("24 photos"): the time lapse's length, then with its frame rate. -->
+    <string name="summary_time_lapse">%1$s, %2$.1f s</string>
+    <string name="summary_time_lapse_fps">%1$s, %2$.1f s mit %3$d fps</string>
+    <!-- The same for a video made beside a picture. -->
+    <string name="summary_video">%1$s, ein Video von %2$.1f s</string>
+    <string name="summary_video_fps">%1$s, ein Video von %2$.1f s mit %3$d fps</string>
+    <!-- How long it took: %s is a duration. -->
+    <string name="made_in">erstellt in %s</string>
+    <string name="no_app_opens">Keine App auf diesem Handy kann diese Datei öffnen.</string>
+
+    <!-- Settings -->
+    <string name="appearance">Darstellung</string>
+    <string name="theme_system">Wie das Handy</string>
+    <string name="theme_light">Hell</string>
+    <string name="theme_dark">Dunkel</string>
+    <string name="theme_text">Dunkel schont Augen, die an die Dunkelheit gewöhnt sind. Bilder werden immer auf Schwarz gezeigt.</string>
+    <string name="language">Sprache</string>
+    <string name="language_change">Ändern</string>
+    <string name="language_text">Timestack nutzt die Sprache des Handys, außer du wählst eine andere für die App.</string>
+    <string name="where_saved">Wo Stacks gespeichert werden</string>
+    <string name="where_saved_text">Bilder in Pictures/Timestack, Videos in Movies/Timestack, benannt nach dem ersten Foto.</string>
+    <string name="deleting_text">Wenn du hier einen Stack löschst, werden sein Bild und Video vom Handy gelöscht. Die Fotos, aus denen er entstand, werden immer nur gelesen.</string>
+    <string name="privacy">Datenschutz</string>
+    <string name="privacy_text">Alles bleibt auf diesem Handy. Timestack hat keinen Internetzugriff und kein Konto.</string>
+    <string name="phone_test">Handytest</string>
+    <string name="phone_test_text">Misst, was dieses Handy fürs Stapeln leistet: Geschwindigkeit, Erwärmung, Speicher und was seine Kameras erlauben. Nur auf Englisch.</string>
+    <string name="about">Über</string>
+    <!-- %s is the app's version. -->
+    <string name="about_version">Timestack %s</string>
+    <!-- %s is the version of the app's engine. -->
+    <string name="about_engine">Engine %s</string>
+    <string name="about_source">Open Source (MIT): github.com/JingbiaoMei/Timestack</string>
+
+    <!-- The notification -->
+    <string name="channel_name">Stapeln</string>
+    <string name="channel_text">Fortschritt und Ergebnisse beim Stapeln von Fotos</string>
+    <string name="notify_stacking">Fotos werden gestapelt</string>
+    <string name="notify_time_lapse">Zeitraffer wird erstellt</string>
+    <string name="notify_both">Stack und Zeitraffer werden erstellt</string>
+    <!-- Photos done of all the photos: "12 of 300". -->
+    <string name="notify_done_of">%1$d von %2$d</string>
+    <string name="notify_starting">Wird gestartet</string>
+    <!-- %s is a folder and file name. -->
+    <string name="notify_saved">Gespeichert: %s</string>
+    <!-- %1$s is what was made ("Trails"), %2$s the photos ("24 photos"). -->
+    <string name="notify_made">%1$s, %2$s</string>
+    <!-- The same, and where the video is (a folder and file name). -->
+    <string name="notify_made_video">%1$s, %2$s. Video: %3$s</string>
+
+    <!-- When something goes wrong. Messages from the engine itself stay in English. -->
+    <string name="nothing_to_stack">Es gibt nichts zu stapeln.</string>
+    <!-- %1$s is the kind (Without passers-by), %2$d the most photos it takes, %3$d the photos chosen. -->
+    <plurals name="too_many_photos">
+        <item quantity="one">„%1$s“ verarbeitet bis zu %2$d Fotos; %3$d wurde ausgewählt.</item>
+        <item quantity="other">„%1$s“ verarbeitet bis zu %2$d Fotos; %3$d wurden ausgewählt.</item>
+    </plurals>
+    <string name="unknown_mode">Unbekannte Stack-Art: %s.</string>
+    <!-- %1$s is the kind (Without passers-by); %2$.1f the gigabytes it needs, %3$.1f those free. -->
+    <string name="no_room">„%1$s“ hält beim Arbeiten jedes Foto unkomprimiert bereit: %2$.1f GB mehr, und das Handy hat %3$.1f GB frei. Gib Speicherplatz frei oder wähle weniger Fotos.</string>
+    <!-- %s says why, in a sentence. -->
+    <string name="video_failed">Das Video konnte nicht erstellt werden. %s</string>
+    <string name="no_video">Kein Video. %s</string>
+    <string name="none_stacked">Keines der Fotos konnte gestapelt werden.</string>
+    <!-- %1$s is the first photo that could not be stacked, %2$s why. -->
+    <string name="none_stacked_because">Keines der Fotos konnte gestapelt werden. %1$s: %2$s</string>
+    <!-- %1$d x %2$d is a video size in pixels, %3$d its frames per second. -->
+    <string name="cannot_encode">Dieses Handy kann kein Video in %1$d×%2$d mit %3$d fps codieren.</string>
+    <!-- The video had to be smaller than asked: its size, then the size asked for and the frame rate. -->
+    <string name="video_smaller">Das Video hat %1$d×%2$d: Dieses Handy kann %3$d×%4$d mit %5$d fps nicht codieren.</string>
+    <string name="gallery_refused_picture">Die Galerie hat das Bild nicht angenommen.</string>
+    <string name="gallery_refused_video">Die Galerie hat das Video nicht angenommen.</string>
+    <string name="could_not_open">Es konnte nicht geöffnet werden.</string>
+    <!-- %s is Android's own message. -->
+    <string name="service_refused">Android hat das Stapeln im Hintergrund nicht gestartet: %s</string>
+</resources>
