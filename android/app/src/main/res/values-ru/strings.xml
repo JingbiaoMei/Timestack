@@ -62,6 +62,8 @@
     <string name="title_time_lapse">Таймлапс</string>
     <string name="title_comet_time_lapse">Кометный таймлапс</string>
     <string name="title_trails_time_lapse">Таймлапс треков</string>
+    <string name="title_average_time_lapse">Таймлапс среднего</string>
+    <string name="title_darkest_time_lapse">Таймлапс затемнения</string>
     <string name="title_both">%s + таймлапс</string>
 
     <!-- Home screen -->

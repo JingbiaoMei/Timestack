@@ -49,6 +49,8 @@ fun Resources.title(mode: String, make: Make): String = when (make) {
         when (mode) {
             "comet" -> R.string.title_comet_time_lapse
             "lighten" -> R.string.title_trails_time_lapse
+            "mean" -> R.string.title_average_time_lapse
+            "darken" -> R.string.title_darkest_time_lapse
             else -> R.string.title_time_lapse
         },
     )

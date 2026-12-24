@@ -62,6 +62,8 @@
     <string name="title_time_lapse">Timelapse</string>
     <string name="title_comet_time_lapse">Timelapse en comète</string>
     <string name="title_trails_time_lapse">Timelapse de traînées</string>
+    <string name="title_average_time_lapse">Timelapse de moyenne</string>
+    <string name="title_darkest_time_lapse">Timelapse assombri</string>
     <string name="title_both">%s + timelapse</string>
 
     <!-- Home screen -->

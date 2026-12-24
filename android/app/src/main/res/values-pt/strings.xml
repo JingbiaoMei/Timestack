@@ -68,6 +68,8 @@
     <string name="title_time_lapse">Timelapse</string>
     <string name="title_comet_time_lapse">Timelapse de cometa</string>
     <string name="title_trails_time_lapse">Timelapse de rastros</string>
+    <string name="title_average_time_lapse">Timelapse de média</string>
+    <string name="title_darkest_time_lapse">Timelapse escurecido</string>
     <!-- A stack and a time lapse made together: %s is the kind of stack, such as "Trails". -->
     <string name="title_both">%s + timelapse</string>
 

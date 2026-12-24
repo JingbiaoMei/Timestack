@@ -109,17 +109,15 @@ val timeLapseStyles = listOf(
     StackKind("latest", R.string.style_plain, R.string.style_plain_text),
     StackKind("comet", R.string.kind_comet, R.string.style_comet_text),
     StackKind("lighten", R.string.style_trails, R.string.style_trails_text),
+    StackKind("mean", R.string.style_average, R.string.style_average_text),
+    StackKind("darken", R.string.style_darkest, R.string.style_darkest_text),
 )
 
 /**
  * A video of a stack in [mode] building up, beside the stack itself; null if it cannot be shown
  * building up (without passers-by is only known once every photo is in).
  */
-private fun buildingUp(mode: String): StackKind? = when (mode) {
-    "mean" -> StackKind(mode, R.string.style_average, R.string.style_average_text)
-    "darken" -> StackKind(mode, R.string.style_darkest, R.string.style_darkest_text)
-    else -> timeLapseStyles.firstOrNull { it.mode == mode }
-}
+private fun buildingUp(mode: String): StackKind? = timeLapseStyles.firstOrNull { it.mode == mode && mode != "latest" }
 
 @Composable
 private fun kindDescription(kind: StackKind) = stringResource(kind.description, StackJob.MAX_MEDIAN_PHOTOS)

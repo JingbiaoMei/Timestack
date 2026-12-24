@@ -58,6 +58,8 @@
     <string name="title_time_lapse">縮時影片</string>
     <string name="title_comet_time_lapse">彗星縮時影片</string>
     <string name="title_trails_time_lapse">光軌縮時影片</string>
+    <string name="title_average_time_lapse">平均縮時影片</string>
+    <string name="title_darkest_time_lapse">最暗縮時影片</string>
     <string name="title_both">%s + 縮時影片</string>
 
     <!-- Home screen -->

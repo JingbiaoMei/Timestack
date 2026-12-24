@@ -20,7 +20,8 @@ raw files) runs on a desktop so far.
    cameras allow.
 2. **v1 (done): stacking JPEGs.** Trails, comet trails, an average, without passers-by and darkest
    from a folder of JPEGs, saved as a JPEG or 16-bit TIFF, and time lapses: plain, with comet
-   trails, or with the trails building up, alone or beside the picture, in ten languages. Tested on
+   trails, or with the trails, average or darkest building up, alone or beside the picture, in ten
+   languages. Tested on
    a OnePlus 15 and a Galaxy S22 Ultra.
 3. **v2 (now): nightscapes from raw files.** The sky is aligned on the stars and the foreground is
    kept sharp, using a sky mask. The result is a 16-bit TIFF or DNG. The engine (star finding,
@@ -45,10 +46,10 @@ The reasoning behind the plan is in [docs/plan.md](docs/plan.md).
       trails** (trails that fade, over a chosen number of photos), **Average**, **Without
       passers-by** (what most of the photos show at each pixel, so people and cars passing through
       disappear; up to 256 photos) or **Darkest** (the darkest value of each pixel, so passing
-      lights disappear). For a time lapse,
-      the style: **Plain** (each photo as it is), **Comet trails** (moving lights drag a fading tail), or
-      **Trails building up** (the trails draw themselves, and the video ends on the finished
-      picture for 2 s).
+      lights disappear). For a time lapse, the style: **Plain** (each photo as it is), **Comet
+      trails** (moving lights drag a fading tail), **Trails building up** (the trails draw
+      themselves, and the video ends on the finished picture for 2 s), **Average building up**
+      or **Darkest building up**.
    3. For a stack, **JPEG** or **16-bit TIFF**. For a time lapse, 4K or HD at 24, 30 or 60 frames a
       second, one photo per frame. For both, the picture's format, and a video that is a **plain
       time lapse** or shows the stack building up (the trails, comet trails, average or darkest;

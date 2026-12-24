@@ -60,6 +60,8 @@
     <string name="title_time_lapse">延时视频</string>
     <string name="title_comet_time_lapse">彗星延时视频</string>
     <string name="title_trails_time_lapse">轨迹延时视频</string>
+    <string name="title_average_time_lapse">平均值延时视频</string>
+    <string name="title_darkest_time_lapse">最暗值延时视频</string>
     <!-- A stack and a time lapse made together: %s is the kind of stack, such as "Trails". -->
     <string name="title_both">%s + 延时视频</string>
 

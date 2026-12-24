@@ -64,6 +64,8 @@
     <string name="title_time_lapse">타임랩스</string>
     <string name="title_comet_time_lapse">혜성 타임랩스</string>
     <string name="title_trails_time_lapse">궤적 타임랩스</string>
+    <string name="title_average_time_lapse">평균 타임랩스</string>
+    <string name="title_darkest_time_lapse">가장 어둡게 쌓은 타임랩스</string>
     <!-- A stack and a time lapse made together: %s is the kind of stack, such as "Trails". -->
     <string name="title_both">%s + 타임랩스</string>
 

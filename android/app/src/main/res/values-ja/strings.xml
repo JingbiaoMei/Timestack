@@ -65,6 +65,8 @@
     <string name="title_time_lapse">タイムラプス</string>
     <string name="title_comet_time_lapse">彗星風タイムラプス</string>
     <string name="title_trails_time_lapse">比較明合成タイムラプス</string>
+    <string name="title_average_time_lapse">加算平均タイムラプス</string>
+    <string name="title_darkest_time_lapse">比較暗合成タイムラプス</string>
     <!-- A stack and a time lapse made together: %s is the kind of stack, such as "Trails". -->
     <string name="title_both">%s + タイムラプス</string>
 

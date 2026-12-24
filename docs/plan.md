@@ -137,7 +137,7 @@ and the [stacking strategy](https://github.com/JingbiaoMei/TimelapseStudio/blob/
        new kinds were checked on the OnePlus.
    - Not planned: Photoshop's other stack modes (range, variance, entropy and so on) are for
      science, not pictures. Later: gap filling for star trails shot with pauses between photos.
-   - Done (2026-12-24): languages. The text moved into Android's string files (191 entries, with
+   - Done (2026-12-24): languages. The text moved into Android's string files (192 entries, with
      plurals and notes for translators), translated into Simplified and Traditional Chinese,
      Japanese, Korean, Spanish, Portuguese (Brazilian), French, German and Russian. Names come
      from the photographers' own words and Photoshop's (堆栈, 比較明合成, Strichspuren, треки); a
@@ -149,6 +149,9 @@ and the [stacking strategy](https://github.com/JingbiaoMei/TimelapseStudio/blob/
      left) are for later. The screens were checked on the OnePlus in English, Simplified Chinese,
      French, German and Japanese: nothing cut off. The translations have not been read by native
      speakers yet.
+   - Done (2026-12-24): a time lapse on its own can also be Average building up or Darkest
+     building up, as it already could beside a stack (titles "Average time lapse" and "Darkest
+     time lapse", files `_average_` and `_darkest_`).
 3. **v2: nightscapes from raw files.** Started 2026-12-21. A nightscape is 10 to 30 frames of the
    same view from a tripod; the sky turns between frames and the ground does not, so the two are
    stacked apart and joined along the horizon. The pipeline:

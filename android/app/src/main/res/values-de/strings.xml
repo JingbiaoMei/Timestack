@@ -68,6 +68,8 @@
     <string name="title_time_lapse">Zeitraffer</string>
     <string name="title_comet_time_lapse">Kometen-Zeitraffer</string>
     <string name="title_trails_time_lapse">Strichspuren-Zeitraffer</string>
+    <string name="title_average_time_lapse">Mittelwert-Zeitraffer</string>
+    <string name="title_darkest_time_lapse">Abdunkeln-Zeitraffer</string>
     <!-- A stack and a time lapse made together: %s is the kind of stack, such as "Trails". -->
     <string name="title_both">%s + Zeitraffer</string>
 
