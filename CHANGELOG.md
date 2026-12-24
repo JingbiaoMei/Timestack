@@ -1,9 +1,21 @@
 # Changelog
 
-## Unreleased
+## 1.0.1 - 2026-12-24
 
-- **In the browser:** <https://jingbiaomei.github.io/Timestack/> makes the same stacks and time lapses.
-- Pictures keep the photos' colour profile, so photos in Display P3 or Adobe RGB keep their colours.
+For Android. It installs over 1.0.0 and keeps the app's list.
+
+- Pictures keep the photos' colour profile, so photos in Display P3 (many phones) or Adobe RGB no longer
+  come out duller than they are.
+- Fixed: the app closed when a picture or video was opened or shared from its page after being deleted in
+  the gallery. It now says that the file is gone, and drops it from the list.
+
+Good to know:
+
+- Videos do not use the colour profile yet: from Display P3 or Adobe RGB photos they still come out
+  slightly duller. Ordinary (sRGB) photos are not affected.
+
+New beside the app: Timestack [in the browser](https://jingbiaomei.github.io/Timestack/), which makes the
+same stacks and time lapses, with the photos staying on your device.
 
 ## 1.0.0 - 2026-12-24
 

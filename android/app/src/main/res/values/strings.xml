@@ -254,6 +254,7 @@
     <!-- How long it took: %s is a duration. -->
     <string name="made_in">made in %s</string>
     <string name="no_app_opens">No app on this phone can open this file.</string>
+    <string name="file_gone">This file is no longer in the gallery.</string>
 
     <!-- Settings -->
     <string name="appearance">Appearance</string>

@@ -241,6 +241,7 @@
     <string name="summary_video_fps">%1$s, видео %2$.1f с при %3$d fps</string>
     <string name="made_in">создано за %s</string>
     <string name="no_app_opens">На этом телефоне нет приложения, которое может открыть этот файл.</string>
+    <string name="file_gone">Этого файла больше нет в галерее.</string>
 
     <!-- Settings -->
     <string name="appearance">Оформление</string>

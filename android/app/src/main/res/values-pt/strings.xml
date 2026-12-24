@@ -258,6 +258,7 @@
     <!-- How long it took: %s is a duration. -->
     <string name="made_in">concluído em %s</string>
     <string name="no_app_opens">Nenhum app neste celular consegue abrir este arquivo.</string>
+    <string name="file_gone">Este arquivo não está mais na galeria.</string>
 
     <!-- Settings -->
     <string name="appearance">Aparência</string>

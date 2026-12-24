@@ -231,6 +231,7 @@
     <!-- How long it took: %s is a duration. -->
     <string name="made_in">%sで作成</string>
     <string name="no_app_opens">このファイルを開けるアプリがこのスマートフォンにありません。</string>
+    <string name="file_gone">このファイルはもうギャラリーにありません。</string>
 
     <!-- Settings -->
     <string name="appearance">外観</string>

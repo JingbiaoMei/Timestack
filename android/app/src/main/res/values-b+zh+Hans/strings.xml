@@ -226,6 +226,7 @@
     <!-- How long it took: %s is a duration. -->
     <string name="made_in">耗时 %s</string>
     <string name="no_app_opens">这部手机上没有应用能打开此文件。</string>
+    <string name="file_gone">图库中已没有这个文件。</string>
 
     <!-- Settings -->
     <string name="appearance">外观</string>

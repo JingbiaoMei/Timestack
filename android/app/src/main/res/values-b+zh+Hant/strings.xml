@@ -202,6 +202,7 @@
     <string name="summary_video_fps">%1$s，%2$.1f 秒、%3$d fps 的影片</string>
     <string name="made_in">耗時 %s</string>
     <string name="no_app_opens">這支手機上沒有應用程式可以開啟這個檔案。</string>
+    <string name="file_gone">相簿中已沒有這個檔案。</string>
 
     <!-- Settings -->
     <string name="appearance">外觀</string>

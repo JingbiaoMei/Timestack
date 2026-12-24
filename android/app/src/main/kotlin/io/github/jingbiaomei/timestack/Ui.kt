@@ -37,6 +37,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import kotlin.concurrent.thread
 import kotlin.math.max
 import kotlin.math.min
 
@@ -73,19 +74,29 @@ internal fun dateTime(context: Context, millis: Long): String = DateUtils.format
     DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_TIME or DateUtils.FORMAT_ABBREV_MONTH,
 )
 
-internal fun openFile(context: Context, file: Saved) {
-    val view = Intent(Intent.ACTION_VIEW).setDataAndType(file.uri, file.mime).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-    try {
-        context.startActivity(view)
-    } catch (_: ActivityNotFoundException) {
-        Toast.makeText(context, context.getString(R.string.no_app_opens), Toast.LENGTH_LONG).show()
-    }
-}
+internal fun openFile(context: Context, file: Saved) =
+    pass(context, Intent(Intent.ACTION_VIEW).setDataAndType(file.uri, file.mime).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
 
 internal fun shareFile(context: Context, file: Saved) {
     val send = Intent(Intent.ACTION_SEND).setType(file.mime).putExtra(Intent.EXTRA_STREAM, file.uri)
         .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-    context.startActivity(Intent.createChooser(send, context.getString(R.string.share)))
+    pass(context, Intent.createChooser(send, context.getString(R.string.share)))
+}
+
+/** Passes a file of the list on to another app. */
+private fun pass(context: Context, intent: Intent) {
+    val problem = try {
+        context.startActivity(intent)
+        return
+    } catch (_: ActivityNotFoundException) {
+        R.string.no_app_opens
+    } catch (_: SecurityException) {
+        // Deleted from the gallery while its page was open here: Android has nothing to pass on.
+        val app = context.applicationContext
+        thread { History.prune(app) }
+        R.string.file_gone
+    }
+    Toast.makeText(context, problem, Toast.LENGTH_LONG).show()
 }
 
 /**

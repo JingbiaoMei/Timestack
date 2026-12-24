@@ -230,6 +230,7 @@
     <!-- How long it took: %s is a duration. -->
     <string name="made_in">%s 소요</string>
     <string name="no_app_opens">이 휴대폰에는 이 파일을 열 수 있는 앱이 없어요.</string>
+    <string name="file_gone">이 파일은 더 이상 갤러리에 없어요.</string>
 
     <!-- Settings -->
     <string name="appearance">테마</string>

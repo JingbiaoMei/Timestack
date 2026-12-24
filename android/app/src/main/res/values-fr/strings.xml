@@ -229,6 +229,7 @@
     <string name="summary_video_fps">%1$s, une vidéo de %2$.1f s à %3$d fps</string>
     <string name="made_in">créé en %s</string>
     <string name="no_app_opens">Aucune appli de ce téléphone ne peut ouvrir ce fichier.</string>
+    <string name="file_gone">Ce fichier n\'est plus dans la galerie.</string>
 
     <!-- Settings -->
     <string name="appearance">Apparence</string>
