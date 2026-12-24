@@ -244,6 +244,7 @@
     <string name="about_version">Timestack %s</string>
     <string name="about_engine">Motor %s</string>
     <string name="about_source">Código abierto (MIT): github.com/JingbiaoMei/Timestack</string>
+    <string name="licenses">Licencias de código abierto</string>
 
     <!-- The notification -->
     <string name="channel_name">Apilado</string>

@@ -103,6 +103,9 @@ fun SettingsScreen(nav: Navigator) {
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                    TextButton(onClick = { nav.go(Screen.Licenses) }, contentPadding = PaddingValues(0.dp)) {
+                        Text(stringResource(R.string.licenses))
+                    }
                 }
             }
         }

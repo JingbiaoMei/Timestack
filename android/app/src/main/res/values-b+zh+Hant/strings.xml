@@ -223,6 +223,7 @@
     <string name="about_version">Timestack %s</string>
     <string name="about_engine">引擎 %s</string>
     <string name="about_source">開放原始碼（MIT）：github.com/JingbiaoMei/Timestack</string>
+    <string name="licenses">開放原始碼授權</string>
 
     <!-- The notification -->
     <string name="channel_name">疊圖</string>

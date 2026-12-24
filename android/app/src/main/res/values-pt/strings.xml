@@ -281,6 +281,7 @@
     <!-- %s is the version of the app's engine. -->
     <string name="about_engine">Motor %s</string>
     <string name="about_source">Código aberto (MIT): github.com/JingbiaoMei/Timestack</string>
+    <string name="licenses">Licenças de código aberto</string>
 
     <!-- The notification -->
     <string name="channel_name">Empilhamento</string>

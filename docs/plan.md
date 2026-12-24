@@ -152,6 +152,14 @@ and the [stacking strategy](https://github.com/JingbiaoMei/TimelapseStudio/blob/
    - Done (2026-12-24): a time lapse on its own can also be Average building up or Darkest
      building up, as it already could beside a stack (titles "Average time lapse" and "Darkest
      time lapse", files `_average_` and `_darkest_`).
+   - Ready to release (2026-12-24): version 1.0.0.
+     - Signed with a release key kept outside git (`.api_keys/`); without it a release build stays
+       unsigned.
+     - Shrunk by R8 with the names kept, so crash reports stay readable: 9.9 MB, where the debug APK
+       takes 41 MB. On the OnePlus 15, a median stack with a video, a darkest time lapse, a comet TIFF
+       and trails with a video all ran with the shrunk code.
+     - The licences of everything inside the app are listed under Settings, from Cargo.lock
+       (`scripts/licenses.py`; CI checks that the list is current).
 3. **v2: nightscapes from raw files.** Started 2026-12-21. A nightscape is 10 to 30 frames of the
    same view from a tripod; the sky turns between frames and the ground does not, so the two are
    stacked apart and joined along the horizon. The pipeline:
@@ -385,4 +393,3 @@ The OnePlus 15 is two to three times as fast as the S22 Ultra here.
 ## Open questions
 
 - Does the OnePlus 15's camera app save DNGs that rawler reads? The S22 Ultra's DNGs work.
-- A release signing key: needed before the first release APK; the test app is debug-signed.

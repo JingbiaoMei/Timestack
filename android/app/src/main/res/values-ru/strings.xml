@@ -262,6 +262,7 @@
     <string name="about_version">Timestack %s</string>
     <string name="about_engine">Движок %s</string>
     <string name="about_source">Открытый исходный код (MIT): github.com/JingbiaoMei/Timestack</string>
+    <string name="licenses">Лицензии открытого ПО</string>
 
     <!-- The notification -->
     <string name="channel_name">Сложение</string>

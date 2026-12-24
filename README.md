@@ -14,6 +14,18 @@ the step 0 **phone test**, which measures what a phone can do; results from a On
 S22 Ultra are in [docs/plan.md](docs/plan.md#measured-speeds). The engine for v2 (nightscapes from
 raw files) runs on a desktop so far.
 
+## Install
+
+Timestack runs on 64-bit ARM phones with Android 12 or newer.
+
+1. On the phone, download `timestack-….apk` from the
+   [latest release](https://github.com/JingbiaoMei/Timestack/releases/latest).
+2. Open it, and allow installing from that source when Android asks.
+
+To update, install a newer release the same way; everything already made is kept. The app has no
+internet access, so it cannot tell you about a new version. What changed is in
+[CHANGELOG.md](CHANGELOG.md).
+
 ## What is planned
 
 1. **Step 0 (done): the phone test.** It times the hard parts on your phone and reports what the
@@ -144,14 +156,6 @@ To pair a phone for wireless debugging, turn on **Developer options → Wireless
 VPN such as Tailscale, with the phone's VPN address and the ports shown on the phone. A phone already
 allowed over USB still needs pairing once.
 
-### Install
-
-The app is built for 64-bit ARM phones with Android 12 or newer.
-
-1. Get the APK. CI builds it on every push (under **Actions**, as an artifact); you can also build it
-   yourself (below).
-2. Open it on the phone and allow installing from that source when Android asks.
-
 ### Use
 
 In **Settings → Phone test**:
@@ -182,9 +186,27 @@ scripts/build_android.sh         # APK in android/app/build/outputs/apk/debug/
 scripts/phone_test.sh FILE…      # install and run the phone test on a connected phone (adb)
 scripts/phone_stack.sh FILE…     # stack JPEGs on a connected phone (adb)
 scripts/check_strings.py         # check the translations against the English words
+scripts/licenses.py              # after changing a library: list the licences shown in the app
 ```
 
-Gradle builds the Rust engine itself (task `cargoNdkBuild`), always optimised.
+Gradle builds the Rust engine itself (task `cargoNdkBuild`), always optimised. CI also builds a debug
+APK on every push (under **Actions**, as an artifact). A debug APK is signed with another key than a
+release, so Android installs one over the other only after the first is uninstalled, which clears the
+app's list (the pictures and videos stay in the gallery).
+
+### Release
+
+1. Set `versionName` in `android/app/build.gradle.kts`, add 1 to `versionCode`, set the same version in
+   `Cargo.toml`, and describe the changes in `CHANGELOG.md`.
+2. Run `scripts/build_android.sh release`. It shrinks and signs the APK, and copies it to
+   `output/release/`.
+3. Try it on a phone (`APK=output/release/timestack-….apk scripts/phone_stack.sh FILE…`), then tag the
+   commit and attach the APK to a GitHub release.
+
+Releases are signed on the maintainer's computer with a key that is never committed: a keystore, and
+a properties file naming it (`storeFile`, `storePassword`, `keyAlias`, `keyPassword`), in `.api_keys/`
+or wherever `TIMESTACK_SIGNING` points. Android only updates an app to a version signed with the same
+key, so keep a backup of both files. Without them, a release build is left unsigned.
 
 ## Layout
 
@@ -203,7 +225,8 @@ videos on the desktop. Its docs hold the stacking analysis this project starts f
 
 ## License
 
-MIT; see [LICENSE](LICENSE). Libraries used by the engine:
+MIT; see [LICENSE](LICENSE). The licences of everything inside the app are in the app, under
+**Settings → Open source licences**. The main libraries used by the engine:
 
 | Library | License |
 |---|---|

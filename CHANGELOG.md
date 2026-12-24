@@ -1,0 +1,30 @@
+# Changelog
+
+## 1.0.0 - 2026-12-24
+
+The first release: stacks and time lapses from a sequence of JPEGs, on the phone, with no account and no
+internet access.
+
+- **Stacks**
+  - **Trails**: the brightest value of each pixel, for trails of stars, cars or planes.
+  - **Comet trails**: trails that fade over a number of photos you choose.
+  - **Average**: less noise, and smooth water and clouds.
+  - **Without passers-by**: people and cars passing through disappear (up to 256 photos).
+  - **Darkest**: the darkest value of each pixel, so passing lights disappear.
+  - Saved as a JPEG with the first photo's camera, lens, settings, time and place, or as a 16-bit TIFF.
+- **Time lapses** in 4K or HD at 24, 30 or 60 frames a second: plain, with comet trails, or with the
+  trails, average or darkest building up.
+- **Both at once**, from the same photos in one pass.
+- Carries on with the screen off or in another app, and from its last checkpoint if Android stops it
+  (anything with a video starts again).
+- Light and dark themes, and ten languages: English, Simplified and Traditional Chinese, Japanese,
+  Korean, Spanish, Portuguese, French, German and Russian.
+- A phone test that measures how fast a phone stacks and what its cameras allow.
+
+Good to know:
+
+- It needs a 64-bit ARM phone with Android 12 or newer. It was tested on a OnePlus 15, and its earlier
+  test versions on a Galaxy S22 Ultra.
+- It does not align photos: use a tripod.
+- It reads JPEGs only. Raw files are next.
+- No native speaker has checked the translations yet. Corrections are welcome.

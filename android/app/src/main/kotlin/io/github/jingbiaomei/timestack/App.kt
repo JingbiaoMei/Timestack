@@ -47,6 +47,10 @@ sealed interface Screen {
     data object PhoneTest : Screen {
         override val key = "test"
     }
+
+    data object Licenses : Screen {
+        override val key = "licenses"
+    }
 }
 
 /** Which screens are open, the last on top; kept across screen rotations. */
@@ -135,6 +139,7 @@ fun TimestackApp(nav: Navigator, testVm: TestViewModel) {
                     is Screen.Viewer -> ViewerScreen(nav, screen.id)
                     Screen.Settings -> SettingsScreen(nav)
                     Screen.PhoneTest -> PhoneTestScreen(nav, testVm)
+                    Screen.Licenses -> LicensesScreen(nav)
                 }
             }
         }

@@ -22,7 +22,7 @@ jobs:
       - run: cargo test --workspace --release
 
   android:
-    name: Test app APK
+    name: Debug APK
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -37,6 +37,8 @@ jobs:
           rustup toolchain install stable --profile minimal && rustup default stable
           rustup target add aarch64-linux-android
           cargo install --locked cargo-ndk
+      - name: Licences in the app
+        run: python3 scripts/licenses.py --check
       - name: Android SDK parts
         run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.2" "build-tools;36.0.0" "ndk;28.2.13676358" > /dev/null
       - name: Build

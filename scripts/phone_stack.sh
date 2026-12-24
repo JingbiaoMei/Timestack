@@ -20,7 +20,7 @@ cd "$(dirname "$0")/.."
 ADB="${ADB:-$HOME/Android/Sdk/platform-tools/adb}"
 [ -x "$ADB" ] || ADB=adb
 PKG=io.github.jingbiaomei.timestack
-APK=android/app/build/outputs/apk/debug/app-debug.apk
+APK="${APK:-android/app/build/outputs/apk/debug/app-debug.apk}"
 
 mode=lighten
 length=30

@@ -253,6 +253,7 @@
     <!-- %s is the version of the app's engine. -->
     <string name="about_engine">엔진 %s</string>
     <string name="about_source">오픈 소스(MIT): github.com/JingbiaoMei/Timestack</string>
+    <string name="licenses">오픈소스 라이선스</string>
 
     <!-- The notification -->
     <string name="channel_name">스태킹</string>

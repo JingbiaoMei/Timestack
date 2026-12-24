@@ -1,9 +1,16 @@
+import java.util.Properties
 import javax.inject.Inject
 
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
 }
+
+/**
+ * The release key: a properties file (storeFile, storePassword, keyAlias, keyPassword) that is never
+ * committed. Without it a release build is left unsigned, so it cannot be published by mistake.
+ */
+val signingFile = File(System.getenv("TIMESTACK_SIGNING") ?: rootDir.resolve("../.api_keys/release-signing.properties").path)
 
 android {
     namespace = "io.github.jingbiaomei.timestack"
@@ -18,15 +25,28 @@ android {
         minSdk = 31
         targetSdk = 37
         versionCode = 1
-        versionName = "0.0.1"
+        versionName = "1.0.0"
         ndk { abiFilters += "arm64-v8a" }
+    }
+
+    signingConfigs {
+        if (signingFile.exists()) {
+            val key = Properties().apply { signingFile.inputStream().use { load(it) } }
+            create("release") {
+                storeFile = signingFile.resolveSibling(key.getProperty("storeFile"))
+                storePassword = key.getProperty("storePassword")
+                keyAlias = key.getProperty("keyAlias")
+                keyPassword = key.getProperty("keyPassword")
+            }
+        }
     }
 
     buildTypes {
         release {
-            isMinifyEnabled = false
-            // Test builds only: signed with the debug key until the app has a release key.
-            signingConfig = signingConfigs.getByName("debug")
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            signingConfig = signingConfigs.findByName("release")
         }
     }
 

@@ -1,12 +1,16 @@
 #!/usr/bin/env bash
-# Builds the test app: the Rust engine for 64-bit ARM (through Gradle and cargo-ndk), then the APK.
+# Builds the app: the Rust engine for 64-bit ARM (through Gradle and cargo-ndk), then the APK.
 #
 #   scripts/build_android.sh [debug|release]      (default: debug)
+#
+# A release build is shrunk, signed with the release key and copied to output/release/. Without the
+# key it is left unsigned, which phones refuse to install.
 #
 # Environment (all optional):
 #   ANDROID_HOME      Android SDK            (default: ~/Android/Sdk)
 #   JAVA_HOME         JDK 17 or newer        (default: the JDK 21 in ~/.local/opt, else the system one)
 #   CARGO_TARGET_DIR  Rust build folder      (default: target/ in the repository)
+#   TIMESTACK_SIGNING the release key's properties (default: .api_keys/release-signing.properties)
 #   https_proxy       passed on to Gradle as Java proxy settings, if set
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -33,3 +37,21 @@ fi
 
 (cd android && ./gradlew "${gradle_args[@]}" "assemble${variant^}")
 ls -l android/app/build/outputs/apk/"$variant"/*.apk
+
+if [ "$variant" = release ]; then
+  signed=android/app/build/outputs/apk/release/app-release.apk
+  if [ ! -f "$signed" ]; then
+    echo "No release key, so the APK is unsigned (see README.md, Release)." >&2
+    exit 1
+  fi
+  version="$(sed -n 's/.*versionName = "\(.*\)".*/\1/p' android/app/build.gradle.kts)"
+  tools="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)"
+  certificate="$("$tools/apksigner" verify --min-sdk-version 31 --print-certs "$signed")"
+  if [[ "$certificate" == *"CN=Android Debug"* ]]; then
+    echo "Signed with the debug key, not a release key." >&2
+    exit 1
+  fi
+  mkdir -p output/release
+  cp "$signed" "output/release/timestack-$version.apk"
+  echo "Release: output/release/timestack-$version.apk"
+fi
