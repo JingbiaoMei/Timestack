@@ -68,8 +68,8 @@ same Rust engine, as WebAssembly) and never uploaded: the page is not even allow
 server. No photos at hand? It has two samples to try.
 
 - 24 photos of 51 megapixels take about 6 s in Chrome on a 12-core computer, or 21 s without passers-by.
-- Tested in Chrome and Firefox. Safari and phones have not been tried yet. Videos need the browser's own
-  encoder; without one, pictures still work.
+- Tested in Chrome, Firefox and Safari's engine on a computer. Phones have not been tried yet. Videos need
+  the browser's own encoder; without one, pictures still work.
 - Keep the tab open until it is done; unlike the Android app, it cannot carry on later.
 
 It is a folder of plain files (`scripts/build_web.sh`), so anyone can host a copy.

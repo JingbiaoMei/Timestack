@@ -68,6 +68,8 @@ def main():
             page = browser.new_context(viewport={"width": 1360, "height": 860}, reduced_motion="reduce", locale="en-GB", accept_downloads=True, **options).new_page()
             page.set_default_timeout(10_000)
             page.problems = []
+            page.said = []
+            page.on("console", lambda m: page.said.append(m.text))
             page.on("console", lambda m: m.type in ("error", "warning") and page.problems.append(m.text))
             page.on("pageerror", lambda e: page.problems.append(str(e)))
             page.add_init_script(f"localStorage.setItem('choices', {json.dumps(json.dumps(choices))})")
@@ -161,6 +163,9 @@ def main():
             if works:
                 worst = int(np.abs(pixels(save(page, "#save-picture")) - pixels(tmp / "native_median.jpg")).max())
                 check(worst == 0, "median without private files: the same picture")
+            elif any(s.startswith("No private files here") for s in page.said):
+                # As in WebKit's private windows, which the tests use: there is no storage to fill up.
+                check(page.locator("#result").is_visible(), "median: this browser keeps the photos in memory")
             else:
                 check("GB" in page.inner_text("#notice") and page.locator("#setup").is_visible(), "median with full storage stops: " + page.inner_text("#notice"))
             page.context.close()
