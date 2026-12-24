@@ -451,4 +451,11 @@ async function start() {
   addEventListener('beforeunload', (e) => job && e.preventDefault());
 }
 
-start();
+start()
+  .catch((e) => {
+    console.error(e);
+    // There may be no words in any language yet.
+    notice('Timestack could not load. Check the connection, then reload the page.');
+  })
+  // The page is hidden until now: without its words, and deaf to clicks, it would only look ready.
+  .finally(() => (document.documentElement.dataset.ready = ''));

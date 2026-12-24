@@ -13,6 +13,7 @@ import json
 import subprocess
 import tempfile
 import threading
+import time
 from pathlib import Path
 
 import numpy as np
@@ -171,6 +172,21 @@ def main():
         run(page)
         check(page.inner_text("#result-text").startswith("40 photos"), "and made after all")
         page.context.close()
+
+        # On a slow connection an early click must not be lost, and a failed start must say so.
+        for late in (True, False):
+            page = browser.new_context(reduced_motion="reduce").new_page()
+            page.set_default_timeout(10_000)
+            page.route("**/words/*.json", lambda route: (time.sleep(1.5), route.continue_()) if late else route.abort())
+            page.goto(url, wait_until="commit")
+            if late:
+                page.click('[data-sample="square"]')
+                page.wait_for_selector("#go:not([disabled])")
+                check(True, "a click before the words arrive")
+            else:
+                page.wait_for_selector("#notice:not([hidden])")
+                check("could not load" in page.inner_text("#notice"), "no words: " + page.inner_text("#notice"))
+            page.context.close()
 
         # Every language has all its words, and none is wider than a phone.
         page = browser.new_context(viewport={"width": 360, "height": 740}, reduced_motion="reduce").new_page()
