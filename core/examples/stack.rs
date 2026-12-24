@@ -1,11 +1,13 @@
 //! Stacks JPEGs on a desktop, the same way the app does on a phone.
 //!
-//!     cargo run --release --example stack -- [--mode lighten|comet|mean|latest] [--length FRAMES]
-//!         [--out FILE.jpg|FILE.tif] [--quality 1-100] [--preview FILE.jpg]
-//!         [--video FILE.y4m] [--video-size 4k|hd] [--fps N] [--plain] [--decode-mb MB] FILE ...
+//!     cargo run --release --example stack -- [--mode lighten|comet|mean|latest|darken|median]
+//!         [--length FRAMES] [--out FILE.jpg|FILE.tif] [--quality 1-100] [--preview FILE.jpg]
+//!         [--video FILE.y4m] [--video-size 4k|hd] [--fps N] [--plain] [--decode-mb MB]
+//!         [--frame-dir DIR] FILE ...
 //!
 //! `--decode-mb` is the memory decoded photos may use while they wait to be added (1024 unless set):
-//! more lets more cores decode at once.
+//! more lets more cores decode at once. `median` (removing passers-by) keeps the decoded photos in
+//! `--frame-dir` (the system's temporary folder unless set) and is finished at the end.
 //!
 //! Files are stacked in the order given. Prints a JSON report with timings to stdout.
 //!
@@ -35,6 +37,7 @@ fn main() {
     let mut fps = 30;
     let mut plain = false;
     let mut decode_mb: Option<usize> = None;
+    let mut frame_dir: Option<PathBuf> = None;
     let mut files = Vec::new();
     let mut args = std::env::args().skip(1);
     while let Some(a) = args.next() {
@@ -56,9 +59,10 @@ fn main() {
             "--fps" => fps = value("--fps").parse().expect("--fps N"),
             "--plain" => plain = true,
             "--decode-mb" => decode_mb = Some(value("--decode-mb").parse().expect("--decode-mb MB")),
+            "--frame-dir" => frame_dir = Some(value("--frame-dir").into()),
             "-h" | "--help" => {
                 eprintln!(
-                    "usage: stack [--mode lighten|comet|mean|latest] [--length FRAMES] [--out FILE.jpg|.tif] [--quality Q] [--preview FILE.jpg] [--video FILE.y4m] [--video-size 4k|hd] [--fps N] [--plain] [--decode-mb MB] FILE ..."
+                    "usage: stack [--mode lighten|comet|mean|latest|darken|median] [--length FRAMES] [--out FILE.jpg|.tif] [--quality Q] [--preview FILE.jpg] [--video FILE.y4m] [--video-size 4k|hd] [--fps N] [--plain] [--decode-mb MB] [--frame-dir DIR] FILE ..."
                 );
                 return;
             }
@@ -77,6 +81,9 @@ fn main() {
     let mut stacker = Stacker::new(mode);
     if let Some(mb) = decode_mb {
         stacker.set_decode_memory(mb << 20);
+    }
+    if let Some(dir) = &frame_dir {
+        stacker.set_frame_dir(dir);
     }
     let mut skipped = Vec::new();
     let mut read_s = 0.0;
@@ -125,11 +132,26 @@ fn main() {
     }
     let stack_s = start.elapsed().as_secs_f64();
 
+    // Removing passers-by is finished at the end, strip by strip; other stacks are done already.
+    let t = Instant::now();
+    let mut finish_error = None;
+    loop {
+        match stacker.finish_step() {
+            Ok((done, all)) if done < all => eprint!("\rfinishing {}%", done * 100 / all),
+            Ok(_) => break,
+            Err(e) => {
+                finish_error = Some(e);
+                break;
+            }
+        }
+    }
+    let finish_s = t.elapsed().as_secs_f64();
+
     let t = Instant::now();
     let written = if out.extension().is_some_and(|e| e.eq_ignore_ascii_case("tif") || e.eq_ignore_ascii_case("tiff")) {
-        stacker.result_u16().ok_or("nothing stacked".to_string()).and_then(|img| write_tiff16(&img, &out, 1))
+        stacker.result_u16().and_then(|img| write_tiff16(&img, &out, 1))
     } else {
-        stacker.result_u8().ok_or("nothing stacked".to_string()).and_then(|img| write_jpeg(&img, &out, quality))
+        stacker.result_u8().and_then(|img| write_jpeg(&img, &out, quality))
     };
     let write_s = t.elapsed().as_secs_f64();
     if let Some(p) = &preview
@@ -146,10 +168,11 @@ fn main() {
         "stack_s": round(stack_s),
         "of_which_reading_s": round(read_s),
         "frames_per_s": round(stacker.frames() as f64 / stack_s),
+        "finish_s": round(finish_s),
         "write_s": round(write_s),
         "out": out.display().to_string(),
         "out_mb": std::fs::metadata(&out).map(|m| round(m.len() as f64 / 1e6)).ok(),
-        "error": written.err(),
+        "error": finish_error.or(written.err()),
         "video": video.map(|p| json!({
             "out": p.display().to_string(),
             "frames": video_frames,

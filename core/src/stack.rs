@@ -1,14 +1,18 @@
-//! Stacking a sequence of same-size frames: star trails (lighten), comet trails and a mean.
+//! Stacking a sequence of same-size frames: star trails (lighten), comet trails, a mean, the darkest
+//! values, and a scene without the people passing through it.
 //!
 //! Frames are added in shooting order. JPEGs are decoded on every core at once ([`Stacker::add_jpegs`])
 //! and added one by one as they are ready, in order, because comet trails depend on the order. A stack
 //! can be saved part way
 //! ([`Stacker::save`]) and loaded again ([`Stacker::load`]) to carry on after the app was stopped.
+//!
+//! Removing passers-by needs every frame at once: the frames are kept on disk as they are added, and
+//! the stack is finished at the end, strip by strip ([`Stacker::finish_step`]).
 
 use std::collections::BTreeMap;
 use std::fs::File;
 use std::io::{BufRead, BufReader, BufWriter, Read, Write};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Condvar, Mutex, mpsc};
 
@@ -17,8 +21,11 @@ use serde_json::{Value, json};
 
 use crate::blend;
 use crate::decode::decode_jpeg;
+use crate::framestore::FrameStore;
 use crate::image::Rgb;
 use crate::video::Levels;
+
+pub use crate::integrate::MAX_FRAMES;
 
 const CHUNK: usize = 1 << 16;
 /// Memory for decoded frames waiting to be added, on top of the stack itself, unless the caller sets
@@ -39,6 +46,13 @@ pub enum Mode {
     Mean,
     /// The latest frame as it is: with a video frame after each one, a plain time lapse.
     Latest,
+    /// The darkest value of each pixel: lights passing through disappear.
+    Darken,
+    /// What most frames show at each pixel: the mean of the values within a few robust standard
+    /// deviations of their median, so people, cars and anything else passing through disappear.
+    /// The frames are kept on disk (see [`Stacker::set_frame_dir`]), at most [`MAX_FRAMES`] of them,
+    /// and the stack is finished at the end ([`Stacker::finish_step`]).
+    Median,
 }
 
 impl Mode {
@@ -48,6 +62,8 @@ impl Mode {
             Mode::Comet { .. } => "comet",
             Mode::Mean => "mean",
             Mode::Latest => "latest",
+            Mode::Darken => "darken",
+            Mode::Median => "median",
         }
     }
 
@@ -59,6 +75,8 @@ impl Mode {
             "comet" => Err(format!("comet trail length {length} is not 1 or more frames")),
             "mean" => Ok(Mode::Mean),
             "latest" => Ok(Mode::Latest),
+            "darken" => Ok(Mode::Darken),
+            "median" => Ok(Mode::Median),
             _ => Err(format!("unknown stacking mode {name:?}")),
         }
     }
@@ -67,12 +85,14 @@ impl Mode {
 /// The running stack, in a form that keeps each mode exact.
 enum Acc {
     Empty,
-    /// 8-bit values: the brightest so far (lighten) or the latest frame's.
+    /// 8-bit values: the brightest so far (lighten), the darkest (darken) or the latest frame's.
     Levels(Vec<u8>),
     /// Comet: 8-bit values with 8 fractional bits, so the fading stays smooth.
     Comet(Vec<u16>),
     /// Mean: the sum of all values.
     Sum(Vec<u32>),
+    /// Median: every frame, on disk.
+    Frames(Box<FrameStore>),
 }
 
 pub struct Stacker {
@@ -84,6 +104,8 @@ pub struct Stacker {
     frames: usize,
     acc: Acc,
     decode_memory: usize,
+    /// Where [`Mode::Median`] keeps its frames.
+    frame_dir: Option<PathBuf>,
     /// The caller's notes, saved and loaded with checkpoints (for example which files are done).
     pub note: Value,
 }
@@ -94,13 +116,29 @@ impl Stacker {
             Mode::Comet { length } => (COMET_FADE.powf(1.0 / length.max(1.0) as f64) * 65536.0).round().min(65535.0) as u32,
             _ => 0,
         };
-        Stacker { mode, decay, width: 0, height: 0, frames: 0, acc: Acc::Empty, decode_memory: DECODE_MEMORY, note: Value::Null }
+        Stacker { mode, decay, width: 0, height: 0, frames: 0, acc: Acc::Empty, decode_memory: DECODE_MEMORY, frame_dir: None, note: Value::Null }
     }
 
     /// Sets the memory decoded frames may use while they wait to be added (1 GB unless set). More lets
     /// more cores decode at once.
     pub fn set_decode_memory(&mut self, bytes: usize) {
         self.decode_memory = bytes;
+    }
+
+    /// Sets the folder where a stack that removes passers-by keeps its frames (the system's
+    /// temporary folder unless set), before the first frame. It needs room for every frame,
+    /// uncompressed: width x height x 3 bytes each. The file is deleted with the stack, unless a
+    /// checkpoint was saved: then it belongs to the checkpoint ([`Stacker::frame_file`]).
+    pub fn set_frame_dir(&mut self, dir: &Path) {
+        self.frame_dir = Some(dir.to_path_buf());
+    }
+
+    /// The file where a stack that removes passers-by keeps its frames, once it has one.
+    pub fn frame_file(&self) -> Option<&Path> {
+        match &self.acc {
+            Acc::Frames(store) => Some(store.path()),
+            _ => None,
+        }
     }
 
     pub fn mode(&self) -> Mode {
@@ -126,9 +164,13 @@ impl Stacker {
             self.width = frame.width;
             self.height = frame.height;
             self.acc = match self.mode {
-                Mode::Lighten | Mode::Latest => Acc::Levels(frame.data.clone()),
+                Mode::Lighten | Mode::Latest | Mode::Darken => Acc::Levels(frame.data.clone()),
                 Mode::Comet { .. } => Acc::Comet(frame.data.par_iter().map(|&v| (v as u16) << 8).collect()),
                 Mode::Mean => Acc::Sum(frame.data.par_iter().map(|&v| v as u32).collect()),
+                Mode::Median => {
+                    let dir = self.frame_dir.clone().unwrap_or_else(std::env::temp_dir);
+                    Acc::Frames(Box::new(FrameStore::new(&dir, frame)?))
+                }
             };
             self.frames = 1;
             return Ok(());
@@ -143,6 +185,7 @@ impl Stacker {
             Acc::Levels(acc) if self.mode == Mode::Latest => {
                 acc.par_chunks_mut(CHUNK).zip(frame.data.par_chunks(CHUNK)).for_each(|(a, f)| a.copy_from_slice(f));
             }
+            Acc::Levels(acc) if self.mode == Mode::Darken => blend::min_into(acc, &frame.data),
             Acc::Levels(acc) => blend::max_into(acc, &frame.data),
             Acc::Comet(acc) => {
                 let decay = self.decay;
@@ -154,6 +197,7 @@ impl Stacker {
                 });
             }
             Acc::Sum(acc) => blend::add_into(acc, &frame.data),
+            Acc::Frames(store) => store.add(frame)?,
             Acc::Empty => unreachable!("frames > 0 but the stack is empty"),
         }
         self.frames += 1;
@@ -239,32 +283,56 @@ impl Stacker {
         if self.frames == 0 { 1 } else { self.window() * 2 }
     }
 
-    /// The stack as 8-bit RGB, rounded.
-    pub fn result_u8(&self) -> Option<Rgb<u8>> {
+    /// Finishes the next strip of a stack that removes passers-by, and returns the rows finished and
+    /// the rows in all; call it until they are equal, showing the progress. Other stacks have nothing
+    /// to finish. Once finishing has begun, no more frames can be added; a checkpoint saved part way
+    /// carries on finishing where it was.
+    pub fn finish_step(&mut self) -> Result<(usize, usize), String> {
+        let memory = self.decode_memory;
+        match &mut self.acc {
+            Acc::Frames(store) => store.finish_step(memory),
+            _ => Ok((self.height, self.height)),
+        }
+    }
+
+    /// Rows finished and rows in all, as [`Stacker::finish_step`] returns them.
+    pub fn finishing(&self) -> (usize, usize) {
+        match &self.acc {
+            Acc::Frames(store) => store.progress(),
+            _ => (self.height, self.height),
+        }
+    }
+
+    /// The stack as 8-bit RGB, rounded. A stack that removes passers-by is finished first if it is
+    /// not yet ([`Stacker::finish_step`]).
+    pub fn result_u8(&self) -> Result<Rgb<u8>, String> {
         let n = self.frames as u64;
         let data = match &self.acc {
-            Acc::Empty => return None,
+            Acc::Empty => return Err("nothing stacked".into()),
             Acc::Levels(acc) => acc.clone(),
             Acc::Comet(acc) => acc.par_iter().map(|&v| ((v as u32 + 128) >> 8).min(255) as u8).collect(),
             Acc::Sum(acc) => acc.par_iter().map(|&s| ((s as u64 + n / 2) / n) as u8).collect(),
+            Acc::Frames(store) => store.with_result(self.decode_memory, |r| r.par_iter().map(|&v| ((v as u32 + 128) / 257) as u8).collect())?,
         };
-        Some(Rgb { width: self.width, height: self.height, data })
+        Ok(Rgb { width: self.width, height: self.height, data })
     }
 
     /// The stack as 16-bit RGB (0 to 65535). A mean keeps the extra precision of many frames.
-    pub fn result_u16(&self) -> Option<Rgb<u16>> {
+    pub fn result_u16(&self) -> Result<Rgb<u16>, String> {
         let n = self.frames as u64;
         let data = match &self.acc {
-            Acc::Empty => return None,
+            Acc::Empty => return Err("nothing stacked".into()),
             Acc::Levels(acc) => acc.par_iter().map(|&v| v as u16 * 257).collect(),
             Acc::Comet(acc) => acc.par_iter().map(|&v| ((v as u32 * 257 + 128) >> 8).min(65535) as u16).collect(),
             Acc::Sum(acc) => acc.par_iter().map(|&s| ((s as u64 * 257 + n / 2) / n) as u16).collect(),
+            Acc::Frames(store) => store.with_result(self.decode_memory, |r| r.to_vec())?,
         };
-        Some(Rgb { width: self.width, height: self.height, data })
+        Ok(Rgb { width: self.width, height: self.height, data })
     }
 
     /// A small 8-bit copy of the stack, at most `max_side` pixels wide and high, for showing progress.
-    /// Each pixel is the average of a square block.
+    /// Each pixel is the average of a square block. A stack that removes passers-by shows the mean
+    /// of the frames so far where it is not finished.
     pub fn preview(&self, max_side: usize) -> Option<Rgb<u8>> {
         if self.frames == 0 {
             return None;
@@ -276,6 +344,7 @@ impl Stacker {
                 Acc::Levels(acc) => (acc[i] as u64) << 8,
                 Acc::Comet(acc) => acc[i] as u64,
                 Acc::Sum(acc) => ((acc[i] as u64) << 8) / n,
+                Acc::Frames(store) => store.sample_256(i),
                 Acc::Empty => 0,
             }
         };
@@ -314,7 +383,7 @@ impl Stacker {
                 Mode::Comet { length } => length,
                 _ => 0.0,
             };
-            let header = json!({
+            let mut header = json!({
                 "mode": self.mode.name(),
                 "comet_length": length,
                 "width": self.width,
@@ -322,6 +391,10 @@ impl Stacker {
                 "frames": self.frames,
                 "note": self.note,
             });
+            if let Acc::Frames(store) = &self.acc {
+                let more = store.checkpoint_header().map_err(std::io::Error::other)?;
+                header.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+            }
             writeln!(w, "{header}")?;
             match &self.acc {
                 Acc::Empty => {}
@@ -333,6 +406,11 @@ impl Stacker {
                 }
                 Acc::Sum(acc) => {
                     for chunk in acc.chunks(CHUNK) {
+                        w.write_all(&chunk.iter().flat_map(|v| v.to_le_bytes()).collect::<Vec<u8>>())?;
+                    }
+                }
+                Acc::Frames(store) => {
+                    for chunk in store.values().chunks(CHUNK) {
                         w.write_all(&chunk.iter().flat_map(|v| v.to_le_bytes()).collect::<Vec<u8>>())?;
                     }
                 }
@@ -366,7 +444,7 @@ impl Stacker {
         let samples = width.checked_mul(height).and_then(|p| p.checked_mul(3)).ok_or_else(|| bad("size"))?;
         let read_err = |e: std::io::Error| format!("reading the checkpoint: {e}");
         stacker.acc = match mode {
-            Mode::Lighten | Mode::Latest => {
+            Mode::Lighten | Mode::Latest | Mode::Darken => {
                 let mut acc = vec![0u8; samples];
                 r.read_exact(&mut acc).map_err(read_err)?;
                 Acc::Levels(acc)
@@ -380,6 +458,13 @@ impl Stacker {
                 let mut bytes = vec![0u8; samples * 4];
                 r.read_exact(&mut bytes).map_err(read_err)?;
                 Acc::Sum(bytes.chunks_exact(4).map(|b| u32::from_le_bytes([b[0], b[1], b[2], b[3]])).collect())
+            }
+            Mode::Median => {
+                let mut bytes = vec![0u8; samples * 2];
+                r.read_exact(&mut bytes).map_err(read_err)?;
+                let values = bytes.chunks_exact(2).map(|b| u16::from_le_bytes([b[0], b[1]])).collect();
+                let file = PathBuf::from(header["frame_file"].as_str().ok_or_else(|| bad("frame_file"))?);
+                Acc::Frames(Box::new(FrameStore::load(file, width, height, frames, field("rows_done")?, values)?))
             }
         };
         stacker.width = width;
@@ -407,6 +492,7 @@ impl Levels for Stacker {
                 let w = weight / self.frames.max(1) as f32;
                 out.iter_mut().zip(&acc[range]).for_each(|(o, &v)| *o += w * v as f32);
             }
+            Acc::Frames(store) => store.add_row_levels(y, x0, x1, weight, out),
             Acc::Empty => {}
         }
     }
@@ -595,7 +681,7 @@ mod tests {
     #[test]
     fn a_saved_stack_carries_on_exactly() {
         let frames: Vec<Rgb<u8>> = (0..6).map(|k| frame(5, 3, |i| ((i * 37 + k * 91) % 256) as u8)).collect();
-        for mode in [Mode::Lighten, Mode::Comet { length: 3.0 }, Mode::Mean, Mode::Latest] {
+        for mode in [Mode::Lighten, Mode::Comet { length: 3.0 }, Mode::Mean, Mode::Latest, Mode::Darken] {
             let mut whole = Stacker::new(mode);
             frames.iter().for_each(|f| whole.add(f).unwrap());
 
@@ -627,6 +713,182 @@ mod tests {
     fn modes_by_name() {
         assert_eq!(Mode::from_name("comet", 30.0), Ok(Mode::Comet { length: 30.0 }));
         assert!(Mode::from_name("comet", 0.0).is_err());
-        assert!(Mode::from_name("median", 0.0).is_err());
+        assert_eq!(Mode::from_name("darken", 0.0), Ok(Mode::Darken));
+        assert_eq!(Mode::from_name("median", 0.0), Ok(Mode::Median));
+        assert!(Mode::from_name("range", 0.0).is_err());
+    }
+
+    #[test]
+    fn darken_keeps_the_darkest() {
+        let mut s = Stacker::new(Mode::Darken);
+        s.add(&frame(2, 1, |i| [10, 200, 0, 5, 5, 5][i])).unwrap();
+        s.add(&frame(2, 1, |i| [50, 100, 0, 255, 0, 6][i])).unwrap();
+        assert_eq!(s.result_u8().unwrap().data, [10, 100, 0, 5, 0, 5]);
+    }
+
+    /// A folder of its own for a test's kept frames, emptied when dropped.
+    struct FrameDir(std::path::PathBuf);
+
+    impl FrameDir {
+        fn new(name: &str) -> FrameDir {
+            let dir = temp_path(name);
+            let _ = std::fs::remove_dir_all(&dir);
+            std::fs::create_dir_all(&dir).unwrap();
+            FrameDir(dir)
+        }
+
+        fn files(&self) -> usize {
+            std::fs::read_dir(&self.0).unwrap().count()
+        }
+    }
+
+    impl Drop for FrameDir {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    /// A street with noise, and in each frame a few people (bright or dark blocks) somewhere else:
+    /// no pixel has someone in more than a third of the frames. Returns the frames and, per sample,
+    /// the mean of the frames with nobody there: what removing the passers-by should give.
+    fn busy_street(frames_n: usize, w: usize, h: usize) -> (Vec<Rgb<u8>>, Vec<f64>) {
+        let street: Vec<f64> = (0..w * h * 3).map(|i| 60.0 + ((i / 3 * 7) % 90) as f64 + (i % 3) as f64 * 10.0).collect();
+        // Uniform noise of -3 to 3 levels, from splitmix64.
+        let mut seed = 99u64;
+        let mut noise = move || {
+            seed = seed.wrapping_add(0x9e3779b97f4a7c15);
+            let mut z = seed;
+            z = (z ^ (z >> 30)).wrapping_mul(0xbf58476d1ce4e5b9);
+            z = (z ^ (z >> 27)).wrapping_mul(0x94d049bb133111eb);
+            ((z ^ (z >> 31)) % 7) as f64 - 3.0
+        };
+        let mut clean = Vec::new();
+        let frames = (0..frames_n)
+            .map(|k| {
+                let mut data: Vec<u8> = street.iter().map(|&v| (v + noise()).round() as u8).collect();
+                clean.push(data.clone());
+                for person in 0..3 {
+                    // Blocks 4 px wide, each on its own rows, walking left to right; the third stands
+                    // still for the first third of the frames, then walks on.
+                    let x = match person {
+                        0 => k * 4,
+                        1 => k * 3 + 9,
+                        _ => 20 + k.saturating_sub(frames_n / 3 - 1) * 5,
+                    };
+                    let (px, py) = (x % w, (person * 5 + 2) % h);
+                    let shade = if person == 1 { 10 } else { 250 };
+                    for y in py..(py + 4).min(h) {
+                        for x in px..(px + 4).min(w) {
+                            data[(y * w + x) * 3..(y * w + x) * 3 + 3].fill(shade);
+                        }
+                    }
+                }
+                Rgb { width: w, height: h, data }
+            })
+            .collect::<Vec<_>>();
+        let empty = (0..w * h * 3)
+            .map(|i| {
+                let seen: Vec<f64> = frames.iter().zip(&clean).filter(|(f, c)| f.data[i] == c[i]).map(|(_, c)| c[i] as f64).collect();
+                seen.iter().sum::<f64>() / seen.len() as f64
+            })
+            .collect();
+        (frames, empty)
+    }
+
+    #[test]
+    fn median_removes_passers_by() {
+        let dir = FrameDir::new("median");
+        // Large enough to measure the noise on.
+        let (w, h) = (160, 60);
+        let (frames, empty) = busy_street(15, w, h);
+        let mut median = Stacker::new(Mode::Median);
+        median.set_frame_dir(&dir.0);
+        let mut mean = Stacker::new(Mode::Mean);
+        for f in &frames {
+            median.add(f).unwrap();
+            mean.add(f).unwrap();
+        }
+        assert_eq!(dir.files(), 1, "the frames are kept in one file");
+        let worst = |img: &Rgb<u16>| img.data.iter().zip(&empty).map(|(&v, &e)| (v as f64 / 257.0 - e).abs()).fold(0.0, f64::max);
+        let ghosts = worst(&mean.result_u16().unwrap());
+        assert!(ghosts > 30.0, "the people show in the mean ({ghosts:.1} levels off)");
+        // Unfinished, the result is worked out on the spot; finished step by step, it is the same.
+        let at_once = median.result_u16().unwrap();
+        assert!(worst(&at_once) < 0.01, "the people are gone: {:.3} levels off", worst(&at_once));
+        let mut steps = 0;
+        loop {
+            let (done, all) = median.finish_step().unwrap();
+            steps += 1;
+            assert!(done <= all && all == h);
+            if done == all {
+                break;
+            }
+            // The preview is finished where the rows are.
+            assert!(median.preview(w).is_some());
+        }
+        assert!(steps >= 2, "finishing is shown in steps: {steps}");
+        assert_eq!(median.finishing(), (h, h));
+        assert_eq!(median.result_u16().unwrap(), at_once);
+        let eight = median.result_u8().unwrap();
+        assert!(eight.data.iter().zip(&at_once.data).all(|(&a, &b)| (a as f64 - b as f64 / 257.0).abs() <= 0.5));
+        assert!(median.add(&frames[0]).is_err(), "no frames once finishing has begun");
+        drop(median);
+        assert_eq!(dir.files(), 0, "the frames are deleted with the stack");
+    }
+
+    #[test]
+    fn median_checkpoints_carry_on_adding_and_finishing() {
+        let dir = FrameDir::new("median-ckpt");
+        let (frames, _) = busy_street(9, 30, 12);
+        let mut whole = Stacker::new(Mode::Median);
+        whole.set_frame_dir(&dir.0);
+        frames.iter().for_each(|f| whole.add(f).unwrap());
+        let want = whole.result_u16().unwrap();
+        drop(whole);
+
+        // Stopped while adding: the frames after the checkpoint are dropped from the file.
+        let mut first = Stacker::new(Mode::Median);
+        first.set_frame_dir(&dir.0);
+        frames[..6].iter().for_each(|f| first.add(f).unwrap());
+        let ckpt = dir.0.join("adding.ckpt");
+        first.save(&ckpt).unwrap();
+        first.add(&frames[6]).unwrap();
+        let file = first.frame_file().unwrap().to_path_buf();
+        drop(first);
+        assert!(file.exists(), "a checkpoint keeps the frames");
+        let mut resumed = Stacker::load(&ckpt).unwrap();
+        assert_eq!(resumed.frames(), 6);
+        frames[6..].iter().for_each(|f| resumed.add(f).unwrap());
+        assert_eq!(resumed.result_u16().unwrap(), want);
+
+        // Stopped while finishing: it carries on from the rows already done.
+        resumed.finish_step().unwrap();
+        resumed.finish_step().unwrap();
+        let rows = resumed.finishing().0;
+        assert!(rows > 0 && rows < 12);
+        let ckpt = dir.0.join("finishing.ckpt");
+        resumed.save(&ckpt).unwrap();
+        drop(resumed);
+        let mut again = Stacker::load(&ckpt).unwrap();
+        assert_eq!(again.finishing().0, rows);
+        while again.finish_step().unwrap().0 < 12 {}
+        assert_eq!(again.result_u16().unwrap(), want);
+    }
+
+    #[test]
+    fn median_takes_at_most_256_frames() {
+        let dir = FrameDir::new("median-max");
+        let mut s = Stacker::new(Mode::Median);
+        s.set_frame_dir(&dir.0);
+        for k in 0..MAX_FRAMES {
+            s.add(&frame(1, 1, |_| (k % 256) as u8)).unwrap();
+        }
+        let err = s.add(&frame(1, 1, |_| 255)).unwrap_err();
+        assert!(err.contains("256"), "{err}");
+        assert_eq!(s.frames(), MAX_FRAMES);
+        // 255 x 256 still fits the sums.
+        assert!(s.preview(4).is_some());
+        let r = s.result_u8().unwrap();
+        assert!((r.data[0] as i32 - 128).abs() <= 1, "{:?}", r.data);
     }
 }

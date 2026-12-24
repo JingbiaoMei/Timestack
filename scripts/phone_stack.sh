@@ -2,7 +2,7 @@
 # Stacks JPEGs on a phone over adb, the same way the app does: installs the APK, copies the JPEGs
 # into the app's stack-input folder, stacks them and copies the results back to output/phone/.
 #
-#   scripts/phone_stack.sh [--mode lighten|comet|mean|latest] [--length FRAMES] [--format jpeg|tiff]
+#   scripts/phone_stack.sh [--mode lighten|comet|mean|latest|darken|median] [--length FRAMES] [--format jpeg|tiff]
 #                          [--video 4k|hd] [--fps N] [--plain] [--time-lapse] [--no-install] [--no-pull]
 #                          [FILE ...]
 #

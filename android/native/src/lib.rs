@@ -239,7 +239,8 @@ fn info(s: &Stacker) -> serde_json::Value {
     })
 }
 
-/// A new, empty stack; 0 if `mode` is not lighten, comet or mean.
+/// A new, empty stack; 0 if `mode` is unknown. A stack that removes passers-by (median) keeps its
+/// photos in `frame_dir`.
 ///
 /// # Safety
 /// Called by the JVM.
@@ -249,9 +250,19 @@ pub unsafe extern "system" fn Java_io_github_jingbiaomei_timestack_Native_stackN
     _this: jobject,
     mode: jstring,
     comet_length: jfloat,
+    frame_dir: jstring,
 ) -> jlong {
     let mode = unsafe { from_jstring(env, mode) };
-    Mode::from_name(&mode, comet_length).map(|m| into_handle(Stacker::new(m))).unwrap_or(0)
+    let frame_dir = unsafe { from_jstring(env, frame_dir) };
+    Mode::from_name(&mode, comet_length)
+        .map(|m| {
+            let mut stacker = Stacker::new(m);
+            if !frame_dir.is_empty() {
+                stacker.set_frame_dir(Path::new(&frame_dir));
+            }
+            into_handle(stacker)
+        })
+        .unwrap_or(0)
 }
 
 /// A stack saved with stackSave; 0 if the file cannot be loaded.
@@ -360,6 +371,22 @@ pub unsafe extern "system" fn Java_io_github_jingbiaomei_timestack_Native_stackA
     unsafe { to_jstring(env, &s) }
 }
 
+/// Finishes the next strip of a stack that removes passers-by: `{"done", "total"}` in rows, equal
+/// once it is finished (at once for other stacks), or `{"error"}`.
+///
+/// # Safety
+/// Called by the JVM with a live handle.
+#[unsafe(no_mangle)]
+pub unsafe extern "system" fn Java_io_github_jingbiaomei_timestack_Native_stackFinishStep(env: *mut JNIEnv, _this: jobject, handle: jlong) -> jstring {
+    let st = unsafe { stacker(handle) };
+    let s = guarded(move || match st.map(|st| st.finish_step()) {
+        Some(Ok((done, total))) => json!({ "done": done, "total": total }).to_string(),
+        Some(Err(e)) => json!({ "error": e }).to_string(),
+        None => json!({ "error": "no stack" }).to_string(),
+    });
+    unsafe { to_jstring(env, &s) }
+}
+
 /// Saves a small JPEG of the stack so far, at most `max_side` pixels on its longer side.
 ///
 /// # Safety
@@ -438,8 +465,8 @@ pub unsafe extern "system" fn Java_io_github_jingbiaomei_timestack_Native_stackW
         };
         let start = std::time::Instant::now();
         let written = match format.as_str() {
-            "jpeg" => st.result_u8().ok_or("nothing stacked".to_string()).and_then(|img| write_jpeg(&img, Path::new(&path), quality.clamp(1, 100) as u8)),
-            "tiff" => st.result_u16().ok_or("nothing stacked".to_string()).and_then(|img| write_tiff16(&img, Path::new(&path), orientation.clamp(1, 8) as u16)),
+            "jpeg" => st.result_u8().and_then(|img| write_jpeg(&img, Path::new(&path), quality.clamp(1, 100) as u8)),
+            "tiff" => st.result_u16().and_then(|img| write_tiff16(&img, Path::new(&path), orientation.clamp(1, 8) as u16)),
             other => Err(format!("unknown format {other:?}")),
         };
         match written {

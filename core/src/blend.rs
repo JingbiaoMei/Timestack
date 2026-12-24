@@ -1,4 +1,4 @@
-//! Per-sample blends: the work behind star trails (lighten) and mean "long exposure" stacks.
+//! Per-sample blends: the work behind star trails (lighten), darken and mean "long exposure" stacks.
 
 use rayon::prelude::*;
 
@@ -10,6 +10,16 @@ pub fn max_into<T: Copy + Ord + Send + Sync>(acc: &mut [T], frame: &[T]) {
     acc.par_chunks_mut(CHUNK).zip(frame.par_chunks(CHUNK)).for_each(|(a, f)| {
         for (a, &f) in a.iter_mut().zip(f) {
             *a = (*a).max(f);
+        }
+    });
+}
+
+/// `acc = min(acc, frame)` per sample: darken blend, which keeps the darkest.
+pub fn min_into<T: Copy + Ord + Send + Sync>(acc: &mut [T], frame: &[T]) {
+    assert_eq!(acc.len(), frame.len(), "frame size differs");
+    acc.par_chunks_mut(CHUNK).zip(frame.par_chunks(CHUNK)).for_each(|(a, f)| {
+        for (a, &f) in a.iter_mut().zip(f) {
+            *a = (*a).min(f);
         }
     });
 }
@@ -43,6 +53,13 @@ mod tests {
         let expected: Vec<u16> = acc.iter().zip(&frame).map(|(&a, &b)| a.max(b)).collect();
         max_into(&mut acc, &frame);
         assert_eq!(acc, expected);
+    }
+
+    #[test]
+    fn min_keeps_the_darkest() {
+        let mut acc = vec![5u8, 200, 0, 7];
+        min_into(&mut acc, &[9, 100, 0, 255]);
+        assert_eq!(acc, [5, 100, 0, 7]);
     }
 
     #[test]

@@ -18,7 +18,7 @@ use crate::align;
 use crate::develop::{Developed, HotPixels, develop_fixing};
 use crate::geometry::Homography;
 use crate::image::{Plane, Rgb};
-use crate::integrate::{MAX_FRAMES, robust_mean, variance_line};
+use crate::integrate::{MAX_FRAMES, Noise, robust_mean};
 use crate::stars::{self, Star};
 
 #[derive(Clone, Debug)]
@@ -163,63 +163,11 @@ fn warp_rows(band: &[u16], b0: usize, w: usize, h: usize, t: &Homography, y0: us
     (values, have)
 }
 
-/// How noisy one frame is by brightness, per colour: variance = `slope` x level + `offset` (shot
-/// noise grows with the light, read noise does not).
-#[derive(Clone, Copy, Debug)]
-struct Noise {
-    slope: [f32; 3],
-    offset: [f32; 3],
-}
-
-impl Noise {
-    /// Too little to go on: a standard deviation of 1 everywhere.
-    const UNKNOWN: Noise = Noise { slope: [0.0; 3], offset: [1.0; 3] };
-
-    fn sd(&self, c: usize, level: f32) -> f32 {
-        (self.slope[c] * level.max(0.0) + self.offset[c]).max(1.0).sqrt()
-    }
-
-    /// Measured on a strip from the difference between two frames at every few pixels: binned by
-    /// brightness, each bin's spread taken from its median absolute difference (so satellites and
-    /// stars that moved barely count), and a line fitted to the bins.
-    fn measure(frames: &[(&[u16], Option<&[bool]>)], pixels: usize) -> Noise {
-        const STEP: usize = 5;
-        const BINS: usize = 128;
-        const ENOUGH: usize = 64;
-        if frames.len() < 2 {
-            return Noise::UNKNOWN;
-        }
-        let fits: Vec<(f32, f32)> = (0..3)
-            .into_par_iter()
-            .map(|c| {
-                let mut bins: Vec<Vec<f32>> = vec![Vec::new(); BINS];
-                let mut level_sums = [0f64; BINS];
-                for p in (0..pixels).step_by(STEP) {
-                    let mut two = frames.iter().filter(|(_, have)| have.is_none_or(|h| h[p])).map(|(v, _)| v[p * 3 + c] as f32);
-                    let (Some(a), Some(b)) = (two.next(), two.next()) else { continue };
-                    let level = (a + b) / 2.0;
-                    // Bins on the square root of the level, as wide as the noise there grows.
-                    let bin = ((level.sqrt() * 0.5) as usize).min(BINS - 1);
-                    bins[bin].push((a - b).abs());
-                    level_sums[bin] += level as f64;
-                }
-                variance_line(bins.iter_mut().enumerate().filter(|(_, diffs)| diffs.len() >= ENOUGH).map(|(bin, diffs)| {
-                    let mid = diffs.len() / 2;
-                    let median = *diffs.select_nth_unstable_by(mid, f32::total_cmp).1 as f64;
-                    // The difference of two frames has twice one frame's variance.
-                    ((level_sums[bin] / diffs.len() as f64), (1.4826 * median).powi(2) / 2.0, diffs.len())
-                }))
-            })
-            .collect();
-        Noise { slope: std::array::from_fn(|c| fits[c].0), offset: std::array::from_fn(|c| fits[c].1) }
-    }
-}
-
 /// Mean without outliers ([`robust_mean`]) per sample of the frames that have each pixel, with the
 /// strip's own noise ([`Noise`]) as the least spread; a pixel no frame has is black.
 fn combine(frames: &[(&[u16], Option<&[bool]>)], kappa: f32, out: &mut [u16], mut counts: Option<&mut [u8]>) {
     const CHUNK: usize = 2048;
-    let noise = Noise::measure(frames, out.len() / 3);
+    let noise = Noise::measure(frames, out.len() / 3, 1.0);
     let combine_chunk = |ci: usize, chunk: &mut [u16], count: Option<&mut [u8]>| {
         let mut values = [0f32; MAX_FRAMES];
         let mut count = count;
@@ -485,7 +433,7 @@ mod tests {
         let (slope, offset) = ([0.3, 0.5, 0.8], [400.0, 250.0, 900.0]);
         let (frames, _) = noisy_frames(3, 200_000, slope, offset, &mut Rng(5));
         let refs: Vec<(&[u16], Option<&[bool]>)> = frames.iter().map(|f| (f.as_slice(), None)).collect();
-        let noise = Noise::measure(&refs, 200_000);
+        let noise = Noise::measure(&refs, 200_000, 1.0);
         for c in 0..3 {
             for level in [500.0, 5000.0, 30000.0] {
                 let want = (slope[c] * level as f64 + offset[c]).sqrt();
@@ -493,7 +441,7 @@ mod tests {
                 assert!((got / want - 1.0).abs() < 0.06, "colour {c} at {level}: {got:.1} for {want:.1} ({noise:?})");
             }
         }
-        assert_eq!(Noise::measure(&refs[..1], 200_000).sd(0, 5000.0), 1.0);
+        assert_eq!(Noise::measure(&refs[..1], 200_000, 1.0).sd(0, 5000.0), 1.0);
     }
 
     #[test]
