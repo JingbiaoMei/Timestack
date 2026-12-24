@@ -27,4 +27,6 @@ Good to know:
   test versions on a Galaxy S22 Ultra.
 - It does not align photos: use a tripod.
 - It reads JPEGs only. Raw files are next.
+- It does not keep a photo's colour profile yet. Ordinary (sRGB) photos are not affected, but photos in
+  Display P3 (many phones) or Adobe RGB come out slightly duller. This will be fixed next.
 - No native speaker has checked the translations yet. Corrections are welcome.
