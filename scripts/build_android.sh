@@ -3,8 +3,8 @@
 #
 #   scripts/build_android.sh [debug|release]      (default: debug)
 #
-# A release build is shrunk, signed with the release key and copied to output/release/. Without the
-# key it is left unsigned, which phones refuse to install.
+# A release build is shrunk, signed with the release key and copied to output/YYYYMMDD-release/.
+# Without the key it is left unsigned, which phones refuse to install.
 #
 # Environment (all optional):
 #   ANDROID_HOME      Android SDK            (default: ~/Android/Sdk)
@@ -41,7 +41,7 @@ ls -l android/app/build/outputs/apk/"$variant"/*.apk
 if [ "$variant" = release ]; then
   signed=android/app/build/outputs/apk/release/app-release.apk
   if [ ! -f "$signed" ]; then
-    echo "No release key, so the APK is unsigned (see README.md, Release)." >&2
+    echo "No release key, so the APK is unsigned (see docs/20261224-building.md)." >&2
     exit 1
   fi
   version="$(sed -n 's/.*versionName = "\(.*\)".*/\1/p' android/app/build.gradle.kts)"
@@ -51,7 +51,8 @@ if [ "$variant" = release ]; then
     echo "Signed with the debug key, not a release key." >&2
     exit 1
   fi
-  mkdir -p output/release
-  cp "$signed" "output/release/timestack-$version.apk"
-  echo "Release: output/release/timestack-$version.apk"
+  out="output/$(date +%Y%m%d)-release"
+  mkdir -p "$out"
+  cp "$signed" "$out/timestack-$version.apk"
+  echo "Release: $out/timestack-$version.apk"
 fi

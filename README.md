@@ -1,18 +1,60 @@
 # Timestack
 
-(Called NightStack until 2026-12-22.)
+2026-12-12
 
-Photo stacking and time lapses on an Android phone, made for the night: trails of stars or lights,
-averages that cut noise and smooth water and clouds, scenes without the people walking through
-them, time lapses, and next, nightscapes from raw files. From your camera's files or the phone's own photos.
+**Many photos in, one picture or video out.** Timestack turns a sequence of photos from a tripod into star
+trails, light trails, long-exposure looks, scenes without the people walking through them, and time
+lapses. It runs on your Android phone, with no account and no internet access.
 
-**Status: v1 done, v2 started.** The app stacks a sequence of JPEGs into **trails** (of stars,
-car lights or planes), **comet trails**, an **average**, a picture **without passers-by** or the
-**darkest** value of each pixel, saved as a JPEG or a 16-bit TIFF in
-Pictures/Timestack, or makes a **time lapse** video of them in Movies/Timestack, or both at once. It also keeps
-the step 0 **phone test**, which measures what a phone can do; results from a OnePlus 15 and a Galaxy
-S22 Ultra are in [docs/plan.md](docs/plan.md#measured-speeds). The engine for v2 (nightscapes from
-raw files) runs on a desktop so far.
+![Star trails building up photo by photo over a road with car lights](docs/images/trails-building-up.gif)
+
+**[Download for Android](https://github.com/JingbiaoMei/Timestack/releases/latest)** ·
+[Guide](docs/20261224-guide.md) · [What's new](CHANGELOG.md)
+
+## What it makes
+
+### At night
+
+| One of 120 photos | Trails | Comet trails |
+|---|---|---|
+| ![A starry sky over hills](docs/images/night-one-photo.jpg) | ![Long star trails](docs/images/night-trails.jpg) | ![Stars with short fading tails](docs/images/night-comet.jpg) |
+| | The brightest value of each pixel: stars, cars and planes draw their paths. | Trails that fade, over as many photos as you choose. |
+
+### In a busy place
+
+| One of 30 photos | Average | Without passers-by |
+|---|---|---|
+| ![A square with people walking](docs/images/square-one-photo.jpg) | ![The same square with faint blurs](docs/images/square-average.jpg) | ![The same square, empty](docs/images/square-without-passers-by.jpg) |
+| | Less noise, smooth water and clouds; people blur into ghosts. | What most of the photos show at each pixel: people and cars disappear. |
+
+### At sunset
+
+| One of 95 photos | Trails | Average |
+|---|---|---|
+| ![Trees under a sunset sky](docs/images/sunset-one-photo.jpg) | ![Clouds drawn into pink streaks](docs/images/sunset-trails.jpg) | ![A smooth, silky sky](docs/images/sunset-average.jpg) |
+
+There is also **Darkest**, the opposite of Trails: passing lights disappear.
+
+<sub>The sunset is real, taken with a Sony A7CR. The night and the square are simulated photos
+([scripts/demo_frames.py](scripts/demo_frames.py)). All were stacked by Timestack's own engine.</sub>
+
+**Every one of them can be a time lapse too**, in 4K or HD: plain, with comet trails, or with the trails,
+average or darkest building up as above. (Without passers-by comes with a plain one.) A picture and a
+video can be made at once, from the same photos.
+
+## The app
+
+| Choose what to make | Pick a kind | Choose how to save it | Done |
+|---|---|---|---|
+| ![Home screen](docs/images/app-home.jpg) | ![Kinds of stack](docs/images/app-kinds.jpg) | ![JPEG or TIFF, and the video's size](docs/images/app-save.jpg) | ![A finished time lapse](docs/images/app-result.jpg) |
+
+- **Fast:** 60 photos of 51 megapixels stack in about 6 seconds on a OnePlus 15.
+- **Full quality:** full-size JPEGs that keep the camera, lens, settings, time and place, or 16-bit TIFFs.
+- **Works in the background,** with the screen off, and picks up a stack from its last checkpoint if
+  Android stops it.
+- **Private:** everything stays on the phone. The app cannot use the internet at all.
+- **Ten languages:** English, 简体中文, 繁體中文, 日本語, 한국어, Español, Português, Français, Deutsch and
+  Русский. No native speaker has checked the translations yet; corrections are welcome.
 
 ## Install
 
@@ -22,206 +64,37 @@ Timestack runs on 64-bit ARM phones with Android 12 or newer.
    [latest release](https://github.com/JingbiaoMei/Timestack/releases/latest).
 2. Open it, and allow installing from that source when Android asks.
 
-To update, install a newer release the same way; everything already made is kept. The app has no
-internet access, so it cannot tell you about a new version. What changed is in
-[CHANGELOG.md](CHANGELOG.md).
+To update, install a newer release the same way; everything already made is kept.
 
-## What is planned
+## Tips
 
-1. **Step 0 (done): the phone test.** It times the hard parts on your phone and reports what the
-   cameras allow.
-2. **v1 (done): stacking JPEGs.** Trails, comet trails, an average, without passers-by and darkest
-   from a folder of JPEGs, saved as a JPEG or 16-bit TIFF, and time lapses: plain, with comet
-   trails, or with the trails, average or darkest building up, alone or beside the picture, in ten
-   languages. Tested on
-   a OnePlus 15 and a Galaxy S22 Ultra.
-3. **v2 (now): nightscapes from raw files.** The sky is aligned on the stars and the foreground is
-   kept sharp, using a sky mask. The result is a 16-bit TIFF or DNG. The engine (star finding,
-   matching, stacking in strips) runs on a desktop; the app and the sky mask come next.
-4. **Later:** shooting inside the app, on phones that allow long exposures (the OnePlus 15 allows
-   30 s; the S22 Ultra only 0.1 s).
+- Use a tripod: Timestack does not align the photos yet.
+- For star trails, take many exposures of 10 to 30 s with no pause between them. For traffic or silky
+  water, a few seconds each. For an empty square, 10 or more photos, a few seconds apart.
+- It reads JPEGs: from a camera through a USB-C card reader, or the phone's own.
 
-Deep-sky astrophotography is not planned; [Siril](https://siril.org) does it well.
+The [guide](docs/20261224-guide.md) goes through every step and setting.
 
-The reasoning behind the plan is in [docs/plan.md](docs/plan.md).
+## What is next
 
-## Stacks and time lapses
+- **In the browser:** the same engine compiled to WebAssembly, so it works on any computer or phone, with
+  the photos staying on it. In progress.
+- **Nightscapes from raw files:** the sky aligned on the stars, the ground kept sharp. The engine
+  already runs on a desktop; the app comes next.
+- **Later:** shooting inside the app, on phones that allow long exposures.
 
-1. Shoot a sequence from a tripod, one photo after another: for star trails, many exposures of 10 to
-   30 s; for traffic trails or silky water, a few seconds each. Copy the JPEGs to the phone (from a
-   Sony camera, through a USB-C card reader), or use the phone's own photos.
-2. Tap **Stack** for one picture, **Time lapse** for a video, or **Stack and time lapse** for a
-   picture and a video from the same photos. Each takes three steps:
-   1. **Photos:** choose **A folder** (every JPEG in it, in name order) or **Some photos**. The photos
-      show as small pictures; tap one to leave it out, for example one spoiled by a torch.
-   2. For a stack (or both), what to make: **Trails** (the brightest value of each pixel), **Comet
-      trails** (trails that fade, over a chosen number of photos), **Average**, **Without
-      passers-by** (what most of the photos show at each pixel, so people and cars passing through
-      disappear; up to 256 photos) or **Darkest** (the darkest value of each pixel, so passing
-      lights disappear). For a time lapse, the style: **Plain** (each photo as it is), **Comet
-      trails** (moving lights drag a fading tail), **Trails building up** (the trails draw
-      themselves, and the video ends on the finished picture for 2 s), **Average building up**
-      or **Darkest building up**.
-   3. For a stack, **JPEG** or **16-bit TIFF**. For a time lapse, 4K or HD at 24, 30 or 60 frames a
-      second, one photo per frame. For both, the picture's format, and a video that is a **plain
-      time lapse** or shows the stack building up (the trails, comet trails, average or darkest;
-      without passers-by is only known once every photo is in, so its video is always plain).
+Deep-sky astrophotography is not planned; [Siril](https://siril.org) does it well. The reasoning,
+decisions and measurements are in [the plan](docs/20261212-plan.md).
 
-   The choices are remembered for next time.
-3. Tap **Stack**, **Make the time lapse** or **Make both**. The result fills the screen as it
-   grows; pinch to zoom in on it. It carries on with the screen off or in another app, with its progress in a
-   notification. If Android stops the app, the home screen offers to carry on from the last
-   checkpoint; anything with a video starts again, because a video is made in one go.
-4. The result opens full screen: pinch or double-tap to zoom, tap to hide the controls. For a
-   picture, **Open** shows it in another app and **Share** sends it; for a time lapse, **Play** and
-   **Share** do the same with the video; with both, **Video** plays the video. The bin deletes it
-   from the phone (Android asks first). The home screen lists everything made, newest first.
+## For developers
 
-The app follows the phone's light or dark theme; **Settings → Appearance** can keep it light or dark.
-Pictures are always shown on black.
+The engine is written in Rust (`core/`) and the app in Kotlin with Jetpack Compose (`android/`).
+[Building Timestack](docs/20261224-building.md) covers building, testing, releasing and the layout of the
+repository; [The phone test](docs/20261224-phone-test.md) measures how fast a phone stacks and what its
+cameras allow.
 
-The app speaks English, Simplified and Traditional Chinese, Japanese, Korean, Spanish, Portuguese,
-French, German and Russian, following the phone's language. On Android 13 and later, **Settings →
-Language → Change** picks another for Timestack alone. The phone test stays in English, and so do
-messages from the engine itself (for example why a photo was skipped). The words are in
-`android/app/src/main/res/values*/strings.xml`; the English file has notes for translators, and
-`scripts/check_strings.py` checks every translation against it.
-
-The picture is saved in **Pictures/Timestack**, named after the first photo and the kind
-(`DSC06943_trails_300.jpg`, or `_comet_`, `_average_`, `_clean_` without passers-by, `_darkest_`).
-A JPEG keeps the first photo's camera, lens, settings, time and place. A video is saved in
-**Movies/Timestack** in the same way (`DSC06943_timelapse_300.mp4` for a plain time lapse, or
-`_comet_`, `_trails_`, `_average_` or `_darkest_` for one of the stack).
-
-Without passers-by needs every photo at once: while the photos are read, the app keeps each one,
-uncompressed, in its own folder (a 50 MP photo takes 150 MB; it checks there is room first) and shows
-their average. Then it compares them all, a strip of the picture at a time ("Comparing the photos"),
-and deletes what it kept. On a OnePlus 15, 24 photos of 38 MP took 12 s, 8 s of it comparing.
-
-A photo that cannot be read, or has a different size from the first, is skipped and listed. On a
-OnePlus 15, 60 photos of 51 MP stack in about 6 s (8 s with a 4K video), and in 7 s with the phone
-locked. On a Galaxy S22 Ultra they take about 14 s (18 s with a 4K video) with the app on screen;
-locked, the same stack took 24 to 40 s, because Android then keeps the app off its fastest core.
-
-The video keeps the photos' shape up to 16:9 (wider photos are cropped to 16:9), 2160 pixels high
-for 4K or 1080 for HD, and is never larger than the photos. It is H.264 in an MP4, made by the phone's
-own video encoder at about 50 Mbit/s for 4K at 30 fps. If the phone cannot encode 4K at the chosen
-frame rate, the video is HD and the result says so.
-
-## The phone test
-
-The phone test (**Settings → Phone test**) shows the phone's chip, memory and Android version, and
-what each camera lets other apps do: RAW support, the longest exposure and the ISO range. Then it
-measures:
-
-| Test | What it does |
-|---|---|
-| Compute | A 61 MP alignment warp, a lighten blend, and a 20-frame sigma-clipped mean, on synthetic frames |
-| Storage | Writes 1 GB to the app's cache, flushes it, and reads it back |
-| Your files | Decodes each file you add with the Rust engine and with Android's own decoder. For JPEGs it also times a star-trail run; for raw files a demosaic and 4 decodes at once |
-| Heat test | 5 minutes of continuous work, noting speed, thermal status and battery temperature every 10 s |
-
-Nothing leaves the phone unless you tap **Share results**, which sends the report (JSON text) to an app
-you choose. The report is also saved in the app's folder.
-
-### Run it from a computer (adb)
-
-With the phone connected over USB or wireless debugging, and unlocked:
-
-```bash
-scripts/build_android.sh
-scripts/phone_test.sh [--heat 300] DSC00001.ARW DSC00001.JPG phone.dng
-scripts/phone_stack.sh [--mode lighten|comet|mean|median|darken|latest] [--format jpeg|tiff] [--video 4k|hd] [--plain] [--time-lapse] DSC*.jpg
-```
-
-`phone_test.sh` installs the APK and copies the files into the app's folder
-(`/sdcard/Android/data/io.github.jingbiaomei.timestack/files/test-files/`; the app adds files found
-there). It then starts the run and shows its progress. The results are saved in `output/phone/`. If
-the phone disconnects, the run carries on in the app: reconnect and run `phone_test.sh --fetch`.
-
-`phone_stack.sh` copies the JPEGs into the app's `stack-input` folder, stacks them on the phone and
-copies the results (picture and video) to `output/phone/`. `--video` adds a video of the stack
-building up, as the app's Stack and time lapse does, or with `--plain`, a plain time lapse.
-`--time-lapse` makes only the video, as the app's Time lapse does (`--mode latest` for a plain one).
-It follows the job through `last-job.log` in the app's folder, as some phones drop the app's log
-lines. In a debug build, `adb shell am start -n io.github.jingbiaomei.timestack/.MainActivity --es
-run new --es make both` (or `stack`, `timelapse`) opens that screen with the JPEGs in `stack-input`
-chosen, to try the screens without the system's file picker. Without files, it stacks the JPEGs
-already in `stack-input` again. Over a slow connection, `--no-install` and `--no-pull` skip installing the APK
-and copying the results back.
-
-To pair a phone for wireless debugging, turn on **Developer options → Wireless debugging** and tap
-**Pair device with pairing code**. Then run `adb pair IP:PORT` with the address and code shown, and
-`adb connect IP:PORT` with the address on the Wireless debugging screen. This also works through a
-VPN such as Tailscale, with the phone's VPN address and the ports shown on the phone. A phone already
-allowed over USB still needs pairing once.
-
-### Use
-
-In **Settings → Phone test**:
-
-1. Copy test files to the phone. For example, a Sony JPEG and ARW through a USB-C card reader, plus a
-   photo and a RAW (DNG) from the phone's camera.
-2. Tap **Add files**, pick them, then **Run tests**. It takes a few minutes; keep the app open.
-3. Optionally tap **Heat test (5 min)**.
-4. Tap **Share results**.
-
-## Build
-
-Needs Linux or macOS (on Windows, use WSL), with:
-
-- Rust with the Android target and `cargo-ndk`:
-  `rustup target add aarch64-linux-android && cargo install --locked cargo-ndk`;
-- the Android SDK with NDK 28.2.13676358 (`ANDROID_HOME`, default `~/Android/Sdk`);
-- JDK 17 or newer (`JAVA_HOME`).
-
-```bash
-scripts/test.sh                  # engine tests on this computer
-scripts/stack_desktop.sh FILE…   # stack JPEGs on this computer with the same engine (output/stack.jpg;
-                                 # --video FILE.y4m for the video frames)
-scripts/nightscape_desktop.sh RAW…  # v2: stack a nightscape from raw files on this computer
-                                 # (output/nightscape/: sky.tif, ground.tif; --mask FILE.jpg joins them)
-scripts/bench_desktop.sh FILE…   # the phone test's timings on this computer, for comparison
-scripts/build_android.sh         # APK in android/app/build/outputs/apk/debug/
-scripts/phone_test.sh FILE…      # install and run the phone test on a connected phone (adb)
-scripts/phone_stack.sh FILE…     # stack JPEGs on a connected phone (adb)
-scripts/check_strings.py         # check the translations against the English words
-scripts/licenses.py              # after changing a library: list the licences shown in the app
-```
-
-Gradle builds the Rust engine itself (task `cargoNdkBuild`), always optimised. CI also builds a debug
-APK on every push (under **Actions**, as an artifact). A debug APK is signed with another key than a
-release, so Android installs one over the other only after the first is uninstalled, which clears the
-app's list (the pictures and videos stay in the gallery).
-
-### Release
-
-1. Set `versionName` in `android/app/build.gradle.kts`, add 1 to `versionCode`, set the same version in
-   `Cargo.toml`, and describe the changes in `CHANGELOG.md`.
-2. Run `scripts/build_android.sh release`. It shrinks and signs the APK, and copies it to
-   `output/release/`.
-3. Try it on a phone (`APK=output/release/timestack-….apk scripts/phone_stack.sh FILE…`), then tag the
-   commit and attach the APK to a GitHub release.
-
-Releases are signed on the maintainer's computer with a key that is never committed: a keystore, and
-a properties file naming it (`storeFile`, `storePassword`, `keyAlias`, `keyPassword`), in `.api_keys/`
-or wherever `TIMESTACK_SIGNING` points. Android only updates an app to a version signed with the same
-key, so keep a backup of both files. Without them, a release build is left unsigned.
-
-## Layout
-
-| Folder | What |
-|---|---|
-| `core/` | The engine, in Rust: decoding and raw development, stacking, JPEG and TIFF output, video frames; for nightscapes, finding and matching stars, warping and stacking in strips. No platform code, so desktop tools can use it too |
-| `android/native/` | The bridge from Kotlin to the engine (JNI) |
-| `android/app/` | The Android app (Kotlin, Jetpack Compose) |
-| `scripts/` | Build, test and benchmark scripts |
-| `docs/` | Plan and decisions |
-
-## Related
-
-[Timelapse Studio](https://github.com/JingbiaoMei/TimelapseStudio) deflickers and renders timelapse
-videos on the desktop. Its docs hold the stacking analysis this project starts from.
+[Timelapse Studio](https://github.com/JingbiaoMei/TimelapseStudio), its sister app for Windows, macOS and
+Linux, removes flicker from time lapses and renders them to video.
 
 ## License
 
