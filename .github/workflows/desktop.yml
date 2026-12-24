@@ -1,17 +1,23 @@
-name: CI
+name: Timelapse Studio
 
 on:
   push:
     branches: [main]
+    paths: ["desktop/**", ".github/workflows/desktop.yml"]
   pull_request:
+    paths: ["desktop/**", ".github/workflows/desktop.yml"]
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.ref }}
+  group: desktop-${{ github.ref }}
   cancel-in-progress: true
+
+defaults:
+  run:
+    working-directory: desktop
 
 jobs:
   lint:

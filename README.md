@@ -4,13 +4,15 @@
 
 **Many photos in, one picture or video out.** Timestack turns a sequence of photos from a tripod into star
 trails, light trails, long-exposure looks, scenes without the people walking through them, and time
-lapses. It runs in your browser or on your Android phone. Your photos stay with you: there is no account,
-no upload and no server.
+lapses. It runs in your browser or on your Android phone. Its sister app Timelapse Studio, for Windows,
+macOS and Linux, turns a sequence into a video without flicker. Your photos stay with you: there is no
+account, no upload and no server.
 
 ![Star trails building up photo by photo over a road with car lights](docs/images/trails-building-up.gif)
 
 **[Open in your browser](https://jingbiaomei.github.io/Timestack/)** ·
 **[Download for Android](https://github.com/JingbiaoMei/Timestack/releases/latest)** ·
+**[Timelapse Studio for computers](desktop/README.md)** ·
 [Guide](docs/20261224-guide.md) · [What's new](CHANGELOG.md)
 
 ## What it makes
@@ -72,6 +74,15 @@ server. No photos at hand? It has two samples to try.
 
 It is a folder of plain files (`scripts/build_web.sh`), so anyone can host a copy.
 
+## On your computer: Timelapse Studio
+
+![Timelapse Studio, with the brightness of every frame and the smooth target curve](desktop/docs/screenshot.png)
+
+[Timelapse Studio](desktop/README.md) removes the flicker from a long time lapse, such as a sunset, and
+renders it as H.264, H.265 or ProRes video. You tune the brightness curve on a chart, and whole lists of
+folders render from the command line. For Windows, macOS and Linux:
+[downloads and guide](desktop/README.md).
+
 ## Install on Android
 
 Timestack runs on 64-bit ARM phones with Android 12 or newer.
@@ -102,19 +113,24 @@ decisions and measurements are in [the plan](docs/20261212-plan.md).
 
 ## For developers
 
-The engine is written in Rust (`core/`), the Android app in Kotlin with Jetpack Compose (`android/`), and
-the web app in plain JavaScript (`web/`).
+One repository holds the whole family:
+
+| Folder | What |
+|---|---|
+| `core/` | The engine that the Android and web apps share, in Rust |
+| `android/` | The Android app, in Kotlin with Jetpack Compose |
+| `web/` | The web app, in plain JavaScript |
+| `desktop/` | Timelapse Studio, in Python with Qt; it does not use the shared engine yet |
+
 [Building Timestack](docs/20261224-building.md) covers building, testing, releasing and the layout of the
 repository; [The phone test](docs/20261224-phone-test.md) measures how fast a phone stacks and what its
 cameras allow.
 
-[Timelapse Studio](https://github.com/JingbiaoMei/TimelapseStudio), its sister app for Windows, macOS and
-Linux, removes flicker from time lapses and renders them to video.
-
 ## License
 
-MIT; see [LICENSE](LICENSE). The licences of everything inside the app are in the app, under
-**Settings → Open source licences**. The main libraries used by the engine:
+MIT; see [LICENSE](LICENSE). The licences of everything inside the Android app are in the app, under
+**Settings → Open source licences**; those in Timelapse Studio are in its
+[notices](desktop/THIRD_PARTY_NOTICES.md). The main libraries used by the engine:
 
 | Library | License |
 |---|---|

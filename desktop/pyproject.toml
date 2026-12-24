@@ -42,9 +42,9 @@ dev = ["pytest>=8", "ruff>=0.6"]
 build = ["pyinstaller>=6.10"]
 
 [project.urls]
-Homepage = "https://github.com/JingbiaoMei/TimelapseStudio"
-Issues = "https://github.com/JingbiaoMei/TimelapseStudio/issues"
-Changelog = "https://github.com/JingbiaoMei/TimelapseStudio/blob/main/CHANGELOG.md"
+Homepage = "https://github.com/JingbiaoMei/Timestack/tree/main/desktop"
+Issues = "https://github.com/JingbiaoMei/Timestack/issues"
+Changelog = "https://github.com/JingbiaoMei/Timestack/blob/main/desktop/CHANGELOG.md"
 
 [project.scripts]
 tlstudio = "timelapse_studio.__main__:main"

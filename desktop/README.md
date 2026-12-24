@@ -1,7 +1,6 @@
 # Timelapse Studio
 
-[![CI](https://github.com/JingbiaoMei/TimelapseStudio/actions/workflows/ci.yml/badge.svg)](https://github.com/JingbiaoMei/TimelapseStudio/actions/workflows/ci.yml)
-[![Release](https://img.shields.io/github/v/release/JingbiaoMei/TimelapseStudio)](https://github.com/JingbiaoMei/TimelapseStudio/releases)
+[![CI](https://github.com/JingbiaoMei/Timestack/actions/workflows/desktop.yml/badge.svg)](https://github.com/JingbiaoMei/Timestack/actions/workflows/desktop.yml)
 [![Licence: MIT](https://img.shields.io/badge/licence-MIT-blue.svg)](LICENSE)
 
 Deflicker a timelapse image sequence and export it as a video. An interactive brightness chart shows the
@@ -20,10 +19,13 @@ command line.
   numbering, colour profile (Adobe RGB / Display P3 frames are converted to sRGB).
 - **Runs on** Windows, macOS and Linux.
 
+Part of the [Timestack](../README.md) family, which makes star trails and other stacks in the browser and on
+Android.
+
 ## Download
 
-Get the latest version from the [**Releases page**](https://github.com/JingbiaoMei/TimelapseStudio/releases).
-No Python needed:
+Get the latest version, [**0.2.0**](https://github.com/JingbiaoMei/TimelapseStudio/releases/tag/v0.2.0). (It was released from this app's former
+repository; newer versions will be on [Timestack's Releases page](https://github.com/JingbiaoMei/Timestack/releases).) No Python needed:
 
 | System | Download | First start |
 |---|---|---|
@@ -46,8 +48,7 @@ On macOS it is inside the app: `/Applications/TimelapseStudio.app/Contents/MacOS
 
 ### Install with pip (any system with Python 3.10+)
 
-Not on PyPI yet. Install the wheel from the [Releases page](https://github.com/JingbiaoMei/TimelapseStudio/releases),
-for example for 0.2.0:
+Not on PyPI yet. Install the wheel from the [release](https://github.com/JingbiaoMei/TimelapseStudio/releases/tag/v0.2.0):
 
 ```
 pipx install https://github.com/JingbiaoMei/TimelapseStudio/releases/download/v0.2.0/timelapse_studio-0.2.0-py3-none-any.whl
@@ -60,7 +61,8 @@ tlstudio --help                      # batch rendering, self-test
 ### Run from source
 
 ```
-git clone https://github.com/JingbiaoMei/TimelapseStudio.git
+git clone https://github.com/JingbiaoMei/Timestack.git
+cd Timestack/desktop
 ```
 
 - **Windows:** double-click `run_windows.bat`. The first run creates a private `.venv` folder and installs
@@ -183,8 +185,8 @@ More detail, including measured accuracy on real footage: [docs/deflicker-algori
 
 ## Questions and bug reports
 
-- Questions, ideas and showing off your timelapses: [Discussions](https://github.com/JingbiaoMei/TimelapseStudio/discussions).
-- Bugs: [open an issue](https://github.com/JingbiaoMei/TimelapseStudio/issues/new/choose) and include the output of
+- Questions and ideas: [open an issue](https://github.com/JingbiaoMei/Timestack/issues/new/choose).
+- Bugs: the same, with the output of
   `tlstudio --self-test` and the log file (**Help → Open log folder**).
 
 ## Building the apps yourself

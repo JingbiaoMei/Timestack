@@ -54,7 +54,7 @@ from . import engine as E
 from .paths import log_dir, log_path, setup_logging, user_data_dir
 
 APP = "Timelapse Studio"
-HOMEPAGE = "https://github.com/JingbiaoMei/TimelapseStudio"
+HOMEPAGE = "https://github.com/JingbiaoMei/Timestack/tree/main/desktop"
 ICON_PATH = Path(__file__).resolve().parent / "resources" / "icon.png"
 C_ORIG = "#9aa0a6"
 C_TARGET = "#1a73e8"

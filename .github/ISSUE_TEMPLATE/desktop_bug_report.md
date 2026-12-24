@@ -1,6 +1,6 @@
 ---
-name: Bug report
-about: Something doesn't work as expected
+name: Timelapse Studio bug report
+about: Something in the desktop app doesn't work as expected
 labels: bug
 ---
 

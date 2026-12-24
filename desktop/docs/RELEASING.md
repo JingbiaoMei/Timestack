@@ -1,5 +1,7 @@
 # Releasing Timelapse Studio
 
+Run the commands from `desktop/`. The workflows are in `.github/workflows/` at the top of the repository.
+
 ## Every release
 
 1. Update `timelapse_studio/_version.py` and add a `## [x.y.z] - YYYY-MM-DD` section to `CHANGELOG.md`
@@ -8,29 +10,30 @@
 3. Commit, then tag and push:
 
    ```
-   git tag v0.1.0
-   git push origin main v0.1.0
+   git tag desktop-v0.3.0
+   git push origin main desktop-v0.3.0
    ```
 
-4. The **Release** workflow (`.github/workflows/release.yml`) then:
+4. The **Timelapse Studio release** workflow (`.github/workflows/desktop-release.yml`) then:
    - builds the apps on `windows-latest`, `macos-15` (Apple Silicon), `macos-15-intel` and `ubuntu-22.04`,
    - runs `tlstudio --self-test` and the GUI smoke test **on each frozen app**,
    - builds the wheel and sdist,
-   - creates a **draft** GitHub Release named after the tag. The notes are the CHANGELOG section plus
+   - creates a **draft** GitHub Release. The notes are the CHANGELOG section plus
      `docs/release-notes-footer.md`, and all downloads are attached.
-5. Open the draft on the Releases page, download one build and try it, then click **Publish release**.
+5. Open the draft on the Releases page, download one build and try it, then click **Publish release** with
+   **Set as the latest release** off: the README's Android download links to the latest release.
 
-To build all apps without releasing (e.g. to test a change to the spec), run the Release workflow manually
-(**Actions → Release → Run workflow**). The builds appear as workflow artifacts.
+To build all apps without releasing (e.g. to test a change to the spec), run that workflow manually
+(**Actions → Timelapse Studio release → Run workflow**). The builds appear as workflow artifacts.
 
-The tag must equal `v` + the package version, otherwise the workflow stops before building.
+The tag must equal `desktop-v` + the package version, otherwise the workflow stops before building.
 
 ## Publishing to PyPI (optional, one-time setup)
 
 The `pypi` job uses PyPI *trusted publishing* (no API token stored in GitHub):
 
 1. On https://pypi.org/manage/account/publishing/ add a pending publisher: project `timelapse-studio`,
-   owner `JingbiaoMei`, repository `TimelapseStudio`, workflow `release.yml`, environment `pypi`.
+   owner `JingbiaoMei`, repository `Timestack`, workflow `desktop-release.yml`, environment `pypi`.
 2. In the GitHub repository: **Settings → Environments → New environment** `pypi` (optionally require
    approval), and **Settings → Variables → Actions → New repository variable** `PUBLISH_TO_PYPI` = `true`.
 

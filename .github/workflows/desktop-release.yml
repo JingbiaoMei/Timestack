@@ -1,18 +1,22 @@
-name: Release
+name: Timelapse Studio release
 
-# Push a tag like v0.1.0 to build every app, test the frozen builds, and create a *draft* GitHub
+# Push a tag like desktop-v0.3.0 to build every desktop app, test the frozen builds, and create a *draft* GitHub
 # Release with all downloads attached (publish it from the Releases page after a last look).
 # "Run workflow" (manual) builds everything as workflow artifacts without releasing.
 # PyPI upload: set the repository variable PUBLISH_TO_PYPI=true and add a trusted publisher on
-# pypi.org (see docs/RELEASING.md).
+# pypi.org (see desktop/docs/RELEASING.md).
 
 on:
   push:
-    tags: ["v*"]
+    tags: ["desktop-v*"]
   workflow_dispatch:
 
 permissions:
   contents: read
+
+defaults:
+  run:
+    working-directory: desktop
 
 jobs:
   apps:
@@ -35,11 +39,11 @@ jobs:
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libegl1 libgl1 libxkbcommon0 libfontconfig1 libdbus-1-3 libxcb-cursor0
       - name: Tag must match the package version
-        if: startsWith(github.ref, 'refs/tags/v')
+        if: startsWith(github.ref, 'refs/tags/desktop-v')
         shell: bash
         run: |
           v=$(python -c "import re;print(re.search(r'\"(.+)\"', open('timelapse_studio/_version.py').read())[1])")
-          [ "v$v" = "${GITHUB_REF_NAME}" ] || { echo "tag ${GITHUB_REF_NAME} != version v$v"; exit 1; }
+          [ "desktop-v$v" = "${GITHUB_REF_NAME}" ] || { echo "tag ${GITHUB_REF_NAME} != version desktop-v$v"; exit 1; }
       - run: pip install -r requirements.txt "pyinstaller>=6.10"
       - name: Build, test the frozen app, archive
         run: python scripts/build_app.py --label ${{ matrix.label }}
@@ -47,8 +51,8 @@ jobs:
         with:
           name: app-${{ matrix.label }}
           path: |
-            dist/*.zip
-            dist/*.tar.gz
+            desktop/dist/*.zip
+            desktop/dist/*.tar.gz
           if-no-files-found: error
 
   python-package:
@@ -63,11 +67,11 @@ jobs:
       - uses: actions/upload-artifact@v7
         with:
           name: python-package
-          path: dist/*
+          path: desktop/dist/*
           if-no-files-found: error
 
   github-release:
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: startsWith(github.ref, 'refs/tags/desktop-v')
     needs: [apps, python-package]
     runs-on: ubuntu-latest
     permissions:
@@ -80,20 +84,22 @@ jobs:
           merge-multiple: true
       - name: Release notes from CHANGELOG.md
         run: |
-          v="${GITHUB_REF_NAME#v}"
+          v="${GITHUB_REF_NAME#desktop-v}"
+          echo "VERSION=$v" >> "$GITHUB_ENV"
           awk -v v="$v" '$0 ~ "^## \\[" v "\\]" {f=1; next} f && /^## \[/ {exit} f' CHANGELOG.md > notes.md
           cat docs/release-notes-footer.md >> notes.md
           # Relative links (docs/x.md) break on the release page: point them at the tagged files.
-          sed -E -i "s#\]\((\./)?([^)#:][^):]*)\)#](https://github.com/${GITHUB_REPOSITORY}/blob/${GITHUB_REF_NAME}/\2)#g" notes.md
+          sed -E -i "s#\]\((\./)?([^)#:][^):]*)\)#](https://github.com/${GITHUB_REPOSITORY}/blob/${GITHUB_REF_NAME}/desktop/\2)#g" notes.md
       - uses: softprops/action-gh-release@v3
         with:
           draft: true
-          name: Timelapse Studio ${{ github.ref_name }}
-          body_path: notes.md
+          make_latest: "false" # the README's Android download links to the latest release
+          name: Timelapse Studio ${{ env.VERSION }}
+          body_path: desktop/notes.md
           files: artifacts/*
 
   pypi:
-    if: startsWith(github.ref, 'refs/tags/v') && vars.PUBLISH_TO_PYPI == 'true'
+    if: startsWith(github.ref, 'refs/tags/desktop-v') && vars.PUBLISH_TO_PYPI == 'true'
     needs: [github-release]
     runs-on: ubuntu-latest
     environment: pypi

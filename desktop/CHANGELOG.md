@@ -5,6 +5,10 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+- Timelapse Studio now lives in the [Timestack repository](https://github.com/JingbiaoMei/Timestack), in `desktop/`. **Help → Project page**
+  opens it there.
+
 ## [0.2.0] - 2026-12-11
 
 ### Added
