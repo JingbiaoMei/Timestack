@@ -1,0 +1,15 @@
+# environments
+.venv/
+.venv*/
+# build output
+build/
+dist/
+*.egg-info/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+# per-folder data the app writes next to image sequences
+_timelapse_studio/
+# local secrets, never committed
+.api_keys/
