@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="web_title">Timestack : filés d’étoiles, empilements et timelapses dans votre navigateur</string>
+    <string name="tagline">Beaucoup de photos, une seule image ou une vidéo</string>
+    <string name="intro">Filés d’étoiles, traînées lumineuses, effets de pose longue, scènes sans les passants et timelapses, à partir de photos prises l’une après l’autre sur trépied.</string>
+    <string name="drop_here">Déposez ici des photos ou un dossier</string>
+    <string name="choose_some">Choisir des photos</string>
+    <string name="choose_folder">Choisir un dossier</string>
+    <string name="try_sample">Pas de photos sous la main ? Essayez un exemple :</string>
+    <string name="sample_night">Ciel nocturne</string>
+    <string name="sample_square">Place animée</string>
+    <string name="sample_note">Les exemples sont des photos simulées.</string>
+    <string name="private_text">Vos photos ne quittent jamais cet appareil. Tout se passe dans votre navigateur.</string>
+    <string name="only_jpegs">Aucun de ces fichiers n’est un JPEG : seuls les JPEG peuvent être empilés pour l’instant.</string>
+    <string name="keep_tab_open">Gardez cet onglet ouvert jusqu’à la fin.</string>
+    <string name="download_picture">Télécharger l’image</string>
+    <string name="download_video">Télécharger la vidéo</string>
+    <string name="make_another">Faire autre chose</string>
+    <string name="no_video_here">Ce navigateur ne peut pas créer de vidéos. Essayez une version récente de Chrome, Edge, Firefox ou Safari.</string>
+    <string name="video_smaller_web">La vidéo est en %1$d×%2$d : ce navigateur ne peut pas encoder en %3$d×%4$d à %5$d fps.</string>
+    <string name="no_room_web">%1$s conserve toutes les photos sans compression pendant le travail : il faut %2$.1f Go, et le navigateur peut encore utiliser %3$.1f Go. Choisissez moins de photos.</string>
+    <string name="out_of_memory">Le navigateur manque de mémoire. Fermez d’autres onglets, ou choisissez des photos moins nombreuses ou plus petites.</string>
+    <string name="too_old">Ce navigateur est trop ancien pour Timestack. Essayez une version récente de Chrome, Edge, Firefox ou Safari.</string>
+    <string name="went_wrong">Un problème est survenu : %s</string>
+    <string name="get_android">Application Android</string>
+    <string name="source_code">Code source</string>
+    <string name="saved_web">Enregistré dans votre dossier de téléchargements, au nom de la première photo.</string>
+</resources>

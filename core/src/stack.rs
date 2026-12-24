@@ -21,11 +21,20 @@ use serde_json::{Value, json};
 
 use crate::blend;
 use crate::decode::decode_jpeg;
-use crate::framestore::FrameStore;
+use crate::framestore::{self, FrameStore};
 use crate::image::Rgb;
+use crate::metadata::icc_profile;
 use crate::video::Levels;
 
-pub use crate::integrate::MAX_FRAMES;
+pub use crate::integrate::{MAX_FRAMES, Noise};
+
+/// What most of `frames` frames show, for rows of theirs from [`Stacker::strip`].
+pub fn compare_strip(data: &[u8], frames: usize, noise: &Noise) -> Result<Vec<u16>, String> {
+    if frames == 0 || frames > MAX_FRAMES || data.is_empty() || data.len() % (frames * 3) != 0 {
+        return Err(format!("{} samples of {frames} frames", data.len()));
+    }
+    Ok(framestore::compare(&data.chunks_exact(data.len() / frames).collect::<Vec<_>>(), noise))
+}
 
 const CHUNK: usize = 1 << 16;
 /// Memory for decoded frames waiting to be added, on top of the stack itself, unless the caller sets
@@ -106,6 +115,9 @@ pub struct Stacker {
     decode_memory: usize,
     /// Where [`Mode::Median`] keeps its frames.
     frame_dir: Option<PathBuf>,
+    /// The photos' colour profile (ICC), from the first one; `None` is sRGB. [`Stacker::add_jpegs`] sets
+    /// it, and checkpoints keep it. The result is in the same colours, so save it with this profile.
+    pub profile: Option<Vec<u8>>,
     /// The caller's notes, saved and loaded with checkpoints (for example which files are done).
     pub note: Value,
 }
@@ -116,7 +128,7 @@ impl Stacker {
             Mode::Comet { length } => (COMET_FADE.powf(1.0 / length.max(1.0) as f64) * 65536.0).round().min(65535.0) as u32,
             _ => 0,
         };
-        Stacker { mode, decay, width: 0, height: 0, frames: 0, acc: Acc::Empty, decode_memory: DECODE_MEMORY, frame_dir: None, note: Value::Null }
+        Stacker { mode, decay, width: 0, height: 0, frames: 0, acc: Acc::Empty, decode_memory: DECODE_MEMORY, frame_dir: None, profile: None, note: Value::Null }
     }
 
     /// Sets the memory decoded frames may use while they wait to be added (1 GB unless set). More lets
@@ -204,6 +216,15 @@ impl Stacker {
         Ok(())
     }
 
+    /// [`Stacker::add`] for a frame decoded from `jpeg`: the first one's colour profile is kept.
+    fn add_from(&mut self, frame: &Rgb<u8>, jpeg: &[u8]) -> Result<(), String> {
+        self.add(frame)?;
+        if self.frames == 1 {
+            self.profile = icc_profile(jpeg);
+        }
+        Ok(())
+    }
+
     /// Decodes JPEG files in parallel, then adds them in order. Returns one result per file: a file
     /// that cannot be decoded, or has the wrong size, is skipped and the others are still added.
     pub fn add_jpegs(&mut self, files: &[Vec<u8>]) -> Vec<Result<(), String>> {
@@ -225,7 +246,7 @@ impl Stacker {
                 .iter()
                 .map(|bytes| {
                     decode_jpeg(bytes).and_then(|f| {
-                        self.add(&f)?;
+                        self.add_from(&f, bytes)?;
                         after_each(self, &f);
                         Ok(())
                     })
@@ -256,7 +277,7 @@ impl Stacker {
                 waiting.insert(i, frame);
                 while let Some(frame) = waiting.remove(&results.len()) {
                     let added = frame.and_then(|f| {
-                        self.add(&f)?;
+                        self.add_from(&f, &files[results.len()])?;
                         after_each(self, &f);
                         Ok(())
                     });
@@ -292,6 +313,24 @@ impl Stacker {
         match &mut self.acc {
             Acc::Frames(store) => store.finish_step(memory),
             _ => Ok((self.height, self.height)),
+        }
+    }
+
+    /// Rows `y0..y1` of every frame of a stack that removes passers-by, one frame after another, and
+    /// the frames' noise, for [`compare_strip`]: to finish the stack somewhere else, such as in a web
+    /// page's other workers. The rows it gives go to [`Stacker::finish_rows`], from the top down.
+    pub fn strip(&self, y0: usize, y1: usize) -> Result<(Vec<u8>, Noise), String> {
+        match &self.acc {
+            Acc::Frames(store) => store.strip(y0, y1),
+            _ => Err("nothing to compare in this kind of stack".into()),
+        }
+    }
+
+    /// Takes the next finished rows, from [`compare_strip`]. Returns the rows finished and in all.
+    pub fn finish_rows(&mut self, rows: &[u16]) -> Result<(usize, usize), String> {
+        match &mut self.acc {
+            Acc::Frames(store) => store.finish_rows(rows),
+            _ => Err("nothing to finish in this kind of stack".into()),
         }
     }
 
@@ -390,6 +429,7 @@ impl Stacker {
                 "height": self.height,
                 "frames": self.frames,
                 "note": self.note,
+                "profile": self.profile.as_ref().map(|p| p.iter().map(|b| format!("{b:02x}")).collect::<String>()),
             });
             if let Acc::Frames(store) = &self.acc {
                 let more = store.checkpoint_header().map_err(std::io::Error::other)?;
@@ -438,6 +478,10 @@ impl Stacker {
         let (width, height, frames) = (field("width")?, field("height")?, field("frames")?);
         let mut stacker = Stacker::new(mode);
         stacker.note = header["note"].clone();
+        // Checkpoints from before 1.0.1 have no profile.
+        stacker.profile = header["profile"].as_str().and_then(|hex| {
+            (0..hex.len()).step_by(2).map(|i| hex.get(i..i + 2).and_then(|b| u8::from_str_radix(b, 16).ok())).collect()
+        });
         if frames == 0 {
             return Ok(stacker);
         }
@@ -701,6 +745,28 @@ mod tests {
     }
 
     #[test]
+    fn the_first_photos_colour_profile_is_kept() {
+        let photo = |level: u8, profile: Option<&[u8]>| {
+            let img = Rgb { width: 32, height: 24, data: vec![level; 32 * 24 * 3] };
+            crate::output::encode_jpeg(&img, 95, profile, None).unwrap()
+        };
+        let p3: Vec<u8> = (0..500).map(|i| (i % 251) as u8).collect();
+        let path = std::env::temp_dir().join(format!("timestack-profile-{}.ckpt", std::process::id()));
+        // The first photo that can be read counts, whatever comes before and after it.
+        let files = [b"not a photo".to_vec(), photo(10, Some(&p3)), photo(20, None), photo(30, None)];
+        let mut stacker = Stacker::new(Mode::Lighten);
+        let results = stacker.add_jpegs(&files);
+        assert_eq!(results.iter().map(|r| r.is_ok()).collect::<Vec<_>>(), [false, true, true, true]);
+        assert_eq!(stacker.profile.as_deref(), Some(p3.as_slice()));
+        stacker.save(&path).unwrap();
+        assert_eq!(Stacker::load(&path).unwrap().profile, stacker.profile);
+        std::fs::remove_file(&path).unwrap();
+        let mut plain = Stacker::new(Mode::Mean);
+        plain.add_jpegs(&[photo(10, None), photo(20, Some(&p3))]);
+        assert_eq!(plain.profile, None);
+    }
+
+    #[test]
     fn a_file_that_is_not_a_checkpoint_is_refused() {
         let path = temp_path("not.ckpt");
         std::fs::write(&path, b"hello").unwrap();
@@ -829,6 +895,20 @@ mod tests {
         assert!(steps >= 2, "finishing is shown in steps: {steps}");
         assert_eq!(median.finishing(), (h, h));
         assert_eq!(median.result_u16().unwrap(), at_once);
+        // Finished elsewhere, strip by strip, it is the same again.
+        let mut elsewhere = Stacker::new(Mode::Median);
+        elsewhere.set_frame_dir(&dir.0);
+        frames.iter().for_each(|f| elsewhere.add(f).unwrap());
+        for y in (0..h).step_by(7) {
+            let (data, noise) = elsewhere.strip(y, (y + 7).min(h)).unwrap();
+            let rows = compare_strip(&data, frames.len(), &Noise::from_array(noise.to_array())).unwrap();
+            assert!(elsewhere.finish_rows(&rows[1..]).is_err(), "only whole rows are taken");
+            assert_eq!(elsewhere.finish_rows(&rows).unwrap(), ((y + 7).min(h), h));
+        }
+        assert_eq!(elsewhere.result_u16().unwrap(), at_once);
+        assert!(elsewhere.strip(0, 7).is_err());
+        assert!(elsewhere.finish_rows(&vec![0; w * 3]).is_err());
+        drop(elsewhere);
         let eight = median.result_u8().unwrap();
         assert!(eight.data.iter().zip(&at_once.data).all(|(&a, &b)| (a as f64 - b as f64 / 257.0).abs() <= 0.5));
         assert!(median.add(&frames[0]).is_err(), "no frames once finishing has begun");

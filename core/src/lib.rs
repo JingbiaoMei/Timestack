@@ -7,17 +7,25 @@
 //! [`stars`] finds stars, [`align`] matches them between frames, [`nightscape`] stacks the sky and
 //! the ground in strips and [`color`] makes the result sRGB; `--example nightscape` runs them. The
 //! [`bench`] module holds the timings the step 0 test app runs on a phone (`--example bench`).
+//!
+//! Raw files, and what needs them ([`develop`], [`nightscape`] and [`bench`]), are behind the feature
+//! `raw`, on unless turned off: the web app (`web/engine`) stacks JPEGs only, for a small download.
 
 pub mod align;
+#[cfg(feature = "raw")]
 pub mod bench;
 pub mod blend;
 pub mod color;
 pub mod decode;
+#[cfg(feature = "raw")]
 pub mod develop;
+mod framefile;
 mod framestore;
 pub mod geometry;
 pub mod image;
 pub mod integrate;
+pub mod metadata;
+#[cfg(feature = "raw")]
 pub mod nightscape;
 pub mod output;
 pub mod stack;

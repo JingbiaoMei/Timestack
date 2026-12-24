@@ -10,15 +10,29 @@ use rayon::prelude::*;
 
 use crate::image::Rgb;
 
-/// Saves `img` as a JPEG at `quality` (1 to 100), with full-resolution colour (4:4:4), so thin
-/// coloured star trails keep their colour.
-pub fn write_jpeg(img: &Rgb<u8>, path: &Path, quality: u8) -> Result<(), String> {
+/// Saves `img` as a JPEG: see [`encode_jpeg`].
+pub fn write_jpeg(img: &Rgb<u8>, path: &Path, quality: u8, profile: Option<&[u8]>) -> Result<(), String> {
+    let bytes = encode_jpeg(img, quality, profile, None)?;
+    std::fs::write(path, &bytes).map_err(|e| format!("saving the JPEG: {e}"))
+}
+
+/// `img` as a JPEG at `quality` (1 to 100), with full-resolution colour (4:4:4), so thin coloured star
+/// trails keep their colour. `profile` is the photos' colour profile (ICC; sRGB if `None`) and `exif`
+/// a block from [`stack_exif`](crate::metadata::stack_exif).
+pub fn encode_jpeg(img: &Rgb<u8>, quality: u8, profile: Option<&[u8]>, exif: Option<&[u8]>) -> Result<Vec<u8>, String> {
     let (w, h) = jpeg_size(img)?;
+    let err = |e: jpeg_encoder::EncodingError| format!("JPEG: {e}");
     let mut bytes = Vec::with_capacity(img.data.len() / 4);
     let mut encoder = Encoder::new(&mut bytes, quality.clamp(1, 100));
     encoder.set_sampling_factor(SamplingFactor::R_4_4_4);
-    encoder.encode(&img.data, w, h, ColorType::Rgb).map_err(|e| format!("JPEG: {e}"))?;
-    std::fs::write(path, &bytes).map_err(|e| format!("saving the JPEG: {e}"))
+    if let Some(exif) = exif {
+        encoder.add_exif_metadata(exif).map_err(err)?;
+    }
+    if let Some(profile) = profile {
+        encoder.add_icc_profile(profile).map_err(err)?;
+    }
+    encoder.encode(&img.data, w, h, ColorType::Rgb).map_err(err)?;
+    Ok(bytes)
 }
 
 fn jpeg_size(img: &Rgb<u8>) -> Result<(u16, u16), String> {
@@ -31,13 +45,22 @@ fn jpeg_size(img: &Rgb<u8>) -> Result<(u16, u16), String> {
 /// Rows per TIFF strip: strips are compressed in parallel.
 const STRIP_ROWS: usize = 32;
 
-/// Saves `img` as a 16-bit RGB TIFF, compressed without loss (Deflate with a horizontal predictor).
-/// `orientation` is the EXIF/TIFF orientation of the source photos (1 = upright), so viewers turn the
-/// picture the same way as the photos.
+/// Saves `img` as a 16-bit TIFF: see [`tiff16_to`].
+pub fn write_tiff16(img: &Rgb<u16>, path: &Path, orientation: u16, profile: Option<&[u8]>) -> Result<(), String> {
+    let err = |e: std::io::Error| format!("saving the TIFF: {e}");
+    let mut out = BufWriter::with_capacity(1 << 20, File::create(path).map_err(err)?);
+    tiff16_to(&mut out, img, orientation, profile)?;
+    out.flush().map_err(err)
+}
+
+/// Writes `img` to `out` as a 16-bit RGB TIFF, compressed without loss (Deflate with a horizontal
+/// predictor). `orientation` is the EXIF/TIFF orientation of the source photos (1 = upright), so
+/// viewers turn the picture the same way as the photos; `profile` is their colour profile (ICC; sRGB
+/// if `None`).
 ///
 /// The strips are compressed on all cores, a batch at a time, and written in order, so memory stays
 /// at a few strips beyond the picture itself.
-pub fn write_tiff16(img: &Rgb<u16>, path: &Path, orientation: u16) -> Result<(), String> {
+pub fn tiff16_to(out: &mut (impl Write + Seek), img: &Rgb<u16>, orientation: u16, profile: Option<&[u8]>) -> Result<(), String> {
     let (w, h) = (img.width, img.height);
     if img.data.len() != w * h * 3 || w == 0 || h == 0 {
         return Err(format!("{} samples for a {}x{} RGB image", img.data.len(), w, h));
@@ -46,7 +69,6 @@ pub fn write_tiff16(img: &Rgb<u16>, path: &Path, orientation: u16) -> Result<(),
         return Err(format!("a TIFF cannot hold a {w}x{h} image"));
     }
     let err = |e: std::io::Error| format!("saving the TIFF: {e}");
-    let mut out = BufWriter::with_capacity(1 << 20, File::create(path).map_err(err)?);
     // Header: little-endian, TIFF 42, the directory's offset (filled in at the end).
     out.write_all(b"II\x2a\x00\x00\x00\x00\x00").map_err(err)?;
     let mut at: u64 = 8;
@@ -83,9 +105,12 @@ pub fn write_tiff16(img: &Rgb<u16>, path: &Path, orientation: u16) -> Result<(),
     let resolution = place(&mut tail, &[72, 0, 0, 0, 1, 0, 0, 0]);
     let strip_offsets = if strips == 1 { offsets[0] } else { place(&mut tail, &le32(&offsets).ok_or_else(too_big)?) };
     let strip_counts = if strips == 1 { counts[0] } else { place(&mut tail, &le32(&counts).ok_or_else(too_big)?) };
+    // A directory entry holds up to 4 bytes itself; a profile is always longer.
+    let profile = profile.filter(|p| p.len() > 4).map(|p| (p.len() as u32, place(&mut tail, p)));
     const SHORT: u16 = 3;
     const LONG: u16 = 4;
     const RATIONAL: u16 = 5;
+    const UNDEFINED: u16 = 7;
     // (tag, type, count, value or offset), in tag order.
     let mut entries: Vec<(u16, u16, u32, u64)> = vec![
         (256, LONG, 1, w as u64),
@@ -108,6 +133,9 @@ pub fn write_tiff16(img: &Rgb<u16>, path: &Path, orientation: u16) -> Result<(),
         (296, SHORT, 1, 2), // inches
         (317, SHORT, 1, 2), // horizontal predictor
     ]);
+    if let Some((length, at)) = profile {
+        entries.push((34675, UNDEFINED, length, at));
+    }
     let directory = base + tail.len() as u64;
     tail.extend_from_slice(&(entries.len() as u16).to_le_bytes());
     for (tag, kind, count, value) in entries {
@@ -126,10 +154,8 @@ pub fn write_tiff16(img: &Rgb<u16>, path: &Path, orientation: u16) -> Result<(),
     tail.extend_from_slice(&[0; 4]); // no further directories
     let directory = u32::try_from(directory).map_err(|_| too_big())?;
     out.write_all(&tail).map_err(err)?;
-    let mut file = out.into_inner().map_err(|e| err(e.into_error()))?;
-    file.seek(SeekFrom::Start(4)).map_err(err)?;
-    file.write_all(&directory.to_le_bytes()).map_err(err)?;
-    file.flush().map_err(err)
+    out.seek(SeekFrom::Start(4)).map_err(err)?;
+    out.write_all(&directory.to_le_bytes()).map_err(err)
 }
 
 /// Rows `y0..y1`, each sample replaced by its difference from the one to its left (the TIFF
@@ -165,7 +191,7 @@ mod tests {
         let (w, h) = (48, 32);
         let img = Rgb { width: w, height: h, data: (0..w * h * 3).map(|i| ((i / 3 % w) * 5 + (i % 3) * 20) as u8).collect() };
         let path = temp_path("out.jpg");
-        write_jpeg(&img, &path, 95).unwrap();
+        write_jpeg(&img, &path, 95, None).unwrap();
         let back = decode_jpeg(&std::fs::read(&path).unwrap()).unwrap();
         std::fs::remove_file(&path).unwrap();
         assert_eq!((back.width, back.height), (w, h));
@@ -176,7 +202,7 @@ mod tests {
     #[test]
     fn jpeg_refuses_huge_images() {
         let img = Rgb { width: 70_000, height: 1, data: vec![0u8; 210_000] };
-        assert!(write_jpeg(&img, &temp_path("huge.jpg"), 90).unwrap_err().contains("cannot hold"));
+        assert!(write_jpeg(&img, &temp_path("huge.jpg"), 90, None).unwrap_err().contains("cannot hold"));
     }
 
     fn read_tiff(path: &Path) -> (u32, u32, Option<u32>, Vec<u16>) {
@@ -196,7 +222,7 @@ mod tests {
         for (w, h, orientation) in [(37, 11, 6), (53, STRIP_ROWS * 3 + 5, 1), (5, 1, 8)] {
             let img = Rgb { width: w, height: h, data: (0..w * h * 3).map(|i| (i * 977 % 65536) as u16).collect() };
             let path = temp_path(&format!("out-{w}x{h}.tif"));
-            write_tiff16(&img, &path, orientation).unwrap();
+            write_tiff16(&img, &path, orientation, None).unwrap();
             let (rw, rh, ro, data) = read_tiff(&path);
             std::fs::remove_file(&path).unwrap();
             assert_eq!((rw, rh), (w as u32, h as u32));
@@ -206,8 +232,24 @@ mod tests {
     }
 
     #[test]
+    fn both_keep_a_colour_profile() {
+        let profile: Vec<u8> = (0..1001).map(|i| (i * 7) as u8).collect();
+        let img = Rgb { width: 16, height: 16, data: vec![90u8; 768] };
+        let exif = crate::metadata::stack_exif(&[], "a stack", "Timestack");
+        let bytes = encode_jpeg(&img, 90, Some(&profile), Some(&exif)).unwrap();
+        assert_eq!(crate::metadata::icc_profile(&bytes).unwrap(), profile);
+        assert_eq!(decode_jpeg(&bytes).unwrap().width, 16);
+        let deep = Rgb { width: 16, height: 16, data: vec![9000u16; 768] };
+        let mut out = std::io::Cursor::new(Vec::new());
+        tiff16_to(&mut out, &deep, 1, Some(&profile)).unwrap();
+        let mut decoder = Decoder::new(std::io::Cursor::new(out.into_inner())).unwrap();
+        assert_eq!(decoder.get_tag_u8_vec(Tag::Unknown(34675)).unwrap(), profile);
+        assert!(matches!(decoder.read_image().unwrap(), DecodingResult::U16(d) if d == deep.data));
+    }
+
+    #[test]
     fn tiff_refuses_a_wrong_size() {
         let img = Rgb { width: 4, height: 4, data: vec![0u16; 47] };
-        assert!(write_tiff16(&img, &temp_path("bad.tif"), 1).is_err());
+        assert!(write_tiff16(&img, &temp_path("bad.tif"), 1, None).is_err());
     }
 }

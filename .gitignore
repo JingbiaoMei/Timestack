@@ -23,3 +23,6 @@ Thumbs.db
 
 # Generated results (scripts/phone_test.sh)
 /output/
+
+# The built web app (scripts/build_web.sh)
+/web/dist/

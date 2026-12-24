@@ -244,7 +244,7 @@ pub(crate) fn variance_line(bins: impl IntoIterator<Item = (f64, f64, usize)>) -
 /// How noisy one frame is by brightness, per colour: variance = `slope` x level + `offset` (shot
 /// noise grows with the light, read noise does not). Levels are 16-bit (0 to 65535).
 #[derive(Clone, Copy, Debug)]
-pub(crate) struct Noise {
+pub struct Noise {
     slope: [f32; 3],
     offset: [f32; 3],
 }
@@ -252,6 +252,16 @@ pub(crate) struct Noise {
 impl Noise {
     /// Too little to go on: a standard deviation of 1 everywhere.
     const UNKNOWN: Noise = Noise { slope: [0.0; 3], offset: [1.0; 3] };
+
+    /// As plain numbers, to hand to another worker: the slopes, then the offsets.
+    pub fn to_array(&self) -> [f32; 6] {
+        let ([a, b, c], [d, e, f]) = (self.slope, self.offset);
+        [a, b, c, d, e, f]
+    }
+
+    pub fn from_array([a, b, c, d, e, f]: [f32; 6]) -> Noise {
+        Noise { slope: [a, b, c], offset: [d, e, f] }
+    }
 
     pub(crate) fn sd(&self, c: usize, level: f32) -> f32 {
         (self.slope[c] * level.max(0.0) + self.offset[c]).max(1.0).sqrt()

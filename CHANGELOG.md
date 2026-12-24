@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- **In the browser:** <https://jingbiaomei.github.io/Timestack/> makes the same stacks and time lapses.
+- Pictures keep the photos' colour profile, so photos in Display P3 or Adobe RGB keep their colours.
+
 ## 1.0.0 - 2026-12-24
 
 The first release: stacks and time lapses from a sequence of JPEGs, on the phone, with no account and no

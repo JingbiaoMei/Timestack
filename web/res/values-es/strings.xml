@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="web_title">Timestack: trazos de estrellas, apilados y timelapses en tu navegador</string>
+    <string name="tagline">Muchas fotos, una sola imagen o un vídeo</string>
+    <string name="intro">Trazos de estrellas y de luces, efectos de larga exposición, escenas sin la gente que pasa y timelapses, a partir de fotos hechas una tras otra con trípode.</string>
+    <string name="drop_here">Suelta aquí las fotos o una carpeta</string>
+    <string name="choose_some">Elegir fotos</string>
+    <string name="choose_folder">Elegir una carpeta</string>
+    <string name="try_sample">¿No tienes fotos a mano? Prueba un ejemplo:</string>
+    <string name="sample_night">Cielo nocturno</string>
+    <string name="sample_square">Plaza concurrida</string>
+    <string name="sample_note">Los ejemplos son fotos simuladas.</string>
+    <string name="private_text">Tus fotos nunca salen de este dispositivo. Todo ocurre en tu navegador.</string>
+    <string name="only_jpegs">Ninguno de esos archivos es un JPEG: por ahora solo se pueden apilar JPEG.</string>
+    <string name="keep_tab_open">Mantén abierta esta pestaña hasta que termine.</string>
+    <string name="download_picture">Descargar la imagen</string>
+    <string name="download_video">Descargar el vídeo</string>
+    <string name="make_another">Hacer otra cosa</string>
+    <string name="no_video_here">Este navegador no puede crear vídeos. Prueba con una versión reciente de Chrome, Edge, Firefox o Safari.</string>
+    <string name="video_smaller_web">El vídeo es de %1$d×%2$d: este navegador no puede codificar %3$d×%4$d a %5$d fps.</string>
+    <string name="no_room_web">%1$s guarda todas las fotos sin comprimir mientras trabaja: necesita %2$.1f GB y el navegador puede usar %3$.1f GB más. Elige menos fotos.</string>
+    <string name="out_of_memory">El navegador se ha quedado sin memoria. Cierra otras pestañas o elige menos fotos o más pequeñas.</string>
+    <string name="too_old">Este navegador es demasiado antiguo para Timestack. Prueba con una versión reciente de Chrome, Edge, Firefox o Safari.</string>
+    <string name="went_wrong">Algo ha fallado: %s</string>
+    <string name="get_android">Aplicación para Android</string>
+    <string name="source_code">Código fuente</string>
+    <string name="saved_web">Se guarda en tu carpeta de descargas, con el nombre de la primera foto.</string>
+</resources>

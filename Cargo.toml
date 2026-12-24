@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["core", "android/native"]
+members = ["core", "android/native", "web/engine"]
 
 [workspace.package]
 version = "1.0.0"

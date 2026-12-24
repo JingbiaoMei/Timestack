@@ -402,10 +402,10 @@ pub unsafe extern "system" fn Java_io_github_jingbiaomei_timestack_Native_stackP
     let path = unsafe { from_jstring(env, path) };
     let st = unsafe { stacker(handle) };
     let s = guarded(move || {
-        let Some(img) = st.and_then(|st| st.preview(max_side.max(16) as usize)) else {
+        let Some((img, st)) = st.and_then(|st| Some((st.preview(max_side.max(16) as usize)?, st))) else {
             return json!({ "error": "nothing stacked yet" }).to_string();
         };
-        match write_jpeg(&img, Path::new(&path), 88) {
+        match write_jpeg(&img, Path::new(&path), 88, st.profile.as_deref()) {
             Ok(()) => json!({ "width": img.width, "height": img.height }).to_string(),
             Err(e) => json!({ "error": e }).to_string(),
         }
@@ -465,8 +465,8 @@ pub unsafe extern "system" fn Java_io_github_jingbiaomei_timestack_Native_stackW
         };
         let start = std::time::Instant::now();
         let written = match format.as_str() {
-            "jpeg" => st.result_u8().and_then(|img| write_jpeg(&img, Path::new(&path), quality.clamp(1, 100) as u8)),
-            "tiff" => st.result_u16().and_then(|img| write_tiff16(&img, Path::new(&path), orientation.clamp(1, 8) as u16)),
+            "jpeg" => st.result_u8().and_then(|img| write_jpeg(&img, Path::new(&path), quality.clamp(1, 100) as u8, st.profile.as_deref())),
+            "tiff" => st.result_u16().and_then(|img| write_tiff16(&img, Path::new(&path), orientation.clamp(1, 8) as u16, st.profile.as_deref())),
             other => Err(format!("unknown format {other:?}")),
         };
         match written {

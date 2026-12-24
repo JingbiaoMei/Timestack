@@ -6,15 +6,28 @@ edition.workspace = true
 license.workspace = true
 repository.workspace = true
 
+[features]
+default = ["raw"]
+# Reading camera raw files (rawler, LGPL-2.1), and what is built on them.
+raw = ["dep:rawler", "dep:libc"]
+
 [dependencies]
 flate2 = "1"
 jpeg-encoder = "0.7"
-libc = "0.2"
-rawler = "0.8"
+libc = { version = "0.2", optional = true }
+rawler = { version = "0.8", optional = true }
 rayon = "1.12"
 serde_json = "1"
 zune-core = "0.5"
 zune-jpeg = "0.5"
+
+[[example]]
+name = "bench"
+required-features = ["raw"]
+
+[[example]]
+name = "nightscape"
+required-features = ["raw"]
 
 [dev-dependencies]
 tiff = { version = "0.11", default-features = false, features = ["deflate"] }

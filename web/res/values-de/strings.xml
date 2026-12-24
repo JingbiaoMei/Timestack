@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="web_title">Timestack: Strichspuren, Stacks und Zeitraffer im Browser</string>
+    <string name="tagline">Viele Fotos hinein, ein Bild oder Video heraus</string>
+    <string name="intro">Sternspuren, Lichtspuren, Langzeitbelichtungs-Effekte, Szenen ohne Passanten und Zeitraffer aus Fotos, die nacheinander vom Stativ aufgenommen wurden.</string>
+    <string name="drop_here">Fotos oder einen Ordner hier ablegen</string>
+    <string name="choose_some">Fotos auswählen</string>
+    <string name="choose_folder">Ordner auswählen</string>
+    <string name="try_sample">Keine Fotos zur Hand? Probiere ein Beispiel:</string>
+    <string name="sample_night">Nachthimmel</string>
+    <string name="sample_square">Belebter Platz</string>
+    <string name="sample_note">Die Beispiele sind simulierte Fotos.</string>
+    <string name="private_text">Deine Fotos verlassen dieses Gerät nie. Alles geschieht in deinem Browser.</string>
+    <string name="only_jpegs">Keine dieser Dateien ist ein JPEG: Bisher lassen sich nur JPEGs stacken.</string>
+    <string name="keep_tab_open">Lass diesen Tab geöffnet, bis alles fertig ist.</string>
+    <string name="download_picture">Bild herunterladen</string>
+    <string name="download_video">Video herunterladen</string>
+    <string name="make_another">Etwas anderes erstellen</string>
+    <string name="no_video_here">Dieser Browser kann keine Videos erstellen. Versuche es mit einem aktuellen Chrome, Edge, Firefox oder Safari.</string>
+    <string name="video_smaller_web">Das Video hat %1$d×%2$d: Dieser Browser kann %3$d×%4$d bei %5$d fps nicht kodieren.</string>
+    <string name="no_room_web">%1$s hält alle Fotos während der Arbeit unkomprimiert vor: Nötig sind %2$.1f GB, der Browser darf noch %3$.1f GB nutzen. Wähle weniger Fotos.</string>
+    <string name="out_of_memory">Dem Browser ist der Speicher ausgegangen. Schließe andere Tabs oder wähle weniger oder kleinere Fotos.</string>
+    <string name="too_old">Dieser Browser ist zu alt für Timestack. Versuche es mit einem aktuellen Chrome, Edge, Firefox oder Safari.</string>
+    <string name="went_wrong">Etwas ist schiefgegangen: %s</string>
+    <string name="get_android">Android-App</string>
+    <string name="source_code">Quellcode</string>
+    <string name="saved_web">Wird im Download-Ordner gespeichert, benannt nach dem ersten Foto.</string>
+</resources>

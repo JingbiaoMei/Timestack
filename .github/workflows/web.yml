@@ -1,0 +1,64 @@
+name: Web app
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build and test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Words
+        run: python3 scripts/check_strings.py web/res
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - run: pip install numpy pillow playwright
+      - name: Rust for WebAssembly
+        run: rustup toolchain install stable --profile minimal && rustup default stable && rustup target add wasm32-unknown-unknown
+      - run: scripts/build_web.sh
+      - name: Browser tests
+        run: |
+          sudo apt-get update && sudo apt-get install -y ffmpeg
+          playwright install chrome
+          scripts/test_web.sh
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: web/dist
+
+  webkit:
+    name: Safari's engine (may fail)
+    runs-on: macos-15
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - run: pip install numpy pillow playwright && playwright install webkit && brew install ffmpeg
+      - run: rustup toolchain install stable --profile minimal && rustup default stable && rustup target add wasm32-unknown-unknown
+      - run: scripts/build_web.sh
+      - run: scripts/test_web.sh --browser webkit
+
+  deploy:
+    name: Publish on GitHub Pages
+    needs: build
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    concurrency:
+      group: pages
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5

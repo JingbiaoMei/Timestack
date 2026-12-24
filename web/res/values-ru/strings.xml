@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="web_title">Timestack: звёздные треки, стекинг и таймлапсы в браузере</string>
+    <string name="tagline">Много фотографий — один снимок или видео</string>
+    <string name="intro">Звёздные треки, следы огней, эффект длинной выдержки, сцены без прохожих и таймлапсы из фотографий, снятых одна за другой со штатива.</string>
+    <string name="drop_here">Перетащите сюда фотографии или папку</string>
+    <string name="choose_some">Выбрать фотографии</string>
+    <string name="choose_folder">Выбрать папку</string>
+    <string name="try_sample">Нет фотографий под рукой? Попробуйте пример:</string>
+    <string name="sample_night">Ночное небо</string>
+    <string name="sample_square">Людная площадь</string>
+    <string name="sample_note">Примеры — смоделированные фотографии.</string>
+    <string name="private_text">Ваши фотографии не покидают это устройство. Всё происходит в браузере.</string>
+    <string name="only_jpegs">Среди этих файлов нет JPEG: пока можно складывать только JPEG.</string>
+    <string name="keep_tab_open">Не закрывайте эту вкладку до завершения.</string>
+    <string name="download_picture">Скачать снимок</string>
+    <string name="download_video">Скачать видео</string>
+    <string name="make_another">Сделать что-то ещё</string>
+    <string name="no_video_here">Этот браузер не умеет создавать видео. Попробуйте свежую версию Chrome, Edge, Firefox или Safari.</string>
+    <string name="video_smaller_web">Размер видео — %1$d×%2$d: этот браузер не может кодировать %3$d×%4$d при %5$d fps.</string>
+    <string name="no_room_web">«%1$s» во время работы хранит все фотографии без сжатия: нужно %2$.1f ГБ, а браузеру доступно ещё %3$.1f ГБ. Выберите меньше фотографий.</string>
+    <string name="out_of_memory">Браузеру не хватило памяти. Закройте другие вкладки или выберите меньше фотографий либо фотографии меньшего размера.</string>
+    <string name="too_old">Этот браузер слишком старый для Timestack. Попробуйте свежую версию Chrome, Edge, Firefox или Safari.</string>
+    <string name="went_wrong">Что-то пошло не так: %s</string>
+    <string name="get_android">Приложение для Android</string>
+    <string name="source_code">Исходный код</string>
+    <string name="saved_web">Сохраняется в папке загрузок под именем первой фотографии.</string>
+</resources>

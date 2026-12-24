@@ -31,10 +31,10 @@ def splat(img, xs, ys, colours, sigma):
         img[y0 : y0 + 2 * r + 1, x0 : x0 + 2 * r + 1] += (gy[:, None] * gx[None, :])[..., None] * c
 
 
-def finish(linear, noise, rng, path):
+def finish(linear, noise, rng, path, quality):
     linear = linear + rng.normal(0, 1, linear.shape) * np.sqrt(np.maximum(linear, 0) * noise + noise**2)
     out = np.clip(linear, 0, 1) ** (1 / 2.2)
-    Image.fromarray((out * 255 + 0.5).astype(np.uint8)).save(path, quality=90, subsampling=0)
+    Image.fromarray((out * 255 + 0.5).astype(np.uint8)).save(path, quality=quality, subsampling=0 if quality >= 90 else 2)
 
 
 def ridge(w, base, height, seed):
@@ -45,18 +45,28 @@ def ridge(w, base, height, seed):
 
 
 def night(args):
-    i, n, w, h, out = args
+    i, n, w, h, out, quality = args
     fixed = np.random.default_rng(7)
     yy = np.linspace(0, 1, h)[:, None, None]
     img = np.array([0.004, 0.007, 0.020]) * (1 - yy) + np.array([0.030, 0.030, 0.045]) * yy**2 + np.zeros((h, w, 3))
-    # Stars turn about the pole, 30 degrees over 120 frames.
+    # Stars turn about the pole, 30 degrees over the sequence. Each photo's exposure lasts until the
+    # next one's, so a star draws a short arc.
+    step = np.radians(30 / n)
     count = 2600
     px, py = w * 0.36, h * 0.42
     radius = np.sqrt(fixed.uniform(0, 1, count)) * np.hypot(w, h) * 0.85
-    angle = fixed.uniform(0, 2 * np.pi, count) - np.radians(i * 0.25)
+    angle = fixed.uniform(0, 2 * np.pi, count) - i * step
     bright = 0.10 * fixed.pareto(1.15, count).clip(0, 14) + 0.05
     tint = np.array([[1.0, 0.82, 0.62], [1, 1, 1], [0.70, 0.82, 1.0]])[fixed.choice(3, count, p=[0.3, 0.35, 0.35])]
-    splat(img, px + radius * np.cos(angle), py + radius * np.sin(angle), tint * bright[:, None], w / 1600 * 0.95)
+    sigma = w / 1600 * 0.95
+    dots = np.maximum(np.ceil(radius * step / (1.2 * sigma)), 1).astype(int)
+    # Dots this close together add up: each is fainter, for the same brightness along the arc.
+    apart = radius * step / dots
+    level = np.where(dots > 1, apart / (sigma * np.sqrt(2 * np.pi)), 1)
+    which = np.repeat(np.arange(count), dots)
+    along = np.concatenate([np.arange(d) / d for d in dots])
+    a = angle[which] - along * step
+    splat(img, px + radius[which] * np.cos(a), py + radius[which] * np.sin(a), (tint * (bright * level)[:, None])[which], sigma)
     # Hills, the nearer the darker.
     rows = np.arange(h)[:, None]
     for base, height, colour, seed in ((0.80, 0.20, (0.010, 0.013, 0.024), 3), (0.90, 0.12, (0.0045, 0.006, 0.011), 5)):
@@ -69,11 +79,11 @@ def night(args):
         x = ((phase + speed * i * 0.031) % 1) * span - w * 0.125
         along = np.arange(0, w * 0.040, w / 1600 * 2)
         splat(img, x + speed * along, np.full(along.size, h * lane), [np.array(colour) * 0.34] * along.size, w / 1600 * 2.0)
-    finish(img, 0.0013, np.random.default_rng(1000 + i), Path(out) / f"night_{i + 1:04d}.jpg")
+    finish(img, 0.0013, np.random.default_rng(1000 + i), Path(out) / f"night_{i + 1:04d}.jpg", quality)
 
 
 def square(args):
-    i, n, w, h, out = args
+    i, n, w, h, out, quality = args
     W, H = w * SS, h * SS
     im = Image.new("RGB", (W, H))
     d = ImageDraw.Draw(im)
@@ -125,7 +135,7 @@ def square(args):
         d.ellipse([px - 0.85 * s, foot - 10 * s, px + 0.85 * s, foot - 8.3 * s], (206, 164, 136))
     im = im.filter(ImageFilter.GaussianBlur(SS * 0.5)).resize((w, h), Image.LANCZOS)
     linear = (np.asarray(im, np.float64) / 255) ** 2.2
-    finish(linear, 0.0022, np.random.default_rng(5000 + i), Path(out) / f"square_{i + 1:04d}.jpg")
+    finish(linear, 0.0022, np.random.default_rng(5000 + i), Path(out) / f"square_{i + 1:04d}.jpg", quality)
 
 
 def main():
@@ -133,6 +143,7 @@ def main():
     p.add_argument("scene", choices=["night", "square"])
     p.add_argument("--frames", type=int)
     p.add_argument("--size", default="1600x900")
+    p.add_argument("--quality", type=int, default=90, help="of the JPEGs")
     p.add_argument("--out")
     a = p.parse_args()
     n = a.frames or {"night": 120, "square": 30}[a.scene]
@@ -140,7 +151,7 @@ def main():
     out = Path(a.out or f"output/demo/{a.scene}")
     out.mkdir(parents=True, exist_ok=True)
     with ProcessPoolExecutor(6) as pool:
-        list(pool.map({"night": night, "square": square}[a.scene], [(i, n, w, h, str(out)) for i in range(n)]))
+        list(pool.map({"night": night, "square": square}[a.scene], [(i, n, w, h, str(out), a.quality) for i in range(n)]))
     print(f"{n} frames in {out}")
 
 

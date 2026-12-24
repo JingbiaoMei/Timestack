@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Timestack</title>
+<meta name="description" content="Star trails, light trails, scenes without passers-by and time lapses from a sequence of photos, in your browser. Nothing is uploaded.">
+<!-- The page can only talk to its own files, so photos cannot leave it. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; media-src blob:; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#f8f9ff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0b1026" media="(prefers-color-scheme: dark)">
+<link rel="icon" href="images/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="css/app.css">
+<script type="module" src="js/app.js"></script>
+</head>
+<body>
+<header>
+  <a class="brand" href="./"><img src="images/icon.svg" alt="" width="30" height="30"><span>Timestack</span></a>
+  <nav>
+    <a class="wide" href="https://github.com/JingbiaoMei/Timestack/releases/latest" data-t="get_android"></a>
+    <a class="wide" href="https://github.com/JingbiaoMei/Timestack" data-t="source_code"></a>
+    <label class="language"><span class="visually-hidden" data-t="language"></span><select id="language"></select></label>
+  </nav>
+</header>
+
+<main>
+  <noscript><p class="notice">Timestack needs JavaScript.</p></noscript>
+  <p id="notice" class="notice" role="alert" hidden></p>
+
+  <!-- Choosing photos -->
+  <section id="start">
+    <div id="drop">
+      <canvas id="sky" aria-hidden="true"></canvas>
+      <div class="hero">
+        <h1 data-t="tagline"></h1>
+        <p data-t="intro"></p>
+        <div class="buttons">
+          <button class="filled" id="choose-photos" data-t="choose_some"></button>
+          <button class="tonal" id="choose-folder" data-t="choose_folder"></button>
+        </div>
+        <p class="hint fine-pointer" data-t="drop_here"></p>
+      </div>
+    </div>
+    <p class="private"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 4 5v6c0 5 3.4 9.7 8 11 4.6-1.300 8-6 8-11V5l-8-3Zm-1.200 14-3.800-3.800 1.400-1.400 2.400 2.400 5-5 1.400 1.400-6.400 6.400Z"/></svg><span data-t="private_text"></span></p>
+    <div class="samples">
+      <span data-t="try_sample"></span>
+      <button class="sample" data-sample="night"><img src="images/night.jpg" alt="" width="96" height="54"><span data-t="sample_night"></span></button>
+      <button class="sample" data-sample="square"><img src="images/square.jpg" alt="" width="96" height="54"><span data-t="sample_square"></span></button>
+      <span class="soft small" data-t="sample_note"></span>
+    </div>
+    <ul id="gallery"></ul>
+  </section>
+
+  <!-- Setting up, making and the result -->
+  <section id="work" hidden>
+    <div class="left">
+      <div id="stage">
+        <canvas id="preview"></canvas>
+        <img id="picture" alt="" hidden>
+        <video id="video" controls loop muted playsinline hidden></video>
+        <div id="tabs" role="tablist" hidden>
+          <button role="tab" id="tab-picture" data-t="picture"></button>
+          <button role="tab" id="tab-video" data-t="video"></button>
+        </div>
+      </div>
+      <div id="photos">
+        <div class="row">
+          <strong id="photo-count"></strong>
+          <span id="photo-range" class="soft"></span>
+          <button class="text" id="keep-all" data-t="keep_all" hidden></button>
+          <button class="text" id="choose-again" data-t="choose_again"></button>
+        </div>
+        <div id="strip"></div>
+        <p class="soft small" data-t="tap_to_leave_out"></p>
+      </div>
+    </div>
+    <div class="panel">
+      <form id="setup">
+        <div class="segments" id="make" role="radiogroup"></div>
+        <h2 id="kind-title"></h2>
+        <div id="kinds" class="cards" role="radiogroup" aria-labelledby="kind-title"></div>
+        <div id="save"></div>
+        <button class="filled big" id="go" type="submit"></button>
+      </form>
+      <div id="progress" hidden>
+        <h2 id="progress-title"></h2>
+        <progress id="bar" max="1" value="0"></progress>
+        <p id="progress-text" aria-live="polite"></p>
+        <p class="soft" data-t="keep_tab_open"></p>
+        <button class="tonal" id="stop" type="button" data-t="stop"></button>
+      </div>
+      <div id="result" hidden>
+        <h2 id="result-title"></h2>
+        <p id="result-text"></p>
+        <div class="buttons column">
+          <a class="button filled" id="save-picture" data-t="download_picture" hidden></a>
+          <a class="button filled" id="save-video" data-t="download_video" hidden></a>
+          <button class="tonal" id="share" type="button" data-t="share" hidden></button>
+        </div>
+        <p class="soft small" data-t="saved_web"></p>
+        <p class="soft small" id="result-notes"></p>
+        <details id="skipped" hidden><summary></summary><ul></ul></details>
+        <div class="buttons">
+          <button class="text" id="again" type="button" data-t="make_another"></button>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <a class="narrow" href="https://github.com/JingbiaoMei/Timestack/releases/latest" data-t="get_android"></a>
+  <a class="narrow" href="https://github.com/JingbiaoMei/Timestack" data-t="source_code"></a>
+  <a href="licenses.txt" data-t="licenses"></a>
+</footer>
+<input type="file" id="pick-photos" accept="image/jpeg,.jpg,.jpeg" multiple hidden>
+<input type="file" id="pick-folder" webkitdirectory hidden>
+</body>
+</html>

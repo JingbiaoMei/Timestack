@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="web_title">Timestack：在浏览器中制作星轨、堆栈和延时视频</string>
+    <string name="tagline">多张照片，合成一张图片或一段视频</string>
+    <string name="intro">用三脚架连续拍摄的照片，制作星轨、光轨、长曝光效果、去除路人的画面和延时视频。</string>
+    <string name="drop_here">将照片或文件夹拖到这里</string>
+    <string name="choose_some">选择照片</string>
+    <string name="choose_folder">选择文件夹</string>
+    <string name="try_sample">手边没有照片？试试示例：</string>
+    <string name="sample_night">夜空</string>
+    <string name="sample_square">热闹的广场</string>
+    <string name="sample_note">示例为模拟照片。</string>
+    <string name="private_text">您的照片不会离开这台设备，一切都在浏览器中完成。</string>
+    <string name="only_jpegs">这些文件中没有 JPEG：目前只能堆栈 JPEG。</string>
+    <string name="keep_tab_open">完成之前请不要关闭此标签页。</string>
+    <string name="download_picture">下载图片</string>
+    <string name="download_video">下载视频</string>
+    <string name="make_another">制作其他作品</string>
+    <string name="no_video_here">此浏览器无法制作视频。请使用较新的 Chrome、Edge、Firefox 或 Safari。</string>
+    <string name="video_smaller_web">视频为 %1$d×%2$d：此浏览器无法以 %5$d fps 编码 %3$d×%4$d。</string>
+    <string name="no_room_web">“%1$s”在处理时会保留每张未压缩的照片：需要 %2$.1f GB，而浏览器还可使用 %3$.1f GB。请减少照片数量。</string>
+    <string name="out_of_memory">浏览器内存不足。请关闭其他标签页，或选择更少、更小的照片。</string>
+    <string name="too_old">此浏览器版本过旧，无法运行 Timestack。请使用较新的 Chrome、Edge、Firefox 或 Safari。</string>
+    <string name="went_wrong">出错了：%s</string>
+    <string name="get_android">Android 应用</string>
+    <string name="source_code">源代码</string>
+    <string name="saved_web">保存在您的下载文件夹中，以第一张照片命名。</string>
+</resources>

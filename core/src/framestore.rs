@@ -9,15 +9,14 @@
 //! the spread never below the frames' own noise, nor below one level, as JPEG values are whole
 //! levels), and puts the result in place of the strip's sums. A checkpoint can be saved part way through either.
 
-use std::fs::{File, OpenOptions};
-use std::io::{Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use rayon::prelude::*;
 
 use crate::image::Rgb;
+use crate::framefile::FrameFile;
 use crate::integrate::{MAX_FRAMES, Noise, median_clipped_mean_u8};
 
 /// Values further than this many robust standard deviations from the median of a pixel's frames
@@ -31,8 +30,7 @@ const NOISE_ROWS: usize = 64;
 const CHUNK: usize = 1 << 12;
 
 pub(crate) struct FrameStore {
-    path: PathBuf,
-    file: File,
+    file: FrameFile,
     width: usize,
     height: usize,
     frames: usize,
@@ -49,18 +47,8 @@ pub(crate) struct FrameStore {
 impl FrameStore {
     /// A store in a new file in `dir`, holding `first`.
     pub(crate) fn new(dir: &Path, first: &Rgb<u8>) -> Result<FrameStore, String> {
-        static NEXT: AtomicUsize = AtomicUsize::new(0);
-        let (file, path) = loop {
-            let path = dir.join(format!("timestack-frames-{}-{}.raw", std::process::id(), NEXT.fetch_add(1, Ordering::Relaxed)));
-            match OpenOptions::new().read(true).write(true).create_new(true).open(&path) {
-                Ok(file) => break (file, path),
-                Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
-                Err(e) => return Err(format!("keeping the photos in {}: {e}", dir.display())),
-            }
-        };
         let mut store = FrameStore {
-            path,
-            file,
+            file: FrameFile::create(dir)?,
             width: first.width,
             height: first.height,
             frames: 0,
@@ -78,7 +66,7 @@ impl FrameStore {
     }
 
     pub(crate) fn path(&self) -> &Path {
-        &self.path
+        self.file.path()
     }
 
     /// Adds a frame of the store's size. Refused once finishing has begun, and beyond
@@ -90,10 +78,9 @@ impl FrameStore {
         if self.rows_done > 0 {
             return Err("the stack is already being finished".into());
         }
-        let at = (self.frames * self.frame_bytes()) as u64;
+        let at = self.frames as u64 * self.frame_bytes() as u64;
         self.file
-            .seek(SeekFrom::Start(at))
-            .and_then(|_| self.file.write_all(&frame.data))
+            .write_at(&frame.data, at)
             .map_err(|e| format!("keeping the photo to compare with the others: {e}"))?;
         self.values.par_chunks_mut(CHUNK).zip(frame.data.par_chunks(CHUNK)).for_each(|(a, f)| {
             for (a, &f) in a.iter_mut().zip(f) {
@@ -131,7 +118,8 @@ impl FrameStore {
     fn read_rows(&self, k: usize, y0: usize, y1: usize) -> Result<Vec<u8>, String> {
         let row = self.width * 3;
         let mut buf = vec![0u8; (y1 - y0) * row];
-        read_at(&self.file, &mut buf, (k * self.frame_bytes() + y0 * row) as u64)
+        self.file
+            .read_at(&mut buf, k as u64 * self.frame_bytes() as u64 + (y0 * row) as u64)
             .map(|_| buf)
             .map_err(|e| format!("reading the photos kept to compare: {e}"))
     }
@@ -157,24 +145,31 @@ impl FrameStore {
 
     /// Rows `y0..y1` of the result: for each sample, the mean of the frames' values near their median.
     fn combine(&self, y0: usize, y1: usize) -> Result<Vec<u16>, String> {
-        let len = (y1 - y0) * self.width * 3;
         let noise = self.noise()?;
         let strips: Vec<Vec<u8>> = (0..self.frames).into_par_iter().map(|k| self.read_rows(k, y0, y1)).collect::<Result<_, _>>()?;
-        let n = strips.len();
-        let mut out = vec![0u16; len];
-        out.par_chunks_mut(CHUNK).enumerate().for_each(|(ci, chunk)| {
-            let mut values = [0u8; MAX_FRAMES];
-            for (j, o) in chunk.iter_mut().enumerate() {
-                let i = ci * CHUNK + j;
-                for (v, s) in values.iter_mut().zip(&strips) {
-                    *v = s[i];
-                }
-                let c = i % 3;
-                let mean = median_clipped_mean_u8(&mut values[..n], KAPPA, |level| noise.sd(c, level * 257.0) / 257.0);
-                *o = (mean * 257.0 + 0.5).min(65535.0) as u16;
-            }
-        });
-        Ok(out)
+        Ok(compare(&strips.iter().map(|s| s.as_slice()).collect::<Vec<_>>(), &noise))
+    }
+
+    /// Rows `y0..y1` of every frame, one frame after another, and the frames' noise: what [`compare`]
+    /// needs, to run it elsewhere.
+    pub(crate) fn strip(&self, y0: usize, y1: usize) -> Result<(Vec<u8>, Noise), String> {
+        if self.rows_done > y0 || y0 >= y1 || y1 > self.height {
+            return Err(format!("rows {y0} to {y1} are not there to finish"));
+        }
+        let mut data = Vec::with_capacity(self.frames * (y1 - y0) * self.width * 3);
+        for k in 0..self.frames {
+            data.extend(self.read_rows(k, y0, y1)?);
+        }
+        Ok((data, self.noise()?))
+    }
+
+    /// Takes the next rows of the result, from [`compare`]. Returns [`FrameStore::progress`].
+    pub(crate) fn finish_rows(&mut self, rows: &[u16]) -> Result<(usize, usize), String> {
+        let row = self.width * 3;
+        let to = self.values.get_mut(self.rows_done * row..).and_then(|v| v.get_mut(..rows.len())).filter(|_| rows.len() % row == 0);
+        to.ok_or("these rows do not fit the picture")?.copy_from_slice(rows);
+        self.rows_done += rows.len() / row;
+        Ok(self.progress())
     }
 
     /// Calls `f` with the whole result (16-bit), finishing whatever rows are not finished yet.
@@ -216,9 +211,9 @@ impl FrameStore {
     /// What a checkpoint needs besides the values: the file and the rows finished. The frames are
     /// flushed to storage first, and the file is then kept when the store is dropped.
     pub(crate) fn checkpoint_header(&self) -> Result<serde_json::Value, String> {
-        self.file.sync_data().map_err(|e| format!("saving the kept photos: {e}"))?;
+        self.file.sync().map_err(|e| format!("saving the kept photos: {e}"))?;
         self.kept.store(true, Ordering::Relaxed);
-        Ok(serde_json::json!({ "frame_file": self.path.to_string_lossy(), "rows_done": self.rows_done }))
+        Ok(serde_json::json!({ "frame_file": self.path().to_string_lossy(), "rows_done": self.rows_done }))
     }
 
     pub(crate) fn values(&self) -> &[u16] {
@@ -232,45 +227,35 @@ impl FrameStore {
         if frames == 0 || frames > MAX_FRAMES || rows_done > height || values.len() != width * height * 3 {
             return Err(bad("the checkpoint does not fit".into()));
         }
-        let file = OpenOptions::new().read(true).write(true).open(&path).map_err(|e| bad(format!("{}: {e}", path.display())))?;
-        let want = (frames * width * height * 3) as u64;
-        let have = file.metadata().map_err(|e| bad(e.to_string()))?.len();
-        if have < want {
-            return Err(bad(format!("{have} bytes of {want}")));
-        }
-        file.set_len(want).map_err(|e| bad(e.to_string()))?;
-        Ok(FrameStore { path, file, width, height, frames, values, rows_done, kept: AtomicBool::new(true), noise: OnceLock::new() })
+        let file = FrameFile::open(path, (frames * width * height * 3) as u64).map_err(bad)?;
+        Ok(FrameStore { file, width, height, frames, values, rows_done, kept: AtomicBool::new(true), noise: OnceLock::new() })
     }
+}
+
+/// For each sample of the same rows of several frames (at most [`MAX_FRAMES`]), the mean of the values
+/// near their median, 0 to 65535.
+pub(crate) fn compare(strips: &[&[u8]], noise: &Noise) -> Vec<u16> {
+    let n = strips.len();
+    let mut out = vec![0u16; strips.first().map_or(0, |s| s.len())];
+    out.par_chunks_mut(CHUNK).enumerate().for_each(|(ci, chunk)| {
+        let mut values = [0u8; MAX_FRAMES];
+        for (j, o) in chunk.iter_mut().enumerate() {
+            let i = ci * CHUNK + j;
+            for (v, s) in values.iter_mut().zip(strips) {
+                *v = s[i];
+            }
+            let c = i % 3;
+            let mean = median_clipped_mean_u8(&mut values[..n], KAPPA, |level| noise.sd(c, level * 257.0) / 257.0);
+            *o = (mean * 257.0 + 0.5).min(65535.0) as u16;
+        }
+    });
+    out
 }
 
 impl Drop for FrameStore {
     fn drop(&mut self) {
         if !self.kept.load(Ordering::Relaxed) {
-            let _ = std::fs::remove_file(&self.path);
+            self.file.remove();
         }
-    }
-}
-
-/// Fills `buf` from `file` at `offset`, without moving a shared position: frames are read on every
-/// core at once.
-fn read_at(file: &File, buf: &mut [u8], offset: u64) -> std::io::Result<()> {
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::FileExt;
-        file.read_exact_at(buf, offset)
-    }
-    #[cfg(windows)]
-    {
-        use std::os::windows::fs::FileExt;
-        let mut done = 0;
-        while done < buf.len() {
-            match file.seek_read(&mut buf[done..], offset + done as u64) {
-                Ok(0) => return Err(std::io::ErrorKind::UnexpectedEof.into()),
-                Ok(n) => done += n,
-                Err(e) if e.kind() == std::io::ErrorKind::Interrupted => {}
-                Err(e) => return Err(e),
-            }
-        }
-        Ok(())
     }
 }

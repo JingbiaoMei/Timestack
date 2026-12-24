@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="web_title">Timestack：ブラウザーで星の軌跡、スタック、タイムラプス</string>
+    <string name="tagline">たくさんの写真から、1 枚の写真や 1 本の動画に</string>
+    <string name="intro">三脚で続けて撮った写真から、星や光の軌跡、長時間露光風の写真、通行人のいない風景、タイムラプスを作ります。</string>
+    <string name="drop_here">ここに写真またはフォルダーをドロップ</string>
+    <string name="choose_some">写真を選ぶ</string>
+    <string name="choose_folder">フォルダーを選ぶ</string>
+    <string name="try_sample">手元に写真がない場合は、サンプルをどうぞ：</string>
+    <string name="sample_night">夜空</string>
+    <string name="sample_square">にぎやかな広場</string>
+    <string name="sample_note">サンプルはシミュレーションの写真です。</string>
+    <string name="private_text">写真がこのデバイスの外に出ることはありません。すべてブラウザーの中で処理されます。</string>
+    <string name="only_jpegs">JPEG ファイルがありません。現在スタックできるのは JPEG だけです。</string>
+    <string name="keep_tab_open">完了するまでこのタブを開いたままにしてください。</string>
+    <string name="download_picture">写真をダウンロード</string>
+    <string name="download_video">動画をダウンロード</string>
+    <string name="make_another">別のものを作る</string>
+    <string name="no_video_here">このブラウザーでは動画を作れません。新しい Chrome、Edge、Firefox、Safari をお試しください。</string>
+    <string name="video_smaller_web">動画は %1$d×%2$d です。このブラウザーでは %3$d×%4$d、%5$d fps のエンコードができません。</string>
+    <string name="no_room_web">「%1$s」は処理中にすべての写真を非圧縮で保持します。%2$.1f GB 必要ですが、ブラウザーが使えるのはあと %3$.1f GB です。写真の枚数を減らしてください。</string>
+    <string name="out_of_memory">ブラウザーのメモリが足りません。ほかのタブを閉じるか、枚数を減らすか、小さい写真を選んでください。</string>
+    <string name="too_old">このブラウザーは古いため Timestack を使えません。新しい Chrome、Edge、Firefox、Safari をお試しください。</string>
+    <string name="went_wrong">問題が発生しました：%s</string>
+    <string name="get_android">Android アプリ</string>
+    <string name="source_code">ソースコード</string>
+    <string name="saved_web">ダウンロードフォルダーに、最初の写真の名前で保存されます。</string>
+</resources>

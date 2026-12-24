@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="web_title">Timestack: rastros de estrelas, empilhamentos e timelapses no navegador</string>
+    <string name="tagline">Muitas fotos, uma só imagem ou um vídeo</string>
+    <string name="intro">Rastros de estrelas e de luzes, efeitos de longa exposição, cenas sem as pessoas que passam e timelapses, a partir de fotos tiradas uma após a outra com tripé.</string>
+    <string name="drop_here">Solte aqui as fotos ou uma pasta</string>
+    <string name="choose_some">Escolher fotos</string>
+    <string name="choose_folder">Escolher uma pasta</string>
+    <string name="try_sample">Sem fotos à mão? Experimente um exemplo:</string>
+    <string name="sample_night">Céu noturno</string>
+    <string name="sample_square">Praça movimentada</string>
+    <string name="sample_note">Os exemplos são fotos simuladas.</string>
+    <string name="private_text">Suas fotos nunca saem deste dispositivo. Tudo acontece no seu navegador.</string>
+    <string name="only_jpegs">Nenhum desses arquivos é JPEG: por enquanto, só é possível empilhar JPEGs.</string>
+    <string name="keep_tab_open">Mantenha esta aba aberta até terminar.</string>
+    <string name="download_picture">Baixar a imagem</string>
+    <string name="download_video">Baixar o vídeo</string>
+    <string name="make_another">Fazer outra coisa</string>
+    <string name="no_video_here">Este navegador não consegue criar vídeos. Experimente uma versão recente do Chrome, Edge, Firefox ou Safari.</string>
+    <string name="video_smaller_web">O vídeo tem %1$d×%2$d: este navegador não consegue codificar %3$d×%4$d a %5$d fps.</string>
+    <string name="no_room_web">%1$s guarda todas as fotos sem compressão enquanto trabalha: precisa de %2$.1f GB, e o navegador pode usar mais %3$.1f GB. Escolha menos fotos.</string>
+    <string name="out_of_memory">O navegador ficou sem memória. Feche outras abas ou escolha menos fotos, ou fotos menores.</string>
+    <string name="too_old">Este navegador é antigo demais para o Timestack. Experimente uma versão recente do Chrome, Edge, Firefox ou Safari.</string>
+    <string name="went_wrong">Algo deu errado: %s</string>
+    <string name="get_android">App para Android</string>
+    <string name="source_code">Código-fonte</string>
+    <string name="saved_web">Salvo na sua pasta de downloads, com o nome da primeira foto.</string>
+</resources>

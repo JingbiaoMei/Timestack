@@ -1,10 +1,11 @@
 //! Decoding JPEG and camera raw files from memory.
 //!
 //! - JPEG: `zune-jpeg`, pure Rust.
-//! - Raw: `rawler` (LGPL-2.1), pure Rust. It reads every Sony ARW compression, including the lossy
+//! - Raw (feature `raw`): `rawler` (LGPL-2.1), pure Rust. It reads every Sony ARW compression, including the lossy
 //!   wavelet "ARW 6.0" files that LibRaw does not read yet, and DNG from phones.
 //! - HEIF is left to the platform (Android's own decoder).
 
+#[cfg(feature = "raw")]
 use rayon::prelude::*;
 use zune_core::bytestream::ZCursor;
 use zune_core::colorspace::ColorSpace;
@@ -62,6 +63,7 @@ pub fn decode_jpeg(bytes: &[u8]) -> Result<Rgb<u8>, String> {
     Ok(Rgb { width, height, data })
 }
 
+#[cfg(feature = "raw")]
 /// A decoded raw frame: sensor values before demosaicing.
 #[derive(Clone, Debug)]
 pub struct RawFrame {
@@ -78,17 +80,20 @@ pub struct RawFrame {
     pub data: Vec<u16>,
 }
 
+#[cfg(feature = "raw")]
 /// Prepares rawler's camera tables; the first decode does it otherwise.
 pub fn init_raw() {
     rawler::force_initialization();
 }
 
+#[cfg(feature = "raw")]
 /// Decodes a camera raw file held in memory.
 pub fn decode_raw(bytes: &[u8]) -> Result<RawFrame, String> {
     let source = rawler::rawsource::RawSource::new_from_slice(bytes);
     decode_raw_source(&source)
 }
 
+#[cfg(feature = "raw")]
 /// As [`decode_raw`], for a source made once (so timings leave out the copy into it).
 pub fn decode_raw_source(source: &rawler::rawsource::RawSource) -> Result<RawFrame, String> {
     let image = rawler::decode(source, &rawler::decoders::RawDecodeParams::default()).map_err(|e| format!("raw: {e}"))?;
@@ -119,6 +124,7 @@ pub fn decode_raw_source(source: &rawler::rawsource::RawSource) -> Result<RawFra
     })
 }
 
+#[cfg(feature = "raw")]
 /// Bilinear demosaic of a 2x2 Bayer frame to RGB, without white balance or colour conversion.
 /// The one-pixel border is left black. It stands in for the cost of demosaicing; the real app will
 /// use a better method.

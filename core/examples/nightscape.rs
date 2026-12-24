@@ -175,8 +175,8 @@ fn main() {
     let preview_gain = auto_gain(&stacks.sky);
     let save = |name: &str, img: &Rgb<u16>| {
         let tiff = out_dir.join(format!("{name}.tif"));
-        write_tiff16(&to_srgb16(img, &look_at(gain)), &tiff, r.orientation).expect("write the TIFF");
-        write_jpeg(&shrink8(&to_srgb16(img, &look_at(preview_gain)), 2400), &out_dir.join(format!("{name}-preview.jpg")), 90).expect("write the preview");
+        write_tiff16(&to_srgb16(img, &look_at(gain)), &tiff, r.orientation, None).expect("write the TIFF");
+        write_jpeg(&shrink8(&to_srgb16(img, &look_at(preview_gain)), 2400), &out_dir.join(format!("{name}-preview.jpg")), 90, None).expect("write the preview");
         println!("Saved {}", tiff.display());
     };
     save("sky", &stacks.sky);
@@ -274,6 +274,6 @@ fn save_looks(frames: &[(String, Prepared)], aligned: &[Result<Alignment, String
                 }
             }
         }
-        write_jpeg(&img, &dir.join(format!("{name}.jpg")), 88).expect("write the look");
+        write_jpeg(&img, &dir.join(format!("{name}.jpg")), 88, None).expect("write the look");
     }
 }

@@ -149,15 +149,15 @@ fn main() {
 
     let t = Instant::now();
     let written = if out.extension().is_some_and(|e| e.eq_ignore_ascii_case("tif") || e.eq_ignore_ascii_case("tiff")) {
-        stacker.result_u16().and_then(|img| write_tiff16(&img, &out, 1))
+        stacker.result_u16().and_then(|img| write_tiff16(&img, &out, 1, stacker.profile.as_deref()))
     } else {
-        stacker.result_u8().and_then(|img| write_jpeg(&img, &out, quality))
+        stacker.result_u8().and_then(|img| write_jpeg(&img, &out, quality, stacker.profile.as_deref()))
     };
     let write_s = t.elapsed().as_secs_f64();
     if let Some(p) = &preview
         && let Some(img) = stacker.preview(1600)
     {
-        write_jpeg(&img, p, 90).unwrap_or_else(|e| eprintln!("preview: {e}"));
+        write_jpeg(&img, p, 90, stacker.profile.as_deref()).unwrap_or_else(|e| eprintln!("preview: {e}"));
     }
 
     let report = json!({

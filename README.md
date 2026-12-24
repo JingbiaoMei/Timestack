@@ -4,10 +4,12 @@
 
 **Many photos in, one picture or video out.** Timestack turns a sequence of photos from a tripod into star
 trails, light trails, long-exposure looks, scenes without the people walking through them, and time
-lapses. It runs on your Android phone, with no account and no internet access.
+lapses. It runs in your browser or on your Android phone. Your photos stay with you: there is no account,
+no upload and no server.
 
 ![Star trails building up photo by photo over a road with car lights](docs/images/trails-building-up.gif)
 
+**[Open in your browser](https://jingbiaomei.github.io/Timestack/)** ·
 **[Download for Android](https://github.com/JingbiaoMei/Timestack/releases/latest)** ·
 [Guide](docs/20261224-guide.md) · [What's new](CHANGELOG.md)
 
@@ -42,7 +44,7 @@ There is also **Darkest**, the opposite of Trails: passing lights disappear.
 average or darkest building up as above. (Without passers-by comes with a plain one.) A picture and a
 video can be made at once, from the same photos.
 
-## The app
+## On Android
 
 | Choose what to make | Pick a kind | Choose how to save it | Done |
 |---|---|---|---|
@@ -56,7 +58,21 @@ video can be made at once, from the same photos.
 - **Ten languages:** English, 简体中文, 繁體中文, 日本語, 한국어, Español, Português, Français, Deutsch and
   Русский. No native speaker has checked the translations yet; corrections are welcome.
 
-## Install
+## In your browser
+
+**<https://jingbiaomei.github.io/Timestack/>** makes the same pictures and videos on any computer or phone
+with a recent browser; there is nothing to install. The photos are read and stacked by the page itself (the
+same Rust engine, as WebAssembly) and never uploaded: the page is not even allowed to contact another
+server. No photos at hand? It has two samples to try.
+
+- 24 photos of 51 megapixels take about 6 s in Chrome on a 12-core computer, or 21 s without passers-by.
+- Tested in Chrome and Firefox. Safari and phones have not been tried yet. Videos need the browser's own
+  encoder; without one, pictures still work.
+- Keep the tab open until it is done; unlike the Android app, it cannot carry on later.
+
+It is a folder of plain files (`scripts/build_web.sh`), so anyone can host a copy.
+
+## Install on Android
 
 Timestack runs on 64-bit ARM phones with Android 12 or newer.
 
@@ -77,8 +93,6 @@ The [guide](docs/20261224-guide.md) goes through every step and setting.
 
 ## What is next
 
-- **In the browser:** the same engine compiled to WebAssembly, so it works on any computer or phone, with
-  the photos staying on it. In progress.
 - **Nightscapes from raw files:** the sky aligned on the stars, the ground kept sharp. The engine
   already runs on a desktop; the app comes next.
 - **Later:** shooting inside the app, on phones that allow long exposures.
@@ -88,7 +102,8 @@ decisions and measurements are in [the plan](docs/20261212-plan.md).
 
 ## For developers
 
-The engine is written in Rust (`core/`) and the app in Kotlin with Jetpack Compose (`android/`).
+The engine is written in Rust (`core/`), the Android app in Kotlin with Jetpack Compose (`android/`), and
+the web app in plain JavaScript (`web/`).
 [Building Timestack](docs/20261224-building.md) covers building, testing, releasing and the layout of the
 repository; [The phone test](docs/20261224-phone-test.md) measures how fast a phone stacks and what its
 cameras allow.
