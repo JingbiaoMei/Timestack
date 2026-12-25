@@ -29,6 +29,8 @@ def main() -> int:
     MainWindow.save_project = lambda self: None       # never touch the sequence's settings (timers included)
     app = make_app()
     w = MainWindow(args.folder)
+    w.theme = "light"
+    w.apply_theme()
     w.resize(*(int(v) for v in args.size.split("x")))
     w.show()
     t0 = time.time()

@@ -75,12 +75,13 @@ ffmpeg is included through the `imageio-ffmpeg` package; you don't need to insta
 
 ## Using it
 
-1. **Input folder → Analyze.** Every frame's brightness is measured (about 30 s for 400 × 50 MP frames;
-   cached, so reopening is instant). The **Checks** panel lists anything suspicious.
+1. **Drop the folder** on the window, or choose it. Every frame's brightness is measured (about 30 s for
+   400 × 50 MP frames; cached, so reopening is instant). **Checks** says whether anything looks wrong.
 2. **Tune the target curve** (blue line) on the chart. The grey line is the measured brightness; the lower
    chart shows how much each frame will be changed, in stops (EV).
-3. **Preview** with the before / after pane: click the chart to jump to a frame, press **Space** to play, use
-   the **Left / Right** arrow keys to step through frames.
+3. **Preview** before and after: side by side, as one picture with a line to drag, or the corrected frame alone.
+   Click the chart to jump to a frame, press **Space** to play, use the **Left / Right** arrow keys to step
+   through frames.
 4. **Render video.** Frames are resized, corrected and streamed straight into ffmpeg; nothing temporary is
    written to disk. The video appears under its final name only when it is complete.
 
@@ -93,14 +94,14 @@ ffmpeg is included through the `imageio-ffmpeg` package; you don't need to insta
 | **Keep monotonic** | Penalty for the curve reversing direction, e.g. a sunset brightening again because a cloud moved. 0 = follow the light freely; 50 (default) = mostly one-way, small reversals allowed; 100 = strictly one-way. |
 | **Ignore outliers** | How strongly single odd frames (exposure jumps) are ignored when fitting. Ignored frames are circled in red. |
 | **Strength** | Percentage of the correction applied. |
-| **Max correction** | Largest change any frame can get, in EV. |
-| **Method** | *Exposure gain* behaves like changing the shutter speed (right for aperture / exposure flicker). *Midtones curve* never clips highlights. |
+| **Max correction** (More settings) | Largest change any frame can get, in EV. |
+| **Method** (More settings) | *Exposure gain* behaves like changing the shutter speed (right for aperture / exposure flicker). *Midtones curve* never clips highlights. |
 
 ### Anchors (keyframes) on the chart
 
 - **Double-click** the chart: add an anchor at that frame and brightness.
 - **Drag** an anchor: the target curve passes through it and updates live.
-- **Right-click** an anchor: delete it.
+- **Right-click** an anchor: delete it. **Ctrl+Z** takes any change of the curve back.
 
 Use anchors to keep the end of a sunset dark, lift a dip, or pin the start brightness.
 

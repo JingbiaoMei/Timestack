@@ -2,10 +2,12 @@
 Timelapse Studio - desktop GUI (PySide6 + pyqtgraph).
 
 Layout
-    top     : input folder / output file / Analyze / Render
+    start   : drop a folder, choose one, or open a recent one
+    top     : the folder
     left    : brightness chart (original, target, anchors, outliers) + correction (EV) chart,
               before/after preview with playback
-    right   : checks, target-curve controls, output settings, summary
+    right   : checks, target-curve controls, output settings; below them, always in view, the summary and
+              Render (while something runs: its progress and Cancel)
 """
 from __future__ import annotations
 
@@ -21,7 +23,17 @@ import numpy as np
 import pyqtgraph as pg
 import pyqtgraph.exporters  # noqa: F401  (registers ImageExporter)
 from PySide6.QtCore import QObject, QSettings, Qt, QTimer, QUrl, Signal
-from PySide6.QtGui import QAction, QDesktopServices, QIcon, QImage, QKeySequence, QPixmap, QShortcut
+from PySide6.QtGui import (
+    QAction,
+    QActionGroup,
+    QColor,
+    QDesktopServices,
+    QGuiApplication,
+    QIcon,
+    QKeySequence,
+    QPainter,
+    QShortcut,
+)
 from PySide6.QtWidgets import (
     QApplication,
     QCheckBox,
@@ -29,7 +41,7 @@ from PySide6.QtWidgets import (
     QDoubleSpinBox,
     QFileDialog,
     QFormLayout,
-    QGridLayout,
+    QFrame,
     QGroupBox,
     QHBoxLayout,
     QLabel,
@@ -45,25 +57,24 @@ from PySide6.QtWidgets import (
     QSlider,
     QSpinBox,
     QSplitter,
+    QStackedWidget,
     QStyle,
+    QToolButton,
     QVBoxLayout,
     QWidget,
 )
 
 from . import engine as E
+from . import theme as T
+from .compare import MODES, CompareView
 from .paths import log_dir, log_path, setup_logging, user_data_dir
 
 APP = "Timelapse Studio"
 HOMEPAGE = "https://github.com/JingbiaoMei/Timestack/tree/main/desktop"
 ICON_PATH = Path(__file__).resolve().parent / "resources" / "icon.png"
-C_ORIG = "#9aa0a6"
-C_TARGET = "#1a73e8"
-C_RESULT = "#188038"
-C_ANCHOR = "#f9ab00"
-C_ANCHOR_EDGE = "#b06000"
-C_OUT = "#d93025"
+MAX_RECENT = 6
 
-pg.setConfigOptions(antialias=True, background="w", foreground="#3c4043")
+pg.setConfigOptions(antialias=True)
 
 
 def log(msg: str, level: int = logging.WARNING) -> None:
@@ -97,7 +108,7 @@ class SliderRow(QWidget):
         self.slider = QSlider(Qt.Orientation.Horizontal)
         self.slider.setRange(0, steps)
         self.label = QLabel()
-        self.label.setMinimumWidth(104)
+        self.label.setMinimumWidth(96)
         self.label.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
         lay.addWidget(self.slider, 1)
         lay.addWidget(self.label)
@@ -140,35 +151,48 @@ class SliderRow(QWidget):
         self.changed.emit(self._value)
 
 
-class ImageView(QLabel):
-    """QLabel that keeps a pixmap scaled to its size."""
+class FpsSpin(QDoubleSpinBox):
+    """Shows 30 or 29.97 instead of 30.000."""
 
-    def __init__(self, text=""):
-        super().__init__(text)
-        self._pix = None
-        self.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Ignored)
-        self.setMinimumSize(160, 90)
-        self.setStyleSheet("background:#202124; color:#9aa0a6; border-radius:4px;")
+    def textFromValue(self, v):
+        return f"{v:.3f}".rstrip("0").rstrip(".").replace(".", self.locale().decimalPoint())
 
-    def set_image(self, img):
-        if img is None:
-            self._pix = None
-            self.clear()
-            return
-        data = img.tobytes("raw", "RGB")
-        q = QImage(data, img.width, img.height, 3 * img.width, QImage.Format.Format_RGB888).copy()
-        self._pix = QPixmap.fromImage(q)
-        self._rescale()
 
-    def resizeEvent(self, e):
-        super().resizeEvent(e)
-        self._rescale()
+class MoreButton(QToolButton):
+    """Shows and hides the settings that are rarely changed."""
 
-    def _rescale(self):
-        if self._pix is not None:
-            self.setPixmap(self._pix.scaled(self.size(), Qt.AspectRatioMode.KeepAspectRatio,
-                                            Qt.TransformationMode.SmoothTransformation))
+    def __init__(self, form: QFormLayout, rows: list):
+        super().__init__()
+        self.form, self.rows, self.changed = form, rows, False
+        self.setObjectName("more")
+        self.setCheckable(True)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.toggled.connect(self._apply)
+
+    def _apply(self, *_):
+        on = self.isChecked()
+        for row in self.rows:
+            self.form.setRowVisible(row, on)
+        self.setText("▾ Fewer settings" if on else "▸ More settings" + (" (some are changed)" if self.changed else ""))
+
+    def set_changed(self, changed: bool):
+        """A hidden setting that is not at its default must not go unnoticed."""
+        self.changed = changed
+        self._apply()
+
+
+def narrow_combo() -> QComboBox:
+    """A drop-down that may be narrower than its longest entry."""
+    c = QComboBox()
+    c.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+    c.setMinimumContentsLength(12)
+    return c
+
+
+def flexible(label: QLabel) -> QLabel:
+    """A label whose text never makes the window wider."""
+    label.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+    return label
 
 
 class AnchorItem(pg.TargetItem):
@@ -176,11 +200,11 @@ class AnchorItem(pg.TargetItem):
 
     def __init__(self, owner, x, y):
         super().__init__(pos=(x, y), size=15, symbol="o", movable=True,
-                         pen=pg.mkPen(C_ANCHOR_EDGE, width=2), brush=pg.mkBrush(C_ANCHOR),
-                         hoverPen=pg.mkPen("#202124", width=2), hoverBrush=pg.mkBrush("#fdd663"))
+                         pen=pg.mkPen(T.ANCHOR_EDGE, width=2), brush=pg.mkBrush(T.ANCHOR),
+                         hoverPen=pg.mkPen(T.ANCHOR_EDGE, width=3), hoverBrush=pg.mkBrush(T.ANCHOR_HOVER))
         self.owner = owner
         self.setZValue(30)
-        self.setToolTip("Anchor - drag to set the brightness here, right-click to delete")
+        self.setToolTip("Anchor: drag to set the brightness here, right-click to delete")
         self.sigPositionChanged.connect(lambda *_: owner.anchor_moved(self, False))
         self.sigPositionChangeFinished.connect(lambda *_: owner.anchor_moved(self, True))
 
@@ -201,7 +225,8 @@ class MainWindow(QMainWindow):
         self.setWindowTitle(f"{APP} {E.VERSION}")
         if ICON_PATH.exists():
             self.setWindowIcon(QIcon(str(ICON_PATH)))
-        self.resize(1560, 960)
+        self.setAcceptDrops(True)
+        self.setMinimumSize(960, 600)
         self.qs = QSettings(str(user_data_dir() / "settings.ini"), QSettings.Format.IniFormat)
         self.folder = None
         self.frames: list = []
@@ -214,14 +239,21 @@ class MainWindow(QMainWindow):
         self._task_thread = None
         self._out_auto = True
         self._syncing = False
-        self._result_in_legend = False
+        self._history: list = []            # curve settings for undo; _history_at is the one in use
+        self._history_at = -1
+        self.theme = str(self.qs.value("theme", "system"))
+        self.c = T.colors(self.theme)
 
         self._build_ui()
+        self._place_window()
+        self.apply_theme()
+        QGuiApplication.styleHints().colorSchemeChanged.connect(self._system_theme_changed)
         self._fit_timer = QTimer(self, singleShot=True, interval=25, timeout=self.refit)
         self._save_timer = QTimer(self, singleShot=True, interval=800, timeout=self.save_project)
+        self._history_timer = QTimer(self, singleShot=True, interval=400, timeout=self._note_history)
         self._play_timer = QTimer(self, timeout=self._play_tick)
         self._set_busy(False)
-        self.status("Choose a folder with an image sequence to start.")
+        self.status("")
         if folder:
             QTimer.singleShot(150, lambda: self.open_folder(folder))
 
@@ -231,33 +263,22 @@ class MainWindow(QMainWindow):
         root = QVBoxLayout(central)
         root.setContentsMargins(10, 8, 10, 4)
 
-        # --- top bar
-        top = QGridLayout()
-        top.setHorizontalSpacing(8)
+        # --- the folder
+        top = QHBoxLayout()
         self.in_edit = QLineEdit()
-        self.in_edit.setPlaceholderText("Folder with the exported JPEG sequence...")
+        self.in_edit.setPlaceholderText("Folder with the exported photos")
+        self.in_edit.setAcceptDrops(False)              # the window takes the folder instead
         self.in_edit.returnPressed.connect(lambda: self.open_folder(self.in_edit.text()))
-        self.btn_in = QPushButton("Browse...")
+        self.btn_in = QPushButton("Choose...")
         self.btn_in.clicked.connect(self.browse_input)
-        self.btn_analyze = QPushButton("Analyze")
-        self.btn_analyze.setToolTip("Scan the folder, run the checks and measure every frame (cached)")
+        self.btn_analyze = QPushButton("Reload")
+        self.btn_analyze.setToolTip("Read the folder again, for example after exporting more photos. "
+                                    "Frames already measured are kept.")
         self.btn_analyze.clicked.connect(lambda: self.open_folder(self.in_edit.text()))
-        self.out_edit = QLineEdit()
-        self.out_edit.setPlaceholderText("Output video file...")
-        self.out_edit.textEdited.connect(self._out_edited)
-        self.btn_out = QPushButton("Browse...")
-        self.btn_out.clicked.connect(self.browse_output)
-        self.btn_render = QPushButton("Render video")
-        self.btn_render.setObjectName("primary")
-        self.btn_render.clicked.connect(self.start_render)
-        top.addWidget(QLabel("Input folder"), 0, 0)
-        top.addWidget(self.in_edit, 0, 1)
-        top.addWidget(self.btn_in, 0, 2)
-        top.addWidget(self.btn_analyze, 0, 3)
-        top.addWidget(QLabel("Output video"), 1, 0)
-        top.addWidget(self.out_edit, 1, 1)
-        top.addWidget(self.btn_out, 1, 2)
-        top.addWidget(self.btn_render, 1, 3)
+        top.addWidget(QLabel("Folder"))
+        top.addWidget(self.in_edit, 1)
+        top.addWidget(self.btn_in)
+        top.addWidget(self.btn_analyze)
         root.addLayout(top)
 
         # --- main split
@@ -272,30 +293,42 @@ class MainWindow(QMainWindow):
         split.addWidget(self._build_controls())
         split.setStretchFactor(0, 1)
         split.setStretchFactor(1, 0)
-        split.setSizes([1090, 460])
+        split.setSizes([1120, 430])
+        split.setChildrenCollapsible(False)
+        left.setChildrenCollapsible(False)
         root.addWidget(split, 1)
-        self.setCentralWidget(central)
+        self.pages = QStackedWidget()
+        self.pages.addWidget(self._build_start())
+        self.pages.addWidget(central)
+        self.setCentralWidget(self.pages)
 
         # --- status bar
-        self.progress = QProgressBar()
-        self.progress.setMaximumWidth(320)
-        self.progress.setTextVisible(True)
-        self.btn_cancel = QPushButton("Cancel")
-        self.btn_cancel.clicked.connect(self.cancel_task)
-        self.status_lbl = QLabel()
-        sb = self.statusBar()
-        sb.addWidget(self.status_lbl, 1)
-        sb.addPermanentWidget(self.progress)
-        sb.addPermanentWidget(self.btn_cancel)
+        self.status_lbl = flexible(QLabel())
+        self.statusBar().addWidget(self.status_lbl, 1)
 
         # --- menu + shortcuts
         m = self.menuBar().addMenu("&File")
         a = QAction("Open folder...", self, shortcut=QKeySequence.StandardKey.Open, triggered=self.browse_input)
         m.addAction(a)
+        self.recent_menu = m.addMenu("Open recent")
+        self.recent_menu.aboutToShow.connect(self._fill_recent_menu)
         m.addAction(QAction("Render video", self, shortcut="Ctrl+R", triggered=self.start_render))
         m.addAction(QAction("Export chart image...", self, triggered=self.export_chart))
         m.addSeparator()
         m.addAction(QAction("Quit", self, shortcut=QKeySequence.StandardKey.Quit, triggered=self.close))
+        e = self.menuBar().addMenu("&Edit")
+        self.act_undo = QAction("Undo", self, shortcut=QKeySequence.StandardKey.Undo, triggered=self.undo)
+        self.act_redo = QAction("Redo", self, shortcut=QKeySequence.StandardKey.Redo, triggered=self.redo)
+        e.addActions([self.act_undo, self.act_redo])
+        e.addSeparator()
+        e.addAction(QAction("Clear anchors", self, triggered=self.clear_anchors))
+        e.addAction(QAction("Reset curve", self, triggered=self.reset_curve))
+        vm = self.menuBar().addMenu("&View")
+        vm.addAction(QAction("Fit chart", self, shortcut="F", triggered=self.fit_view))
+        vm.addSeparator()
+        self.mode_actions = self._choices(vm, MODES, self.view.mode, self.view.set_mode)
+        self.view.mode_changed.connect(self._mode_changed)
+        self._choices(vm.addMenu("Theme"), T.THEMES, self.theme, self.set_theme)
         h = self.menuBar().addMenu("&Help")
         h.addAction(QAction("How it works", self, triggered=self.show_help))
         h.addAction(QAction("Open log folder", self, triggered=lambda: QDesktopServices.openUrl(
@@ -306,37 +339,229 @@ class MainWindow(QMainWindow):
         QShortcut(QKeySequence(Qt.Key.Key_Right), self, activated=lambda: self.set_frame(self.cur + 1))
         QShortcut(QKeySequence(Qt.Key.Key_Left), self, activated=lambda: self.set_frame(self.cur - 1))
 
-        self.setStyleSheet("""
-            QGroupBox { font-weight: 600; border: 1px solid #dadce0; border-radius: 6px; margin-top: 10px; padding-top: 6px; }
-            QGroupBox::title { subcontrol-origin: margin; left: 8px; padding: 0 4px; }
-            QPushButton#primary { background: #1a73e8; color: white; font-weight: 600; padding: 6px 16px;
-                                  border-radius: 4px; border: none; }
-            QPushButton#primary:hover { background: #1765cc; }
-            QPushButton#primary:disabled { background: #a8c7fa; }
-            QLabel#hint { color: #5f6368; font-size: 11px; }
-            QLabel#info { color: #3c4043; }
-        """)
+    def _choices(self, menu, items: dict, current: str, chosen) -> dict:
+        """Menu entries of which one is ticked."""
+        group, out = QActionGroup(self), {}
+        for key, text in items.items():
+            a = QAction(text, self, checkable=True, checked=key == current)
+            a.triggered.connect(lambda _=False, k=key: chosen(k))
+            group.addAction(a)
+            menu.addAction(a)
+            out[key] = a
+        return out
+
+    def _place_window(self):
+        """As it was last time, else as large as is comfortable on this screen."""
+        saved = self.qs.value("geometry")
+        if saved is not None and self.restoreGeometry(saved):
+            return
+        room = QGuiApplication.primaryScreen().availableGeometry()
+        self.resize(min(1560, int(room.width() * 0.94)), min(960, int(room.height() * 0.9)))
+
+    def _build_start(self):
+        page = QWidget()
+        outer = QVBoxLayout(page)
+        outer.addStretch(1)
+        box = QFrame()
+        box.setObjectName("drop")
+        box.setMinimumWidth(420)
+        box.setMaximumWidth(620)
+        v = QVBoxLayout(box)
+        v.setContentsMargins(32, 28, 32, 28)
+        v.setSpacing(12)
+        icon = QLabel()
+        icon.setPixmap(QIcon(str(ICON_PATH)).pixmap(72, 72))
+        title = QLabel("Drop a folder of photos here")
+        title.setObjectName("title")
+        hint = QLabel("The exported photos of one time lapse (JPEG, TIFF or PNG)")
+        hint.setObjectName("hint")
+        self.btn_start = QPushButton("Choose folder...")
+        self.btn_start.setObjectName("primary")
+        self.btn_start.clicked.connect(self.browse_input)
+        for wd in (icon, title, hint, self.btn_start):
+            v.addWidget(wd, 0, Qt.AlignmentFlag.AlignHCenter)
+        self.recent_box = QVBoxLayout()
+        self.recent_box.setSpacing(4)
+        v.addLayout(self.recent_box)
+        row = QHBoxLayout()
+        row.addStretch(1)
+        row.addWidget(box, 2)
+        row.addStretch(1)
+        outer.addLayout(row)
+        outer.addStretch(1)
+        self._fill_recent()
+        return page
+
+    # ---------------------------------------------------------------- recent folders, drag and drop
+    def recent(self) -> list[str]:
+        v = self.qs.value("recent", [])
+        return [v] if isinstance(v, str) else [str(x) for x in v or []]
+
+    def _set_recent(self, folders: list[str]):
+        self.qs.setValue("recent", folders[:MAX_RECENT])
+
+    def _fill_recent(self):
+        while self.recent_box.count():
+            wd = self.recent_box.takeAt(0).widget()
+            if wd:
+                wd.deleteLater()
+        folders = self.recent()
+        if folders:
+            self.recent_box.addWidget(QLabel("<b>Recent</b>"))
+        for d in folders:
+            b = QPushButton(self._short_name(d))
+            b.setObjectName("recent")
+            b.setToolTip(d)
+            b.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
+            b.clicked.connect(lambda _=False, path=d: self.open_folder(path))
+            self.recent_box.addWidget(b)
+
+    def _fill_recent_menu(self):
+        self.recent_menu.clear()
+        for d in self.recent():
+            self.recent_menu.addAction(d.replace("&", "&&"), lambda path=d: self.open_folder(path))
+        if self.recent_menu.isEmpty():
+            self.recent_menu.addAction("None yet").setEnabled(False)
+
+    @staticmethod
+    def _short_name(d: str) -> str:
+        """The folder with its parent: exports are often all called the same."""
+        parts = Path(d).parts
+        return "  ›  ".join(p.rstrip("\\/") for p in parts[-2:]).replace("&", "&&")
+
+    @staticmethod
+    def _dropped_folder(ev) -> str | None:
+        for u in ev.mimeData().urls():
+            p = Path(u.toLocalFile()) if u.isLocalFile() else None
+            if p and p.is_dir():
+                return str(p)
+            if p and p.is_file():
+                return str(p.parent)
+        return None
+
+    def dragEnterEvent(self, ev):
+        if not self._task and self._dropped_folder(ev):
+            ev.acceptProposedAction()
+
+    def dropEvent(self, ev):
+        d = self._dropped_folder(ev)
+        if d:
+            ev.acceptProposedAction()
+            self.open_folder(d)
+
+    # ---------------------------------------------------------------- theme
+    def set_theme(self, theme: str):
+        self.theme = theme
+        self.qs.setValue("theme", theme)
+        self.apply_theme()
+
+    def _system_theme_changed(self, *_):
+        if self.theme == "system":
+            self.apply_theme()
+
+    def apply_theme(self):
+        self.c = c = T.colors(self.theme)
+        QApplication.instance().setPalette(T.palette(c))
+        self.setStyleSheet(T.stylesheet(c))
+        self._color_chart(c)
+        self._set_icons()
+        self.show_checks()
+
+    def _set_icons(self):
+        """The style's playback icons in the text's colour: they are black, which a dark window hides."""
+        sp = QStyle.StandardPixmap
+        playing = hasattr(self, "_play_timer") and self._play_timer.isActive()
+        for button, which in ((self.btn_back, sp.SP_MediaSeekBackward), (self.btn_fwd, sp.SP_MediaSeekForward),
+                              (self.btn_play, sp.SP_MediaPause if playing else sp.SP_MediaPlay)):
+            pix = self.style().standardIcon(which).pixmap(button.iconSize(), self.devicePixelRatioF())
+            p = QPainter(pix)
+            p.setCompositionMode(QPainter.CompositionMode.CompositionMode_SourceIn)
+            p.fillRect(pix.rect(), QColor(self.c["text"]))
+            p.end()
+            button.setIcon(QIcon(pix))
+
+    def _color_chart(self, c: dict):
+        self.glw.setBackground(c["chart"])
+        for p in (self.p1, self.p2):
+            for ax in ("left", "bottom"):
+                p.getAxis(ax).setPen(pg.mkPen(c["axis"]))
+                p.getAxis(ax).setTextPen(pg.mkPen(c["axis"]))
+        self.orig_item.setPen(pg.mkPen(c["orig"], width=1))
+        self.orig_item.setSymbolBrush(pg.mkBrush(c["orig"]))
+        self.out_item.setPen(pg.mkPen(c["outlier"], width=1.6))
+        self.target_item.setPen(pg.mkPen(c["target"], width=3))
+        self.result_item.setPen(pg.mkPen(c["result"], width=2, style=Qt.PenStyle.DashLine))
+        self.ev_item.setPen(pg.mkPen(c["target"], width=1.5))
+        self.ev_item.setFillBrush(pg.mkBrush(*c["fill"]))
+        self.zero_line.setPen(pg.mkPen(c["orig"]))
+        for line in (self.cursor1, self.cursor2):
+            line.setPen(pg.mkPen(c["cursor"], width=1, style=Qt.PenStyle.DashLine))
+            line.setHoverPen(pg.mkPen(c["cursor_hover"], width=2))
+        self._update_key(c)
+
+    def _update_key(self, c: dict | None = None):
+        """The chart's key, above it so that it never covers the curve."""
+        c = c or self.c
+        parts = [(c["orig"], "●", "Original"), (c["target"], "▬", "Target"), (c["outlier"], "○", "Ignored (outlier)")]
+        if self._result_shown:
+            parts.append((c["result"], "▬", "Result (after strength / max limit)"))
+        self.key.setText("&nbsp;&nbsp;&nbsp;&nbsp;".join(
+            f'<span style="color:{col}">{sym}</span> <span style="color:{c["axis"]}">{text}</span>'
+            for col, sym, text in parts), size="9pt")
+
+    # ---------------------------------------------------------------- undo
+    def _note_history(self):
+        now = self.get_curve()
+        if self.analysis is None or (self._history and self._history[self._history_at] == now):
+            return
+        self._history = self._history[:self._history_at + 1][-99:] + [now]
+        self._history_at = len(self._history) - 1
+        self._update_undo()
+
+    def _update_undo(self):
+        self.act_undo.setEnabled(self._history_at > 0)
+        self.act_redo.setEnabled(self._history_at < len(self._history) - 1)
+
+    def undo(self):
+        self._history_timer.stop()
+        self._note_history()                # a change still waiting to be noted
+        self._go_to(self._history_at - 1)
+
+    def redo(self):
+        self._go_to(self._history_at + 1)
+
+    def _go_to(self, i: int):
+        if self._task or not 0 <= i < len(self._history):
+            return
+        self._history_at = i
+        self.set_curve(self._history[i])
+        self._update_undo()
+        self._fit_timer.start()
+        self._save_timer.start()
 
     def _build_chart(self):
         w = QWidget()
         v = QVBoxLayout(w)
         v.setContentsMargins(0, 0, 0, 0)
         bar = QHBoxLayout()
-        self.info_lbl = QLabel("")
-        self.info_lbl.setObjectName("info")
-        btn_view = QPushButton("Fit view")
+        self.info_lbl = flexible(QLabel(""))
+        btn_view = QPushButton("Fit chart")
+        btn_view.setToolTip("Show the whole sequence again (F)")
         btn_view.clicked.connect(self.fit_view)
         bar.addWidget(self.info_lbl, 1)
         bar.addWidget(btn_view)
         v.addLayout(bar)
 
         self.glw = pg.GraphicsLayoutWidget()
-        self.p1 = self.glw.addPlot(row=0, col=0)
+        self.glw.setAcceptDrops(False)                  # a dropped folder is for the window
+        self.glw.setMinimumSize(320, 180)
+        self._result_shown = False
+        self.key = self.glw.addLabel("", row=0, col=0, justify="right")
+        self.p1 = self.glw.addPlot(row=1, col=0)
         self.p1.setLabel("left", "Mean brightness (0-255)")
         self.p1.showGrid(x=True, y=True, alpha=0.15)
         self.p1.setMenuEnabled(True)
-        self.legend = self.p1.addLegend(offset=(-10, 10), labelTextSize="9pt")
-        self.p2 = self.glw.addPlot(row=1, col=0)
+        self.p2 = self.glw.addPlot(row=2, col=0)
         self.p2.setLabel("left", "Correction (EV)")
         self.p2.setLabel("bottom", "Frame")
         self.p2.showGrid(x=True, y=True, alpha=0.15)
@@ -345,24 +570,21 @@ class MainWindow(QMainWindow):
         for ax in ("left", "bottom"):
             self.p1.getAxis(ax).enableAutoSIPrefix(False)
             self.p2.getAxis(ax).enableAutoSIPrefix(False)
-        self.glw.ci.layout.setRowStretchFactor(0, 3)
-        self.glw.ci.layout.setRowStretchFactor(1, 1)
+        for p in (self.p1, self.p2):                    # the same width, or the frames would not line up
+            p.getAxis("left").setWidth(58)
+        self.glw.ci.layout.setRowStretchFactor(1, 3)
+        self.glw.ci.layout.setRowStretchFactor(2, 1)
 
-        self.orig_item = self.p1.plot([], [], pen=pg.mkPen(C_ORIG, width=1), symbol="o", symbolSize=4,
-                                      symbolPen=None, symbolBrush=C_ORIG, name="Original")
-        self.out_item = pg.ScatterPlotItem(size=11, pen=pg.mkPen(C_OUT, width=1.6), brush=None,
-                                           name="Ignored (outlier)")
+        # colours: _color_chart
+        self.orig_item = self.p1.plot([], [], symbol="o", symbolSize=4, symbolPen=None)
+        self.out_item = pg.ScatterPlotItem(size=11, brush=None)
         self.p1.addItem(self.out_item)
-        self.target_item = self.p1.plot([], [], pen=pg.mkPen(C_TARGET, width=3), name="Target")
-        self.result_item = pg.PlotDataItem([], [], pen=pg.mkPen(C_RESULT, width=2, style=Qt.PenStyle.DashLine))
-        self.p1.addItem(self.result_item)
-        self.legend.removeItem(self.result_item)
-        self.ev_item = self.p2.plot([], [], pen=pg.mkPen(C_TARGET, width=1.5), fillLevel=0,
-                                    brush=pg.mkBrush(26, 115, 232, 60))
-        self.p2.addLine(y=0, pen=pg.mkPen("#9aa0a6"))
-        dash = pg.mkPen("#5f6368", width=1, style=Qt.PenStyle.DashLine)
-        self.cursor1 = pg.InfiniteLine(angle=90, movable=True, pen=dash, hoverPen=pg.mkPen("#202124", width=2))
-        self.cursor2 = pg.InfiniteLine(angle=90, movable=True, pen=dash, hoverPen=pg.mkPen("#202124", width=2))
+        self.target_item = self.p1.plot([], [])
+        self.result_item = self.p1.plot([], [])
+        self.ev_item = self.p2.plot([], [], fillLevel=0)
+        self.zero_line = self.p2.addLine(y=0)
+        self.cursor1 = pg.InfiniteLine(angle=90, movable=True)
+        self.cursor2 = pg.InfiniteLine(angle=90, movable=True)
         for p, c in ((self.p1, self.cursor1), (self.p2, self.cursor2)):
             c.setZValue(25)
             p.addItem(c, ignoreBounds=True)
@@ -370,8 +592,9 @@ class MainWindow(QMainWindow):
         self.glw.scene().sigMouseClicked.connect(self._chart_clicked)
         self._hover = pg.SignalProxy(self.glw.scene().sigMouseMoved, rateLimit=30, slot=self._chart_hover)
         v.addWidget(self.glw, 1)
-        hint = QLabel("Double-click the chart to add an anchor (keyframe)  -  drag an anchor to set the brightness there"
-                      "  -  right-click an anchor to delete it  -  click to jump to a frame  -  scroll to zoom")
+        hint = QLabel("Double-click the chart: add an anchor  ·  drag an anchor: set the brightness there  ·  "
+                      "right-click an anchor: delete it  ·  click: go to a frame  ·  scroll: zoom")
+        hint.setWordWrap(True)
         hint.setObjectName("hint")
         v.addWidget(hint)
         return w
@@ -380,38 +603,44 @@ class MainWindow(QMainWindow):
         w = QWidget()
         v = QVBoxLayout(w)
         v.setContentsMargins(0, 4, 0, 0)
-        imgs = QHBoxLayout()
-        for title, attr in (("Original", "img_orig"), ("Corrected", "img_corr")):
-            col = QVBoxLayout()
-            lab = QLabel(f"<b>{title}</b>")
-            view = ImageView("No frame")
-            setattr(self, attr, view)
-            col.addWidget(lab)
-            col.addWidget(view, 1)
-            imgs.addLayout(col, 1)
-        v.addLayout(imgs, 1)
+        self.view = CompareView()
+        self.view.set_mode(str(self.qs.value("preview", "side")))
+        v.addWidget(self.view, 1)
         ctl = QHBoxLayout()
-        st = self.style()
-        self.btn_back = QPushButton(st.standardIcon(QStyle.StandardPixmap.SP_MediaSeekBackward), "")
+        self.btn_back = QPushButton()
         self.btn_back.clicked.connect(lambda: self.set_frame(self.cur - 1))
-        self.btn_play = QPushButton(st.standardIcon(QStyle.StandardPixmap.SP_MediaPlay), " Play")
+        self.btn_back.setToolTip("One frame back (Left)")
+        self.btn_play = QPushButton(" Play")
         self.btn_play.setToolTip("Play the preview at the output frame rate (Space)")
         self.btn_play.clicked.connect(self.toggle_play)
-        self.btn_fwd = QPushButton(st.standardIcon(QStyle.StandardPixmap.SP_MediaSeekForward), "")
+        self.btn_fwd = QPushButton()
         self.btn_fwd.clicked.connect(lambda: self.set_frame(self.cur + 1))
+        self.btn_fwd.setToolTip("One frame on (Right)")
         self.frame_slider = QSlider(Qt.Orientation.Horizontal)
         self.frame_slider.valueChanged.connect(lambda v_: self.set_frame(v_, from_slider=True))
         self.chk_loop = QCheckBox("Loop")
         self.chk_loop.setChecked(True)
         self.frame_lbl = QLabel("")
-        self.frame_lbl.setMinimumWidth(90)
+        self.frame_lbl.setMinimumWidth(76)
+        self.mode_combo = QComboBox()
+        for k, t in MODES.items():
+            self.mode_combo.addItem(t, k)
+        self.mode_combo.setCurrentIndex(self.mode_combo.findData(self.view.mode))
+        self.mode_combo.setToolTip("How the original and the corrected frame are shown")
+        self.mode_combo.currentIndexChanged.connect(lambda _: self.view.set_mode(self.mode_combo.currentData()))
         for wd in (self.btn_back, self.btn_play, self.btn_fwd):
             ctl.addWidget(wd)
         ctl.addWidget(self.frame_slider, 1)
         ctl.addWidget(self.frame_lbl)
         ctl.addWidget(self.chk_loop)
+        ctl.addWidget(self.mode_combo)
         v.addLayout(ctl)
         return w
+
+    def _mode_changed(self, mode: str):
+        self.mode_combo.setCurrentIndex(self.mode_combo.findData(mode))
+        self.mode_actions[mode].setChecked(True)
+        self.qs.setValue("preview", mode)
 
     def _build_controls(self):
         panel = QWidget()
@@ -421,24 +650,34 @@ class MainWindow(QMainWindow):
         # 1. checks
         g1 = QGroupBox("1  Checks")
         f1 = QFormLayout(g1)
-        self.ratio_combo = QComboBox()
+        self.ratio_combo = narrow_combo()
         self.ratio_combo.addItems(E.RATIO_PRESETS)
         self.ratio_combo.currentIndexChanged.connect(self._ratio_changed)
-        self.order_combo = QComboBox()
+        self.order_combo = narrow_combo()
         self.order_combo.addItems(["File name", "Capture time (EXIF)"])
         self.order_combo.currentIndexChanged.connect(self._order_changed)
+        self.check_lbl = QLabel("-")
+        self.btn_checks = QToolButton()
+        self.btn_checks.setObjectName("more")
+        self.btn_checks.setCheckable(True)
+        self.btn_checks.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_checks.toggled.connect(self._show_check_list)
+        check_row = QHBoxLayout()
+        check_row.addWidget(self.check_lbl, 1)
+        check_row.addWidget(self.btn_checks)
         self.check_list = QListWidget()
-        self.check_list.setMaximumHeight(96)
-        self.check_list.setToolTip("Hover an item for details")
+        self.check_list.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.check_list.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
         f1.addRow("Target aspect ratio", self.ratio_combo)
         f1.addRow("Frame order", self.order_combo)
+        f1.addRow(check_row)
         f1.addRow(self.check_list)
         v.addWidget(g1)
 
         # 2. curve
         g2 = QGroupBox("2  Target brightness curve")
         f2 = QFormLayout(g2)
-        self.dir_combo = QComboBox()
+        self.dir_combo = narrow_combo()
         for k, t in E.DIRECTIONS.items():
             self.dir_combo.addItem(t, k)
         self.dir_combo.setToolTip("Which way the light is going overall. Auto looks at the start and end of the clip.")
@@ -460,7 +699,7 @@ class MainWindow(QMainWindow):
         self.max_ev.setValue(1.0)
         self.max_ev.setSuffix(" EV")
         self.max_ev.setToolTip("Largest exposure change applied to any frame.")
-        self.method_combo = QComboBox()
+        self.method_combo = narrow_combo()
         for k, t in E.METHODS.items():
             self.method_combo.addItem(t, k)
         f2.addRow("Trend", self.dir_combo)
@@ -468,10 +707,13 @@ class MainWindow(QMainWindow):
         f2.addRow("Keep monotonic", self.sl_mono)
         f2.addRow("Ignore outliers", self.sl_out)
         f2.addRow("Strength", self.sl_strength)
+        self.more_curve = MoreButton(f2, [self.max_ev, self.method_combo])
+        f2.addRow(self.more_curve)
         f2.addRow("Max correction", self.max_ev)
         f2.addRow("Method", self.method_combo)
         row = QHBoxLayout()
         b1 = QPushButton("Clear anchors")
+        b1.setToolTip("Edit > Undo brings them back")
         b1.clicked.connect(self.clear_anchors)
         b2 = QPushButton("Reset curve")
         b2.clicked.connect(self.reset_curve)
@@ -489,12 +731,23 @@ class MainWindow(QMainWindow):
         # 3. output
         g3 = QGroupBox("3  Output")
         f3 = QFormLayout(g3)
-        self.fps = QDoubleSpinBox()
+        self.out_edit = QLineEdit()
+        self.out_edit.setPlaceholderText("Video file")
+        self.out_edit.setAcceptDrops(False)
+        self.out_edit.textEdited.connect(self._out_edited)
+        self.out_edit.textChanged.connect(self._show_out_end)
+        self.btn_out = QPushButton("Choose...")
+        self.btn_out.clicked.connect(self.browse_output)
+        out_row = QHBoxLayout()
+        out_row.addWidget(self.out_edit, 1)
+        out_row.addWidget(self.btn_out)
+        f3.addRow("Save as", out_row)
+        self.fps = FpsSpin()
         self.fps.setRange(1, 240)
         self.fps.setDecimals(3)
         self.fps.setValue(30)
         self.fps.setSuffix(" fps")
-        self.size_combo = QComboBox()
+        self.size_combo = narrow_combo()
         for label, w_, h_ in E.SIZE_PRESETS:
             self.size_combo.addItem(label, (w_, h_))
         self.size_combo.addItem("Custom", None)
@@ -511,17 +764,17 @@ class MainWindow(QMainWindow):
         cl.addWidget(QLabel("x"))
         cl.addWidget(self.ch_spin)
         self.custom_row = cw
-        self.fit_combo = QComboBox()
+        self.fit_combo = narrow_combo()
         for k, t in E.FIT_MODES.items():
             self.fit_combo.addItem(t, k)
-        self.codec_combo = QComboBox()
+        self.codec_combo = narrow_combo()
         for k, (t, _) in E.CODECS.items():
             self.codec_combo.addItem(t, k)
         self.crf = QSpinBox()
         self.crf.setRange(0, 51)
         self.crf.setValue(16)
         self.crf.setToolTip("Lower = higher quality, bigger file. 14-18 is visually lossless.")
-        self.preset_combo = QComboBox()
+        self.preset_combo = narrow_combo()
         self.preset_combo.addItems(E.PRESETS)
         self.preset_combo.setCurrentText("veryfast")
         self.preset_combo.setToolTip("Slower presets make smaller files at the same quality.")
@@ -532,9 +785,11 @@ class MainWindow(QMainWindow):
         f3.addRow("Frame rate", self.fps)
         f3.addRow("Resolution", self.size_combo)
         f3.addRow("Custom size", cw)
-        f3.addRow("If aspect differs", self.fit_combo)
         f3.addRow("Format", self.codec_combo)
         f3.addRow("Quality (CRF)", self.crf)
+        self.more_output = MoreButton(f3, [self.fit_combo, self.preset_combo, self.workers, self.chk_frames])
+        f3.addRow(self.more_output)
+        f3.addRow("If aspect differs", self.fit_combo)
         f3.addRow("Encoder speed", self.preset_combo)
         f3.addRow(self.chk_frames)
         f3.addRow("Threads", self.workers)
@@ -543,26 +798,61 @@ class MainWindow(QMainWindow):
                     self.crf.valueChanged, self.preset_combo.currentIndexChanged, self.chk_frames.toggled,
                     self.workers.valueChanged):
             sig.connect(self._output_changed)
+        self.output_form = f3
         self.output_group = g3
         v.addWidget(g3)
-        self._update_output_widgets()
-
-        # summary
-        g4 = QGroupBox("Summary")
-        l4 = QVBoxLayout(g4)
-        self.stats_lbl = QLabel("-")
-        self.stats_lbl.setWordWrap(True)
-        self.stats_lbl.setTextFormat(Qt.TextFormat.RichText)
-        l4.addWidget(self.stats_lbl)
-        v.addWidget(g4)
         v.addStretch(1)
+        self._update_output_widgets()
+        self._update_more()
 
         scroll = QScrollArea()
+        scroll.setObjectName("settings")
         scroll.setWidgetResizable(True)
         scroll.setWidget(panel)
-        scroll.setMinimumWidth(440)
         scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        return scroll
+
+        # always in view below the settings: the summary, and Render or the running task
+        foot = QWidget()
+        fl = QVBoxLayout(foot)
+        fl.setContentsMargins(8, 4, 8, 2)
+        self.stats_lbl = flexible(QLabel(""))
+        self.stats_lbl.setTextFormat(Qt.TextFormat.RichText)
+        self.btn_render = QPushButton("Render video")
+        self.btn_render.setObjectName("primary")
+        self.btn_render.setToolTip("Ctrl+R")
+        self.btn_render.clicked.connect(self.start_render)
+        self.progress = QProgressBar()
+        self.progress.setTextVisible(True)
+        self.btn_cancel = QPushButton("Cancel")
+        self.btn_cancel.clicked.connect(self.cancel_task)
+        row = QHBoxLayout()
+        row.addWidget(self.btn_render, 1)
+        row.addWidget(self.progress, 1)
+        row.addWidget(self.btn_cancel)
+        fl.addWidget(self.stats_lbl)
+        fl.addLayout(row)
+
+        side = QWidget()
+        sl = QVBoxLayout(side)
+        sl.setContentsMargins(0, 0, 0, 0)
+        sl.addWidget(scroll, 1)
+        sl.addWidget(foot)
+        side.setMinimumWidth(370)
+        return side
+
+    def _update_more(self):
+        """Tell when a hidden setting is not at its default."""
+        c, o = self.get_curve(), self.get_output()
+        dc, do = E.CurveParams(), E.OutputParams()
+        self.more_curve.set_changed((c.max_ev, c.method) != (dc.max_ev, dc.method))
+        self.more_output.set_changed((o.fit, o.preset, o.workers, o.save_frames) !=
+                                     (do.fit, do.preset, do.workers, do.save_frames))
+
+    def _show_out_end(self, text: str):
+        """The end of the path, with the file's name, matters most."""
+        self.out_edit.setToolTip(text)
+        if not self.out_edit.hasFocus():
+            self.out_edit.setCursorPosition(len(text))
 
     # ---------------------------------------------------------------- parameter plumbing
     def _fps(self) -> float:
@@ -632,18 +922,21 @@ class MainWindow(QMainWindow):
 
     def _update_output_widgets(self):
         custom = self.size_combo.currentData() is None
-        self.custom_row.setEnabled(custom)
+        self.output_form.setRowVisible(self.custom_row, custom)
         prores = self.codec_combo.currentData() == "prores"
         self.crf.setEnabled(not prores)
         self.preset_combo.setEnabled(not prores)
         self.sl_smooth.refresh_label()
 
     def _curve_changed(self, *_):
+        self._update_more()
+        self._history_timer.start()
         self._fit_timer.start()
         self._save_timer.start()
 
     def _output_changed(self, *_):
         self._update_output_widgets()
+        self._update_more()
         o = self.get_output()
         if self.folder and self._out_auto:
             self.out_edit.setText(E.default_output_path(self.folder, o))
@@ -690,6 +983,9 @@ class MainWindow(QMainWindow):
             return
         if not path or not os.path.isdir(path):
             QMessageBox.warning(self, APP, f"Folder not found:\n{path}")
+            if path in self.recent():
+                self._set_recent([d for d in self.recent() if d != path])
+                self._fill_recent()
             return
         self.stop_play()
         new_folder = str(Path(path))
@@ -698,6 +994,10 @@ class MainWindow(QMainWindow):
         self.folder = new_folder
         self.in_edit.setText(self.folder)
         self.qs.setValue("last_folder", self.folder)
+        self._set_recent([self.folder] + [d for d in self.recent() if d != self.folder])
+        self._fill_recent()
+        self.pages.setCurrentIndex(1)
+        self.setWindowTitle(f"{self._short_name(self.folder)} - {APP}".replace("&&", "&"))
         saved = E.load_settings(self.folder)
         if saved:
             curve, out, extra = saved
@@ -718,6 +1018,7 @@ class MainWindow(QMainWindow):
         if self._out_auto or not self.out_edit.text().strip():
             self._out_auto = True
             self.out_edit.setText(E.default_output_path(self.folder, self.get_output()))
+        self._update_more()
 
         folder = self.folder
         ratio = self.ratio_combo.currentText()
@@ -750,6 +1051,9 @@ class MainWindow(QMainWindow):
         self.frame_slider.setRange(0, n - 1)
         self.frame_slider.blockSignals(False)
         self.cur = min(self.cur, n - 1)
+        self._history = [self.get_curve()]
+        self._history_at = 0
+        self._update_undo()
         self.orig_item.setSymbol("o" if n <= 3000 else None)
         self.refit()
         self.fit_view()
@@ -765,7 +1069,7 @@ class MainWindow(QMainWindow):
 
     def show_checks(self):
         self.check_list.clear()
-        icons = {"pass": ("OK", "#188038"), "warn": ("!", "#b06000"), "fail": ("X", "#d93025")}
+        icons = {"pass": ("✓", self.c["ok"]), "warn": ("!", self.c["warn"]), "fail": ("✕", self.c["fail"])}
         extra = []
         if self.analysis is not None:
             if self.analysis.truncated:
@@ -775,13 +1079,28 @@ class MainWindow(QMainWindow):
             if self.analysis.failed:
                 extra.append(E.Check("Decode", "fail", f"{len(self.analysis.failed)} frame(s) could not be decoded",
                                      [f"{a}: {b}" for a, b in self.analysis.failed[:50]]))
-        for c in list(self.checks) + extra:
-            sym, col = icons.get(c.status, ("?", "#000"))
-            it = QListWidgetItem(f"[{sym}]  {c.name}: {c.message}")
+        checks = list(self.checks) + extra
+        for c in checks:
+            sym, col = icons.get(c.status, ("?", self.c["text"]))
+            it = QListWidgetItem(f"{sym}  {c.name}: {c.message}")
             it.setForeground(pg.mkColor(col))
-            if c.details:
-                it.setToolTip("\n".join(c.details))
+            it.setToolTip("\n".join([c.message] + c.details))
             self.check_list.addItem(it)
+        bad = sum(c.status != "pass" for c in checks)
+        worst = "fail" if any(c.status == "fail" for c in checks) else "warn" if bad else "pass"
+        text = (f"{bad} of {len(checks)} checks need a look" if bad > 1 else "1 check needs a look") if bad else \
+            f"All {len(checks)} checks passed"
+        self.check_lbl.setText(f'<b style="color:{icons[worst][1]}">{icons[worst][0]}&nbsp; {text}</b>' if checks else "-")
+        self.btn_checks.setVisible(bool(checks))
+        self.btn_checks.setChecked(bad > 0)
+        self._show_check_list()
+
+    def _show_check_list(self, *_):
+        on = self.btn_checks.isChecked()
+        self.btn_checks.setText("Hide" if on else "Show")
+        rows = min(self.check_list.count(), 9)
+        self.check_list.setFixedHeight(rows * max(self.check_list.sizeHintForRow(0), 16) + 2 * self.check_list.frameWidth())
+        self.check_list.setVisible(on and rows > 0)
 
     def _ratio_changed(self, *_):
         if self.frames:
@@ -808,9 +1127,8 @@ class MainWindow(QMainWindow):
         for it in (self.orig_item, self.target_item, self.result_item, self.ev_item):
             it.setData([], [])
         self.out_item.setData([], [])
-        self.img_orig.set_image(None)
-        self.img_corr.set_image(None)
-        self.stats_lbl.setText("-")
+        self.view.set_images(None, None)
+        self.stats_lbl.setText("")
 
     def update_chart(self):
         f = self.fit
@@ -819,12 +1137,9 @@ class MainWindow(QMainWindow):
         self.target_item.setData(x, f.target)
         show_result = float(np.max(np.abs(f.result - f.target))) > 0.05
         self.result_item.setData(x, f.result) if show_result else self.result_item.setData([], [])
-        if show_result and not self._result_in_legend:
-            self.legend.addItem(self.result_item, "Result (after strength / max limit)")
-            self._result_in_legend = True
-        elif not show_result and self._result_in_legend:
-            self.legend.removeItem(self.result_item)
-            self._result_in_legend = False
+        if show_result != self._result_shown:
+            self._result_shown = show_result
+            self._update_key()
         o = f.weight < 0.5
         self.out_item.setData(x[o], f.original[o])
         self.ev_item.setData(x, f.ev)
@@ -853,11 +1168,11 @@ class MainWindow(QMainWindow):
         dir_txt = {"down": "getting darker", "up": "getting brighter", "none": "no direction"}[f.direction]
         n_out = int(np.sum(f.weight < 0.5))
         self.stats_lbl.setText(
-            f"<b>{n}</b> frames -> <b>{n / fps:.1f} s</b> at {fps:g} fps<br>"
-            f"Flicker (avg frame-to-frame change): <b>{before:.2f} -> {after:.3f}</b> "
-            f"({ratio:.0f}x smoother)<br>"
-            f"Correction range: <b>{f.ev.min():+.2f} ... {f.ev.max():+.2f} EV</b><br>"
-            f"Trend: {dir_txt}{auto}  -  outliers ignored: {n_out}  -  anchors: {len(self.anchor_items)}")
+            f"<b>{n}</b> frames, <b>{n / fps:.1f} s</b> at {fps:g} fps  ·  {dir_txt}{auto}<br>"
+            f"Flicker <b>{before:.2f} → {after:.3f}</b> ({ratio:.0f}x smoother)  ·  "
+            f"{f.ev.min():+.2f} to {f.ev.max():+.2f} EV<br>"
+            f"Outliers ignored: {n_out}  ·  anchors: {len(self.anchor_items)}")
+        self.stats_lbl.setToolTip("Flicker: the average change of brightness from one frame to the next")
 
     # ---------------------------------------------------------------- chart interaction
     def _frame_at(self, x) -> int:
@@ -891,10 +1206,10 @@ class MainWindow(QMainWindow):
     def _frame_info(self, i: int) -> str:
         f = self.fit
         name = self.analysis.frames[i].name
-        s = (f"Frame {i}  -  {name}  -  brightness {f.original[i]:.1f} -> {f.result[i]:.1f} "
+        s = (f"Frame {i}  ·  {name}  ·  brightness {f.original[i]:.1f} → {f.result[i]:.1f} "
              f"(target {f.target[i]:.1f}, {f.ev[i]:+.2f} EV)")
         if f.weight[i] < 0.5:
-            s += "  -  treated as outlier"
+            s += "  ·  ignored as an outlier"
         return s
 
     def _make_anchor(self, fr, y):
@@ -923,6 +1238,7 @@ class MainWindow(QMainWindow):
             item.blockSignals(True)
             item.setPos(fr, item.pos().y())
             item.blockSignals(False)
+            self._history_timer.start()
             self._save_timer.start()
         self._fit_timer.start(0 if not final else 1)
 
@@ -973,8 +1289,7 @@ class MainWindow(QMainWindow):
             img = self.analysis.thumb(i)
         except Exception:
             return
-        self.img_orig.set_image(img)
-        self.img_corr.set_image(E.apply_correction(img, self.fit.param[i], self.fit.method))
+        self.view.set_images(img, E.apply_correction(img, self.fit.param[i], self.fit.method))
         self.frame_lbl.setText(f"{i} / {len(self.analysis.frames) - 1}")
         self.info_lbl.setText(self._frame_info(i))
 
@@ -985,13 +1300,13 @@ class MainWindow(QMainWindow):
             if self.cur >= len(self.analysis.frames) - 1:
                 self.set_frame(0)
             self._play_timer.start(int(1000 / self._fps()))
-            self.btn_play.setIcon(self.style().standardIcon(QStyle.StandardPixmap.SP_MediaPause))
             self.btn_play.setText(" Pause")
+            self._set_icons()
 
     def stop_play(self):
         self._play_timer.stop()
-        self.btn_play.setIcon(self.style().standardIcon(QStyle.StandardPixmap.SP_MediaPlay))
         self.btn_play.setText(" Play")
+        self._set_icons()
 
     def _play_tick(self):
         n = len(self.analysis.frames) if self.analysis else 0
@@ -1076,7 +1391,8 @@ class MainWindow(QMainWindow):
             if not path:
                 return
         ranges = [p.vb.viewRange() for p in (self.p1, self.p2)]
-        try:
+        try:                                # always the light colours: the picture is for documents
+            self._color_chart(T.LIGHT)
             self.fit_view()
             ex = pg.exporters.ImageExporter(self.glw.ci)
             ex.parameters()["width"] = 1800
@@ -1084,6 +1400,7 @@ class MainWindow(QMainWindow):
         except Exception as e:
             log(f"chart export failed: {e}")
         finally:
+            self._color_chart(self.c)
             for p, (xr, yr) in zip((self.p1, self.p2), ranges):
                 p.setRange(xRange=xr, yRange=yr, padding=0)
 
@@ -1123,7 +1440,8 @@ class MainWindow(QMainWindow):
         self.progress.setRange(0, n)
         self.progress.setValue(i)
         el = time.time() - t0
-        eta = f"  -  {fmt_time(el / i * (n - i))} left" if i > 0 and i < n else ""
+        eta = f"  ·  {fmt_time(el / i * (n - i))} left" if i > 0 and i < n else ""
+        self.setWindowTitle(f"{100 * i // n}% {label} - {APP}")
         self.status(f"{label}: {i}/{n}  {msg}{eta}")
 
     def _task_finished(self, res, on_done):
@@ -1154,8 +1472,15 @@ class MainWindow(QMainWindow):
         for w_ in (self.btn_analyze, self.btn_render, self.btn_in, self.btn_out, self.in_edit, self.out_edit,
                    self.output_group, self.ratio_combo, self.order_combo, self.curve_group):
             w_.setEnabled(not busy)
+        self.btn_render.setVisible(not busy)
         self.btn_cancel.setVisible(busy)
         self.progress.setVisible(busy)
+        for a in (self.act_undo, self.act_redo):
+            a.setEnabled(False)
+        if not busy:
+            self._update_undo()
+            if self.folder:
+                self.setWindowTitle(f"{self._short_name(self.folder)} - {APP}".replace("&&", "&"))
 
     def status(self, text):
         self.status_lbl.setText(text)
@@ -1188,7 +1513,7 @@ class MainWindow(QMainWindow):
             "a sunset). Small reversals stay possible; 100 makes it strictly one-way.</li>"
             "<li><b>Ignore outliers</b> - single odd frames stop pulling the curve (circled in red).</li>"
             "<li><b>Anchors</b> - double-click the chart to pin the brightness at a frame, drag to change it. "
-            "Use them to keep the end of a sunset dark, or lift a dip.</li></ul>"
+            "Use them to keep the end of a sunset dark, or lift a dip. Edit > Undo takes a change back.</li></ul>"
             "<b>3. Correction</b> scales each frame so its brightness lands on the target. "
             "<i>Exposure gain</i> behaves like changing the shutter speed; <i>Midtones curve</i> never clips "
             "highlights. <b>Max correction</b> limits how far any frame is pushed.<br><br>"
@@ -1207,6 +1532,8 @@ class MainWindow(QMainWindow):
             self.wait_for_task(60)
         self.stop_play()
         self.save_project()
+        self.qs.setValue("geometry", self.saveGeometry())
+        QGuiApplication.styleHints().colorSchemeChanged.disconnect(self._system_theme_changed)
         if self.analysis is not None:
             self.analysis.close()
         super().closeEvent(ev)

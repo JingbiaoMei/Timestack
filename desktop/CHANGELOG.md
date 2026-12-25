@@ -3,6 +3,29 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/),
 and versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+- **Start page:** drop a folder (or a photo from it) anywhere on the window, choose one, or open one of the
+  last six.
+- **Undo and redo** (Ctrl+Z, Ctrl+Y) for the curve's settings and anchors.
+- **Dark theme.** View → Theme: the same as the system (the default), light or dark. Exported charts stay light.
+- The preview can also show **one picture with a line to drag** between original and corrected, or the
+  corrected frame alone.
+
+### Changed
+- **The window fits smaller screens.** It could not be narrower than about 1,360 pixels, so it did not fit
+  many laptops (1080p at 150 % scaling is 1,280 wide). The smallest size is now 960 x 600.
+- The summary and **Render video** are always in view, below the settings. Rarely used settings are under
+  **More settings**, which says so when one of them is changed. The video's file is under Output.
+- The checks fold into one line when all pass, and show every line otherwise.
+- **Analyze** is now **Reload**: opening a folder has always analysed it.
+- While it renders, the progress is large, with the percentage in the window's title.
+
+### Fixed
+- The brightness and correction charts line up frame by frame, and their key no longer covers the curve.
+- The app follows a dark system theme everywhere; the chart and the check colours were made for a light one.
+
 ## [0.2.1] - 2026-12-25
 
 ### Changed
