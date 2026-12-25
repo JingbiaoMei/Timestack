@@ -66,7 +66,7 @@ Brightness values are mean luma on the 0–255 scale. The per-frame values are i
   "schema": "timelapse-studio/render",
   "schema_version": 1,
   "created": "2026-12-11T14:03:22+00:00",
-  "app": {"name": "Timelapse Studio", "version": "0.2.0"},
+  "app": {"name": "Timelapse Studio", "version": "0.2.1"},
   "video": {
     "file": "shoot.mp4", "codec": "h264", "width": 3840, "height": 2160,
     "fps": 29.97, "frame_rate": "30000/1001", "frames": 379, "duration_s": 12.646,

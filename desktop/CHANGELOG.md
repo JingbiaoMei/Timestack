@@ -3,7 +3,7 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/),
 and versions follow [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [0.2.1] - 2026-12-25
 
 ### Changed
 - Timelapse Studio now lives in the [Timestack repository](https://github.com/JingbiaoMei/Timestack), in `desktop/`. **Help → Project page**

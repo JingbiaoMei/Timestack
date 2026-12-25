@@ -24,8 +24,7 @@ Android.
 
 ## Download
 
-Get the latest version, [**0.2.0**](https://github.com/JingbiaoMei/TimelapseStudio/releases/tag/v0.2.0). (It was released from this app's former
-repository; newer versions will be on [Timestack's Releases page](https://github.com/JingbiaoMei/Timestack/releases).) No Python needed:
+Get the latest version, [**0.2.1**](https://github.com/JingbiaoMei/Timestack/releases/tag/desktop-v0.2.1). No Python needed:
 
 | System | Download | First start |
 |---|---|---|
@@ -48,10 +47,10 @@ On macOS it is inside the app: `/Applications/TimelapseStudio.app/Contents/MacOS
 
 ### Install with pip (any system with Python 3.10+)
 
-Not on PyPI yet. Install the wheel from the [release](https://github.com/JingbiaoMei/TimelapseStudio/releases/tag/v0.2.0):
+Not on PyPI yet. Install the wheel from the [release](https://github.com/JingbiaoMei/Timestack/releases/tag/desktop-v0.2.1):
 
 ```
-pipx install https://github.com/JingbiaoMei/TimelapseStudio/releases/download/v0.2.0/timelapse_studio-0.2.0-py3-none-any.whl
+pipx install https://github.com/JingbiaoMei/Timestack/releases/download/desktop-v0.2.1/timelapse_studio-0.2.1-py3-none-any.whl
 timelapse-studio                     # the app
 tlstudio --help                      # batch rendering, self-test
 ```
