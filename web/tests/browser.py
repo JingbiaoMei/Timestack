@@ -9,6 +9,7 @@ Needs Playwright, numpy and Pillow, and ffprobe for the videos.
 import argparse
 import functools
 import http.server
+import io
 import json
 import subprocess
 import tempfile
@@ -17,7 +18,7 @@ import time
 from pathlib import Path
 
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageCms
 from playwright.sync_api import sync_playwright
 
 ROOT = Path(__file__).resolve().parent.parent.parent
@@ -133,6 +134,38 @@ def main():
         run(page)
         info = probe(save(page, "#save-video"))
         check(int(info["nb_read_frames"]) == 16, f"plain time lapse: {info['nb_read_frames']} frames")
+        page.context.close()
+
+        # Photos in Adobe RGB, as cameras write them: no profile, only a mark in their details. The picture
+        # keeps their colours and gets a profile; the preview and the video are sRGB.
+        marked = Image.Exif()
+        marked.get_ifd(0x8769).update({0xA001: 0xFFFF, 0xA005: {1: "R03", 2: b"0100"}})
+        patches = {(120, 200, 100): (51, 201, 92), (200, 100, 50): (227, 100, 42), (128, 128, 128): (129, 129, 129)}
+        photo = Image.new("RGB", (640, 480))
+        for i, colour in enumerate(patches):
+            photo.paste(colour, (i * 200, 0, i * 200 + 240, 480))
+        for i in range(4):
+            photo.save(tmp / f"adobe_{i}.jpg", quality=98, subsampling=0, exif=marked)
+        page = browser.new_context(locale="en-GB", accept_downloads=True).new_page()
+        page.set_default_timeout(10_000)
+        page.add_init_script(f"localStorage.setItem('choices', {json.dumps(json.dumps({'make': 'both', 'kind': 'lighten', 'format': 'tiff', 'size': 1080, 'fps': 24, 'plain': False}))})")
+        page.goto(url)
+        page.set_input_files("#pick-photos", [str(tmp / f"adobe_{i}.jpg") for i in range(4)])
+        page.wait_for_selector("#go:not([disabled])")
+        run(page)
+        tiff, video = Image.open(save(page, "#save-picture")), save(page, "#save-video")
+        profile = tiff.info.get("icc_profile")
+        name = ImageCms.getProfileDescription(ImageCms.ImageCmsProfile(io.BytesIO(profile))).strip() if profile else None
+        shown = page.evaluate("[100, 320, 540].map((x) => { const c = document.querySelector('#preview'); return [...c.getContext('2d').getImageData(x * c.width / 640, c.height / 2, 1, 1).data].slice(0, 3); })")
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(video), "-frames:v", "1", str(last)], check=True)
+        seen = {"the preview": shown, "the video": [Image.open(last).convert("RGB").getpixel((x, 240)) for x in (100, 320, 540)]}
+        if profile:
+            turned = ImageCms.profileToProfile(tiff.convert("RGB"), ImageCms.ImageCmsProfile(io.BytesIO(profile)), ImageCms.createProfile("sRGB"), renderingIntent=1)
+            seen["the picture"] = [turned.getpixel((x, 240)) for x in (100, 320, 540)]
+        check(profile is not None and "Adobe RGB" in name, f"Adobe RGB: the picture's profile is {name}")
+        for what, colours in seen.items():
+            worst = max(abs(a - b) for got, want in zip(colours, patches.values()) for a, b in zip(got, want))
+            check(worst <= 6, f"Adobe RGB: {what} has the right colours (within {worst}): {colours}")
         page.context.close()
 
         # A photo of another size, and a file that only claims to be a photo, are skipped and listed.

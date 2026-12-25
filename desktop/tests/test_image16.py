@@ -5,8 +5,7 @@ from PIL import Image, ImageCms
 
 from timelapse_studio import engine as E
 from timelapse_studio import image16 as I
-
-from .iccprofile import adobe_rgb
+from timelapse_studio.iccprofile import adobe_rgb
 
 WRITERS = {".tif": I.write_tiff16, ".png": I.write_png16}
 

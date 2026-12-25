@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.0.2 - 2026-12-25
+
+For Android, and in the browser at the same time.
+
+- Videos made from photos in Display P3 (many phones) or Adobe RGB show the photos' colours, instead of
+  slightly duller ones.
+- Adobe RGB photos straight from a camera, which often carry no colour profile but only a mark in their
+  details, are recognised, for pictures and videos.
+- In the browser, the picture shown while stacking has the right colours for such photos too, and videos of
+  trails building up finish sooner.
+
+Ordinary (sRGB) photos come out as before.
+
 ## 1.0.1 - 2026-12-24
 
 For Android. It installs over 1.0.0 and keeps the app's list.

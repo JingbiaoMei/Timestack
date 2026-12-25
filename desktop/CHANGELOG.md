@@ -9,6 +9,11 @@ and versions follow [Semantic Versioning](https://semver.org/).
 - Timelapse Studio now lives in the [Timestack repository](https://github.com/JingbiaoMei/Timestack), in `desktop/`. **Help → Project page**
   opens it there.
 
+### Fixed
+- **Adobe RGB photos straight from a camera** often carry no colour profile, only a mark in their EXIF. They
+  were treated as sRGB (with a warning), so their videos looked muted. They are now converted like photos
+  with an embedded profile. Folders of such photos are measured again the first time they are opened.
+
 ## [0.2.0] - 2026-12-11
 
 ### Added

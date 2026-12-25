@@ -29,7 +29,8 @@ Correction
 
 Colour
     Frames with an embedded non-sRGB ICC profile (Adobe RGB, Display P3, ...) are converted to
-    sRGB when decoded, because the video is tagged BT.709 (same primaries as sRGB).
+    sRGB when decoded, because the video is tagged BT.709 (same primaries as sRGB). Many cameras
+    write Adobe RGB photos with no profile, only a mark in the EXIF: those count as Adobe RGB too.
 
 16-bit frames
     16-bit TIFF / PNG frames are decoded by ffmpeg at full precision (see image16.py), measured and
@@ -62,6 +63,7 @@ from scipy.linalg import solveh_banded
 
 from . import image16
 from ._version import __version__ as VERSION
+from .iccprofile import adobe_rgb
 from .paths import user_data_dir
 
 ImageFile.LOAD_TRUNCATED_IMAGES = False  # never silently fill a short read with grey (see _decode_rgb)
@@ -73,7 +75,8 @@ THUMB_WIDTH = 640
 GAMMA = 2.2
 ANCHOR_WEIGHT = 1e5
 LEVELS = np.arange(256, dtype=np.float64)
-CACHE_VERSION = 3          # 2: non-sRGB frames measured after conversion to sRGB; 3: 16-bit frames at 16 bits
+CACHE_VERSION = 4          # 2: non-sRGB frames measured after conversion to sRGB; 3: 16-bit frames at 16 bits;
+                           # 4: frames only marked as Adobe RGB in their EXIF converted too
 
 Progress = Optional[Callable[[int, int, str], None]]
 
@@ -111,7 +114,8 @@ class Frame:
     taken: str = ""
     error: str = ""
     icc: str = ""                    # description of the embedded ICC profile ("" = none)
-    colorspace_unknown: bool = False  # no profile and EXIF colour space "uncalibrated" (camera Adobe RGB)
+    marked_adobe: bool = False       # no profile, but the EXIF says Adobe RGB (`icc` then names it)
+    colorspace_unknown: bool = False  # no profile and EXIF colour space "uncalibrated"
     bits: int = 8                    # bits per channel; 16-bit TIFF / PNG take the full-precision path
     gray: bool = False               # single channel (greyscale)
     precise: bool = True             # 16-bit only: its colour profile can be converted in float
@@ -147,6 +151,22 @@ def icc_description(data: bytes | None) -> str:
             d = d or "unnamed profile"
             _ICC_DESC[data] = d
         return d
+
+
+def _marked_adobe_rgb(im: Image.Image) -> bool:
+    """Does this JPEG say in its EXIF that it is Adobe RGB? The DCF standard's interoperability index
+    "R03", which cameras write instead of embedding a profile."""
+    if im.format not in ("JPEG", "MPO") or im.info.get("icc_profile"):
+        return False
+    try:
+        return str(im.getexif().get_ifd(0xA005).get(1, "")).rstrip("\0 ") == "R03"
+    except Exception:
+        return False
+
+
+def photo_profile(im: Image.Image) -> bytes | None:
+    """The ICC profile of an opened image's colours (None = none given, so treated as sRGB)."""
+    return im.info.get("icc_profile") or (adobe_rgb() if _marked_adobe_rgb(im) else None)
 
 
 def is_srgb(desc: str) -> bool:
@@ -229,7 +249,8 @@ def _read_header(p: Path) -> Frame:
             if o in (5, 6, 7, 8) and not auto:
                 w, h = h, w
             f.width, f.height, f.orientation, f.pil_oriented = w, h, o, auto
-            f.icc = icc_description(im.info.get("icc_profile"))
+            f.marked_adobe = _marked_adobe_rgb(im)
+            f.icc = icc_description(photo_profile(im))
             if f.bits > 8 and f.icc and not is_srgb(f.icc):
                 f.precise = image16.parse_matrix_trc(im.info.get("icc_profile")) is not None
             try:
@@ -353,7 +374,7 @@ def run_checks(frames: list[Frame], ratio_label: str = "16:9", tol: float = 0.00
         elif unknown:
             out.append(Check("Colour profile", "warn",
                              f"{unknown} frame(s) have no colour profile and an 'uncalibrated' colour space "
-                             f"(often in-camera Adobe RGB) - treated as sRGB, colours may look muted"))
+                             f"- treated as sRGB, colours may look muted"))
         else:
             out.append(Check("Colour profile", "pass",
                              "sRGB" if any(profiles) else "No embedded profile - treated as sRGB"))
@@ -440,7 +461,7 @@ def _decode_rgb(path: str, draft=None, retries: int = 4, to_srgb: bool = True) -
             with Image.open(io.BytesIO(data)) as im:
                 if draft is not None:
                     im.draft("RGB", draft(im.size))
-                icc = im.info.get("icc_profile") if to_srgb else None
+                icc = photo_profile(im) if to_srgb else None
                 rgb = im.convert("RGB")
             break
         except (OSError, SyntaxError, ValueError) as e:
@@ -670,8 +691,10 @@ def _cache_current(ver: int, f: Frame) -> bool:
     """Is a cached measurement from cache version `ver` still right for this frame?"""
     if ver >= CACHE_VERSION:
         return True
+    if f.marked_adobe:
+        return False                       # before v4, these were measured unconverted
     if f.bits > 8:
-        return False                       # before v3, 16-bit frames were measured at 8 bits
+        return ver >= 3                    # before v3, 16-bit frames were measured at 8 bits
     return ver >= 2 or is_srgb(f.icc)      # before v2, non-sRGB frames were measured unconverted
 
 

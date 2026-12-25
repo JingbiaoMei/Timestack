@@ -87,7 +87,10 @@ const handlers = {
     }
     if (video) {
       try {
-        for (let i = 0; i < holdFrames(); i++) await videoFrame();
+        // The same frame each time, so it is made once.
+        const hold = holdFrames();
+        if (hold) engine.call('video_frame', 0);
+        for (let i = 0; i < hold; i++) await video.add(engine.output());
         result.video = await video.finish();
         result.videoInfo = { width: video.width, height: video.height, seconds: video.count / job.video.fps, smaller: video.smaller };
       } catch (e) {

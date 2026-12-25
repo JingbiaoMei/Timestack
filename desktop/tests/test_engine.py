@@ -2,8 +2,8 @@ import numpy as np
 import pytest
 from PIL import Image
 
-from tests.iccprofile import adobe_rgb
 from timelapse_studio import engine as E
+from timelapse_studio.iccprofile import adobe_rgb
 
 
 def _save(path, size=(320, 180), value=120, **kw):
@@ -59,6 +59,31 @@ def test_adobe_rgb_is_converted_to_srgb(tmp_path):
     assert np.ptp(grey) <= 2 and abs(int(grey[0]) - 128) <= 3
     chk = {c.name: c for c in E.run_checks([fa, fb], "16:9")}["Colour profile"]
     assert chk.status == "warn" and "Adobe RGB" in chk.message
+
+
+def _adobe_marked(index="R03"):
+    """The EXIF of a camera's Adobe RGB JPEG, which carries no profile."""
+    ex = Image.Exif()
+    ex.get_ifd(0x8769).update({0xA001: 0xFFFF, 0xA005: {1: index, 2: b"0100"}})
+    return ex
+
+
+def test_adobe_rgb_marked_only_in_exif_is_converted_too(tmp_path):
+    img = Image.new("RGB", (160, 90), (120, 200, 100))
+    img.save(tmp_path / "1.jpg", quality=98, icc_profile=adobe_rgb())
+    img.save(tmp_path / "2.jpg", quality=98, exif=_adobe_marked())
+    img.save(tmp_path / "3.jpg", quality=98, exif=_adobe_marked("R98"))     # sRGB
+    tagged, marked, plain = E.scan_folder(tmp_path)
+    assert marked.marked_adobe and marked.icc == tagged.icc and not marked.colorspace_unknown
+    assert not tagged.marked_adobe and not plain.marked_adobe and plain.icc == ""
+    a, b, c = (np.asarray(E._decode_rgb(f.path), np.int16)[45, 80] for f in (tagged, marked, plain))
+    assert np.array_equal(a, b) and np.abs(b - (51, 201, 92)).max() <= 3
+    assert np.abs(c - (120, 200, 100)).max() <= 2
+    chk = {c.name: c for c in E.run_checks([marked], "16:9")}["Colour profile"]
+    assert chk.status == "warn" and "Adobe RGB (1998) - converted" in chk.message
+    # Measured before this was known, they are measured again; other frames are not.
+    assert [E._cache_current(3, f) for f in (tagged, marked, plain)] == [True, False, True]
+    assert E._cache_current(E.CACHE_VERSION, marked)
 
 
 def test_srgb_profile_is_left_alone(tmp_path):

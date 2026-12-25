@@ -3,11 +3,13 @@
 //! made from the photo itself, for a plain time lapse beside the stack.
 //!
 //! The stack is scaled down from full resolution each time (not stacked at video size), so trails stay
-//! as bright and thin as in the finished picture.
+//! as bright and thin as in the finished picture. A video carries no colour profile, so photos in other
+//! colours than sRGB, such as Display P3, are converted.
 
 use rayon::prelude::*;
 
 use crate::image::Rgb;
+use crate::profile::ToSrgb;
 
 /// What a video frame can be made from: a stack so far, or a photo as it is.
 pub trait Levels: Sync {
@@ -98,6 +100,8 @@ pub struct FrameMaker {
     rows: Vec<Taps>,
     /// The source columns the video uses.
     x_range: (usize, usize),
+    /// From the photos' colours to sRGB, whose colours are those of BT.709.
+    to_srgb: Option<ToSrgb>,
 }
 
 impl FrameMaker {
@@ -112,7 +116,13 @@ impl FrameMaker {
         let cols = taps(src_w, (sw - cw) / 2.0, cw, out_w);
         let rows = taps(src_h, (sh - ch) / 2.0, ch, out_h);
         let x_range = (cols[0].first, cols.last().map(|t| t.first + t.weights.len()).unwrap_or(src_w));
-        Ok(FrameMaker { src: (src_w, src_h), out: (out_w, out_h), cols, rows, x_range })
+        Ok(FrameMaker { src: (src_w, src_h), out: (out_w, out_h), cols, rows, x_range, to_srgb: None })
+    }
+
+    /// For photos with this colour profile (ICC; `None` is sRGB).
+    pub fn with_profile(mut self, profile: Option<&[u8]>) -> FrameMaker {
+        self.to_srgb = profile.and_then(ToSrgb::new);
+        self
     }
 
     pub fn size(&self) -> (usize, usize) {
@@ -155,6 +165,9 @@ impl FrameMaker {
                                 }
                             }
                             out[j * 3..j * 3 + 3].copy_from_slice(&sum);
+                        }
+                        if let Some(to_srgb) = &self.to_srgb {
+                            to_srgb.apply(out);
                         }
                     }
                     to_yuv(rgb, w, y_rows, u_row, v_row);
@@ -243,6 +256,21 @@ mod tests {
         let white = Rgb { width: 2, height: 2, data: vec![255; 12] };
         let f = FrameMaker::new(2, 2, 2, 2).unwrap().frame(&stack_of(Mode::Lighten, &[white])).unwrap();
         assert_eq!((f.y[0], f.u[0], f.v[0]), (235, 128, 128));
+    }
+
+    #[test]
+    fn other_colours_become_srgb() {
+        let frame = |colour: [u8; 3], profile: Option<&[u8]>| {
+            let photo = Rgb { width: 2, height: 2, data: colour.repeat(4) };
+            let f = FrameMaker::new(2, 2, 2, 2).unwrap().with_profile(profile).frame(&photo).unwrap();
+            (f.y[0], f.u[0], f.v[0])
+        };
+        let p3 = crate::profile::display_p3();
+        // This P3 green is sRGB's (89, 203, 85): more vivid than the same numbers in sRGB.
+        assert_eq!(frame([120, 200, 100], Some(&p3)), frame([89, 203, 85], None));
+        assert_ne!(frame([120, 200, 100], Some(&p3)), frame([120, 200, 100], None));
+        assert_eq!(frame([255; 3], Some(&p3)), (235, 128, 128));
+        assert_eq!(frame([120, 200, 100], Some(b"not a profile")), frame([120, 200, 100], None));
     }
 
     #[test]

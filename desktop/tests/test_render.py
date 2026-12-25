@@ -6,6 +6,7 @@ import pytest
 from PIL import Image
 
 from timelapse_studio import engine as E
+from timelapse_studio.iccprofile import adobe_rgb, rgb_profile
 
 
 def _luma(path, w, h):
@@ -38,6 +39,33 @@ def test_render_matches_prediction(analysed, tmp_path, codec, tol, pix):
     assert pix in _probe(res.path)
     assert (tmp_path / "v_brightness.csv").exists()
     assert not E.partial_path(res.path).exists()
+
+
+def test_video_of_photos_in_other_colours(tmp_path):
+    """Display P3 and Adobe RGB photos give the same video as sRGB photos of the same colours."""
+    marked = Image.Exif()                                               # as cameras write Adobe RGB
+    marked.get_ifd(0x8769).update({0xA001: 0xFFFF, 0xA005: {1: "R03", 2: b"0100"}})
+    p3 = rgb_profile("Display P3", (0.51512, 0.2412, -0.00105), (0.29198, 0.69225, 0.04189), (0.1571, 0.06657, 0.78407))
+    seen = {}
+    for name, colour, tags in [("p3", (120, 200, 100), {"icc_profile": p3}),
+                               ("adobe", (120, 200, 100), {"icc_profile": adobe_rgb()}),
+                               ("marked", (120, 200, 100), {"exif": marked}),
+                               ("srgb", (120, 200, 100), {})]:
+        folder = tmp_path / name
+        folder.mkdir()
+        for i in range(8):
+            Image.new("RGB", (320, 180), colour).save(folder / f"{i}.jpg", quality=98, **tags)
+        an = E.analyze(folder, E.scan_folder(folder))
+        try:
+            out = E.OutputParams(path=str(tmp_path / f"{name}.mp4"), width=320, height=180, crf=12)
+            res = E.render(an, E.fit_target(an.means, E.CurveParams(), an.hist), out)
+        finally:
+            an.close()
+        raw = subprocess.run([E.ffmpeg_exe(), "-v", "error", "-i", str(res.path), "-vf", "scale=in_color_matrix=bt709",
+                              "-f", "rawvideo", "-pix_fmt", "rgb24", "-"], capture_output=True, check=True).stdout
+        seen[name] = np.frombuffer(raw, np.uint8).reshape(-1, 180, 320, 3)[4, 80:100, 150:170].mean(axis=(0, 1))
+    for name, expected in [("p3", (89, 203, 85)), ("adobe", (51, 201, 92)), ("marked", (51, 201, 92)), ("srgb", (120, 200, 100))]:
+        assert np.abs(seen[name] - expected).max() < 5, (name, seen)
 
 
 def test_unreadable_frame_is_replaced(analysed, tmp_path):

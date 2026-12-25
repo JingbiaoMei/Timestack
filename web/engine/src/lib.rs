@@ -14,6 +14,7 @@ use timestack_core::decode::decode_jpeg;
 use timestack_core::image::Rgb;
 use timestack_core::metadata;
 use timestack_core::output::{encode_jpeg, tiff16_to};
+use timestack_core::profile::ToSrgb;
 use timestack_core::stack::{Mode, Noise, Stacker, compare_strip};
 use timestack_core::video::{self, FrameMaker};
 
@@ -24,6 +25,8 @@ struct State {
     frame: Option<Rgb<u8>>,
     /// The first photo's file, for the details its result carries over.
     first: Vec<u8>,
+    /// From the photos' colours to sRGB, for the page's canvas; `None` if they are sRGB.
+    to_srgb: Option<ToSrgb>,
     video: Option<FrameMaker>,
     out: Vec<u8>,
     out_size: (usize, usize),
@@ -174,7 +177,8 @@ pub unsafe extern "C" fn stack_first(ptr: *mut u8, len: usize) -> u32 {
     let file = unsafe { taken(ptr, len) };
     STATE.with_borrow_mut(|s| {
         if let Some(stacker) = &mut s.stacker {
-            stacker.profile = metadata::icc_profile(&file);
+            stacker.profile = metadata::photo_profile(&file);
+            s.to_srgb = stacker.profile.as_deref().and_then(ToSrgb::new);
         }
         s.first = file;
         metadata::orientation(&s.first) as u32
@@ -236,22 +240,16 @@ pub unsafe extern "C" fn stack_finish_rows(ptr: *mut u8, len: usize) -> u32 {
 }
 
 /// The output is a small copy of the stack so far, at most `max_side` pixels on its longer side: RGBA,
-/// in the photos' own colours.
+/// in sRGB.
 #[unsafe(no_mangle)]
 pub extern "C" fn stack_preview(max_side: usize) -> u32 {
     run(|s| {
-        let image = s.stacker.as_ref().and_then(|st| st.preview(max_side)).ok_or("nothing stacked yet")?;
+        let mut image = s.stacker.as_ref().and_then(|st| st.preview(max_side)).ok_or("nothing stacked yet")?;
+        if let Some(to_srgb) = &s.to_srgb {
+            to_srgb.apply_to_u8(&mut image.data);
+        }
         s.out_size = (image.width, image.height);
         s.out = image.data.chunks_exact(3).flat_map(|p| [p[0], p[1], p[2], 255]).collect();
-        Ok(())
-    })
-}
-
-/// The output is the photos' colour profile (ICC), empty for sRGB.
-#[unsafe(no_mangle)]
-pub extern "C" fn stack_profile() -> u32 {
-    run(|s| {
-        s.out = s.stacker.as_ref().and_then(|st| st.profile.clone()).unwrap_or_default();
         Ok(())
     })
 }
@@ -292,8 +290,9 @@ pub extern "C" fn video_size(width: usize, height: usize, short_side: usize) -> 
 #[unsafe(no_mangle)]
 pub extern "C" fn video_start(width: usize, height: usize) -> u32 {
     run(|s| {
-        let (w, h) = s.stacker.as_ref().and_then(|st| st.size()).ok_or("no photo yet")?;
-        s.video = Some(FrameMaker::new(w, h, width, height)?);
+        let stacker = s.stacker.as_ref().ok_or("no stack")?;
+        let (w, h) = stacker.size().ok_or("no photo yet")?;
+        s.video = Some(FrameMaker::new(w, h, width, height)?.with_profile(stacker.profile.as_deref()));
         Ok(())
     })
 }
@@ -318,6 +317,7 @@ pub extern "C" fn video_frame(plain: u32) -> u32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use timestack_core::profile::adobe_rgb;
 
     fn hand_over(bytes: &[u8]) -> (*mut u8, usize) {
         let ptr = alloc(bytes.len());
@@ -335,7 +335,12 @@ mod tests {
     }
 
     fn photo(level: u8) -> Vec<u8> {
-        encode_jpeg(&Rgb { width: 64, height: 48, data: vec![level; 64 * 48 * 3] }, 95, Some(&[7; 300]), None).unwrap()
+        encode_jpeg(&Rgb { width: 64, height: 48, data: vec![level; 64 * 48 * 3] }, 95, None, None).unwrap()
+    }
+
+    /// The same green, as an Adobe RGB photo has it.
+    fn green() -> Vec<u8> {
+        encode_jpeg(&Rgb { width: 64, height: 48, data: [120, 200, 100].repeat(64 * 48) }, 95, Some(&adobe_rgb()), None).unwrap()
     }
 
     /// Decodes and adds a photo, as the page does (there, in two workers).
@@ -380,7 +385,7 @@ mod tests {
             let (ptr, len) = hand_over(b"a stack of 3 photos");
             assert_eq!(unsafe { stack_save(95, ptr, len) }, 1, "{}", error());
             let file = output();
-            assert_eq!(metadata::icc_profile(&file).unwrap(), [7; 300]);
+            assert_eq!(metadata::icc_profile(&file), None);
             let back = decode_jpeg(&file).unwrap();
             assert!(back.data.iter().all(|&v| (v as i32 - level).abs() <= 1), "{mode}: {}", back.data[0]);
             assert_eq!(stack_preview(32), 1);
@@ -404,6 +409,30 @@ mod tests {
         assert_eq!(video_frame(1), 1);
         assert!(output()[0] < bright[0], "the plain frame shows the last photo");
         assert_eq!(video_size(10, 10, 1080), 0);
+    }
+
+    #[test]
+    fn other_colours_are_kept_or_converted() {
+        assert_eq!(start("lighten"), 1);
+        assert_eq!(add(&green()), 1);
+        let (ptr, len) = hand_over(&green());
+        assert_eq!(unsafe { stack_first(ptr, len) }, 1);
+        // The picture keeps them, with their profile...
+        assert_eq!(unsafe { stack_save(95, std::ptr::null_mut(), 0) }, 1);
+        assert_eq!(metadata::icc_profile(&output()).unwrap(), adobe_rgb());
+        assert!((decode_jpeg(&output()).unwrap().data[0] as i32 - 120).abs() <= 2);
+        // ...and what the page shows and the video are sRGB: (51, 201, 92), says LittleCMS.
+        assert_eq!(stack_preview(32), 1);
+        let shown = output();
+        assert!(shown[..4].iter().zip([51, 201, 92, 255]).all(|(&a, b)| (a as i32 - b).abs() <= 6), "{:?}", &shown[..4]);
+        assert_eq!(video_start(64, 48), 1);
+        for plain in [0, 1] {
+            assert_eq!(video_frame(plain), 1);
+            let frame = output();
+            let (y, u, v) = (frame[0] as f32 - 16.0, frame[64 * 48] as f32 - 128.0, frame[64 * 48 * 5 / 4] as f32 - 128.0);
+            let red = y * 1.164 + v * 1.793;
+            assert!((red - 51.0).abs() < 8.0, "red {red} from {y} {u} {v}");
+        }
     }
 
     #[test]

@@ -195,7 +195,7 @@ impl Y4m {
     fn create(path: &Path, s: &Stacker, short_side: usize, fps: u32) -> Result<Y4m, String> {
         let (w, h) = s.size().ok_or("nothing stacked")?;
         let (vw, vh) = video_size(w, h, short_side).ok_or(format!("{w}x{h} is too small for a video"))?;
-        let maker = FrameMaker::new(w, h, vw, vh)?;
+        let maker = FrameMaker::new(w, h, vw, vh)?.with_profile(s.profile.as_deref());
         let mut out = BufWriter::with_capacity(1 << 22, File::create(path).map_err(|e| format!("{}: {e}", path.display()))?);
         writeln!(out, "YUV4MPEG2 W{vw} H{vh} F{fps}:1 Ip A1:1 C420jpeg XCOLORRANGE=LIMITED").map_err(|e| e.to_string())?;
         Ok(Y4m { out, maker, frames: 0 })

@@ -23,7 +23,7 @@ use crate::blend;
 use crate::decode::decode_jpeg;
 use crate::framestore::{self, FrameStore};
 use crate::image::Rgb;
-use crate::metadata::icc_profile;
+use crate::metadata::photo_profile;
 use crate::video::Levels;
 
 pub use crate::integrate::{MAX_FRAMES, Noise};
@@ -220,7 +220,7 @@ impl Stacker {
     fn add_from(&mut self, frame: &Rgb<u8>, jpeg: &[u8]) -> Result<(), String> {
         self.add(frame)?;
         if self.frames == 1 {
-            self.profile = icc_profile(jpeg);
+            self.profile = photo_profile(jpeg);
         }
         Ok(())
     }
@@ -750,7 +750,7 @@ mod tests {
             let img = Rgb { width: 32, height: 24, data: vec![level; 32 * 24 * 3] };
             crate::output::encode_jpeg(&img, 95, profile, None).unwrap()
         };
-        let p3: Vec<u8> = (0..500).map(|i| (i % 251) as u8).collect();
+        let p3 = crate::profile::display_p3();
         let path = std::env::temp_dir().join(format!("timestack-profile-{}.ckpt", std::process::id()));
         // The first photo that can be read counts, whatever comes before and after it.
         let files = [b"not a photo".to_vec(), photo(10, Some(&p3)), photo(20, None), photo(30, None)];

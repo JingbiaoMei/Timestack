@@ -8,7 +8,7 @@ How Timelapse Studio measures, fits and corrects brightness. Written to be reusa
 - Decode each JPEG at **1/8 scale** with `im.draft("RGB", size // 8)`, convert to L, take the 256-bin luma
   histogram. The mean brightness is `hist @ arange(256)`. 400 × 51 MP frames take about 30 s.
 - **Do not use `draft("L")`.** Decoding straight to luma through the JPEG draft path gave wrong values.
-- Frames with an embedded non-sRGB ICC profile are converted to sRGB first (Little CMS, relative
+- Frames with an embedded non-sRGB ICC profile, or marked as Adobe RGB in their EXIF only, are converted to sRGB first (Little CMS, relative
   colorimetric + black-point compensation). Measurement and output then match the BT.709 video.
 - **16-bit TIFF / PNG** (0.2.0+): Pillow would keep only the high byte, so these frames are decoded by
   ffmpeg at full precision, area-downscaled to 1/8 in the same call, converted to sRGB in floating point

@@ -16,7 +16,7 @@ command line.
 - **Output:** a video (H.264 / H.265 MP4, or ProRes 422 HQ MOV for further editing), plus the brightness
   chart (.png) and per-frame data (.csv).
 - **Checks before processing:** unreadable or truncated files, aspect ratio, mixed resolutions, gaps in the
-  numbering, colour profile (Adobe RGB / Display P3 frames are converted to sRGB).
+  numbering, colour profile (Adobe RGB / Display P3 frames are converted to sRGB, also camera files that only say Adobe RGB in their EXIF).
 - **Runs on** Windows, macOS and Linux.
 
 Part of the [Timestack](../README.md) family, which makes star trails and other stacks in the browser and on

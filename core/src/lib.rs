@@ -28,6 +28,7 @@ pub mod metadata;
 #[cfg(feature = "raw")]
 pub mod nightscape;
 pub mod output;
+pub mod profile;
 pub mod stack;
 pub mod stars;
 pub mod video;

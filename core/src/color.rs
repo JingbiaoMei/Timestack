@@ -4,14 +4,14 @@ use rayon::prelude::*;
 
 use crate::image::Rgb;
 
-type Matrix = [[f32; 3]; 3];
+pub(crate) type Matrix = [[f32; 3]; 3];
 
 const IDENTITY: Matrix = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
 
 /// Linear sRGB (D65) to CIE XYZ.
 const SRGB_TO_XYZ: Matrix = [[0.4124564, 0.3575761, 0.1804375], [0.2126729, 0.7151522, 0.0721750], [0.0193339, 0.1191920, 0.9503041]];
 
-fn mul(a: &Matrix, b: &Matrix) -> Matrix {
+pub(crate) fn mul(a: &Matrix, b: &Matrix) -> Matrix {
     let mut out = [[0.0; 3]; 3];
     for r in 0..3 {
         for c in 0..3 {
@@ -21,7 +21,7 @@ fn mul(a: &Matrix, b: &Matrix) -> Matrix {
     out
 }
 
-fn invert(m: &Matrix) -> Option<Matrix> {
+pub(crate) fn invert(m: &Matrix) -> Option<Matrix> {
     let det = m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1]) - m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0])
         + m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0]);
     if det.abs() < 1e-9 {
@@ -73,7 +73,7 @@ impl Look {
     }
 }
 
-fn srgb_curve(v: f32) -> f32 {
+pub(crate) fn srgb_curve(v: f32) -> f32 {
     if v <= 0.003_130_8 { 12.92 * v } else { 1.055 * v.powf(1.0 / 2.4) - 0.055 }
 }
 

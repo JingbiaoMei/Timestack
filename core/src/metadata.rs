@@ -1,6 +1,8 @@
 //! What a JPEG says about itself besides its pixels: its colour profile, and the photo's details
 //! (EXIF), to carry over from the first photo of a stack to the result.
 
+use crate::profile::adobe_rgb;
+
 /// The payloads of a JPEG's segments before the picture data: (marker, payload).
 fn segments(jpeg: &[u8]) -> impl Iterator<Item = (u8, &[u8])> {
     let mut at = if jpeg.starts_with(&[0xFF, 0xD8]) { 2 } else { usize::MAX };
@@ -37,6 +39,23 @@ pub fn icc_profile(jpeg: &[u8]) -> Option<Vec<u8>> {
     parts.sort_by_key(|p| p.0);
     let whole = !parts.is_empty() && parts.iter().enumerate().all(|(i, p)| p.0 as usize == i + 1 && p.1 as usize == parts.len());
     whole.then(|| parts.iter().flat_map(|p| p.2).copied().collect())
+}
+
+/// The profile of a photo's colours (ICC), as far as the photo tells; `None` is sRGB. Many cameras give
+/// photos in Adobe RGB no profile, only a mark in their details ("R03", from the DCF standard). A
+/// profile that is not for RGB, as black and white photos may have, does not fit the decoded pixels.
+pub fn photo_profile(jpeg: &[u8]) -> Option<Vec<u8>> {
+    match icc_profile(jpeg) {
+        Some(profile) => (profile.get(16..20) == Some(b"RGB ")).then_some(profile),
+        None => marked_adobe_rgb(jpeg).then(adobe_rgb),
+    }
+}
+
+fn marked_adobe_rgb(jpeg: &[u8]) -> bool {
+    Exif::of(jpeg).is_some_and(|exif| {
+        let photo = exif.sub(&exif.main(), 0x8769);
+        exif.sub(&photo, 0xA005).iter().any(|e| e.tag == 1 && e.value.starts_with(b"R03"))
+    })
 }
 
 /// An EXIF block: a small TIFF file in either byte order.
@@ -245,6 +264,36 @@ mod tests {
         assert_eq!(icc_profile(b"not a jpeg"), None);
     }
 
+    /// A block that says which of the DCF standard's colours the photo is in: "R98" (sRGB) or "R03".
+    fn colours_block(big: bool, mark: &[u8; 4]) -> Vec<u8> {
+        let s = |v: u16| if big { v.to_be_bytes() } else { v.to_le_bytes() }.to_vec();
+        let l = |v: u32| if big { v.to_be_bytes() } else { v.to_le_bytes() }.to_vec();
+        // Each directory has one entry: 18 bytes, from 8.
+        let directory = |t: u16, k: u16, c: u32, v: Vec<u8>| [s(1), s(t), s(k), l(c), v, l(0)].concat();
+        let start = [if big { b"MM".to_vec() } else { b"II".to_vec() }, s(42), l(8)].concat();
+        [start, directory(0x8769, 4, 1, l(26)), directory(0xA005, 4, 1, l(44)), directory(1, 2, 4, mark.to_vec())].concat()
+    }
+
+    #[test]
+    fn the_photos_own_colours() {
+        let p3 = crate::profile::display_p3();
+        assert_eq!(photo_profile(&jpeg(&[icc_part(1, 1, &p3)])).unwrap(), p3);
+        for big in [false, true] {
+            // Adobe RGB without a profile, as cameras write it.
+            assert_eq!(photo_profile(&with_exif(&colours_block(big, b"R03\0"))).unwrap(), adobe_rgb());
+            assert_eq!(photo_profile(&with_exif(&colours_block(big, b"R98\0"))), None);
+            // A profile counts for more than the mark.
+            let both = jpeg(&[(0xE1, [b"Exif\0\0".to_vec(), colours_block(big, b"R03\0")].concat()), icc_part(1, 1, &p3)]);
+            assert_eq!(photo_profile(&both).unwrap(), p3);
+        }
+        assert_eq!(photo_profile(&with_exif(&photo_block(true))), None);
+        assert_eq!(photo_profile(&jpeg(&[])), None);
+        // Black and white, with a profile for grey: the pixels are RGB once decoded.
+        let mut grey = p3.clone();
+        grey[16..20].copy_from_slice(b"GRAY");
+        assert_eq!(photo_profile(&jpeg(&[icc_part(1, 1, &grey)])), None);
+    }
+
     /// A photo's block in one byte order: a camera, orientation 6, a thumbnail directory, exposure
     /// time, a maker's note, and a place.
     fn photo_block(big: bool) -> Vec<u8> {
@@ -309,7 +358,11 @@ mod tests {
         let whole = with_exif(&photo_block(true));
         for cut in 0..whole.len() {
             let _ = stack_exif(&whole[..cut], "x", "y");
-            let _ = icc_profile(&whole[..cut]);
+            let _ = photo_profile(&whole[..cut]);
+        }
+        let marked = with_exif(&colours_block(true, b"R03\0"));
+        for cut in 0..marked.len() - 4 {
+            assert_eq!(photo_profile(&marked[..cut]), None);
         }
         let mut wild = photo_block(false);
         for i in 8..wild.len() {

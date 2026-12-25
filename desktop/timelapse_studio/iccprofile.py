@@ -1,5 +1,7 @@
-"""Build small ICC v2 RGB matrix/TRC profiles in memory (so tests need no profile files)."""
+"""Small ICC v2 RGB matrix/TRC profiles, built in memory: Adobe RGB for photos that carry no profile
+and only say so in their EXIF, and others for the tests."""
 import struct
+from functools import lru_cache
 
 
 def _s15(v):
@@ -41,6 +43,7 @@ def rgb_profile(desc, r, g, b, gamma=563 / 256, wp=(0.9642, 1.0, 0.8249)) -> byt
     return header + table + body
 
 
+@lru_cache(maxsize=1)
 def adobe_rgb() -> bytes:
     # Adobe RGB (1998) colorants, chromatically adapted to D50
     return rgb_profile("Adobe RGB (1998)", (0.60974, 0.31111, 0.01947), (0.20528, 0.62567, 0.06087),

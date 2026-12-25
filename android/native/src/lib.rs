@@ -539,6 +539,7 @@ pub unsafe extern "system" fn Java_io_github_jingbiaomei_timestack_Native_stackV
         };
         match FrameMaker::new(w, h, width.max(0) as usize, height.max(0) as usize) {
             Ok(maker) => {
+                let maker = maker.with_profile(job.stacker.profile.as_deref());
                 let mut video = Video { maker, plain, waiting: VecDeque::new(), last: None };
                 video.push(&job.stacker);
                 job.video = Some(video);
