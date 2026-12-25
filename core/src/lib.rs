@@ -3,7 +3,8 @@
 //! It has no platform code. The Android app calls it through the `timestack-jni` crate, and desktop
 //! tools can use it directly. [`stack`] makes star trails, comet trails, means, darkest values and
 //! scenes without their passers-by, [`output`] saves them and [`video`] turns the stack into video
-//! frames as it grows; `cargo run --release --example stack` runs them on a desktop. For nightscapes (v2), [`develop`] turns raw files into linear RGB,
+//! frames as it grows; `cargo run --release --example stack` runs them on a desktop. [`register`] lines up
+//! handheld photos and tells which cannot be (`--example lineup`). For nightscapes (v2), [`develop`] turns raw files into linear RGB,
 //! [`stars`] finds stars, [`align`] matches them between frames, [`nightscape`] stacks the sky and
 //! the ground in strips and [`color`] makes the result sRGB; `--example nightscape` runs them. The
 //! [`bench`] module holds the timings the step 0 test app runs on a phone (`--example bench`).
@@ -29,6 +30,7 @@ pub mod metadata;
 pub mod nightscape;
 pub mod output;
 pub mod profile;
+pub mod register;
 pub mod stack;
 pub mod stars;
 pub mod video;

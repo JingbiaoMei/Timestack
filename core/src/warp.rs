@@ -1,7 +1,8 @@
-//! Resampling a frame through an affine transform: the step that lines frames up on the stars.
+//! Resampling a frame through a transform: the step that lines frames up, on the stars or on the ground.
 
 use rayon::prelude::*;
 
+use crate::geometry::Homography;
 use crate::image::Rgb;
 
 /// Maps an output pixel (x, y) to the source position
@@ -64,6 +65,54 @@ pub fn warp_bilinear(src: &Rgb<u16>, t: &Affine, out: &mut Rgb<u16>) {
     });
 }
 
+/// Weights of the four samples around a position `f` (0 to 1) past the second (Catmull and Rom's cubic).
+fn cubic(f: f32) -> [f32; 4] {
+    let (f2, f3) = (f * f, f * f * f);
+    [(-f3 + 2.0 * f2 - f) / 2.0, (3.0 * f3 - 5.0 * f2 + 2.0) / 2.0, (-3.0 * f3 + 4.0 * f2 + f) / 2.0, (f3 - f2) / 2.0]
+}
+
+/// Cubic resampling of `src` into `out` (any size): the output pixel p shows the source at `t(p)`. It keeps
+/// fine detail that [`warp_bilinear`] softens. Positions outside the source become black; returns
+/// which output pixels are inside.
+pub fn warp_cubic(src: &Rgb<u8>, t: &Homography, out: &mut Rgb<u8>) -> Vec<bool> {
+    let (sw, sh, ow) = (src.width, src.height, out.width);
+    let mut inside = vec![false; ow * out.height];
+    if inside.is_empty() || sw == 0 || sh == 0 {
+        out.data.fill(0);
+        return inside;
+    }
+    let (max_x, max_y) = ((sw - 1) as f64, (sh - 1) as f64);
+    out.data.par_chunks_mut(ow * 3).zip(inside.par_chunks_mut(ow)).enumerate().for_each(|(y, (row, inside))| {
+        for (x, (px, inside)) in row.chunks_exact_mut(3).zip(inside).enumerate() {
+            let (sx, sy) = t.apply((x as f64, y as f64));
+            // A hair outside is rounding, not the edge.
+            if !(sx >= -1e-6 && sy >= -1e-6 && sx <= max_x + 1e-6 && sy <= max_y + 1e-6) {
+                px.fill(0);
+                continue;
+            }
+            *inside = true;
+            let (sx, sy) = (sx.clamp(0.0, max_x), sy.clamp(0.0, max_y));
+            let (x0, y0) = (sx as usize, sy as usize);
+            let (wx, wy) = (cubic((sx - x0 as f64) as f32), cubic((sy - y0 as f64) as f32));
+            let xs = [x0.saturating_sub(1), x0, (x0 + 1).min(sw - 1), (x0 + 2).min(sw - 1)];
+            let ys = [y0.saturating_sub(1), y0, (y0 + 1).min(sh - 1), (y0 + 2).min(sh - 1)];
+            let mut sum = [0.0f32; 3];
+            for (&yy, &wy) in ys.iter().zip(&wy) {
+                for (&xx, &wx) in xs.iter().zip(&wx) {
+                    let s = &src.data[(yy * sw + xx) * 3..][..3];
+                    for c in 0..3 {
+                        sum[c] += s[c] as f32 * wx * wy;
+                    }
+                }
+            }
+            for c in 0..3 {
+                px[c] = (sum[c] + 0.5).clamp(0.0, 255.0) as u8;
+            }
+        }
+    });
+    inside
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -122,6 +171,40 @@ mod tests {
                 let (sx, sy) = (y, 2 - x);
                 assert_eq!(&out.data[(y * 3 + x) * 3..][..3], &src.data[(sy * 3 + sx) * 3..][..3]);
             }
+        }
+    }
+
+    fn pattern8(w: usize, h: usize) -> Rgb<u8> {
+        Rgb { width: w, height: h, data: (0..w * h * 3).map(|i| (i * 7919 % 251) as u8).collect() }
+    }
+
+    #[test]
+    fn cubic_copies_exactly_on_whole_pixels() {
+        let src = pattern8(13, 9);
+        let mut out = Rgb::new(13, 9);
+        assert!(warp_cubic(&src, &Homography::identity(), &mut out).iter().all(|&i| i));
+        assert_eq!(out, src);
+        let inside = warp_cubic(&src, &Homography::similarity(1.0, 0.0, 2.0, -1.0), &mut out);
+        for y in 0..9 {
+            for x in 0..13 {
+                let o = &out.data[(y * 13 + x) * 3..][..3];
+                assert_eq!(inside[y * 13 + x], x + 2 < 13 && y >= 1, "at {x},{y}");
+                let expected = if inside[y * 13 + x] { &src.data[((y - 1) * 13 + x + 2) * 3..][..3] } else { &[0, 0, 0] };
+                assert_eq!(o, expected, "at {x},{y}");
+            }
+        }
+    }
+
+    #[test]
+    fn cubic_follows_a_slope_between_pixels() {
+        let mut src = Rgb::new(10, 6);
+        for (i, p) in src.data.chunks_exact_mut(3).enumerate() {
+            p.fill((20 * (i % 10) + 8 * (i / 10)) as u8);
+        }
+        let mut out = Rgb::new(6, 2);
+        warp_cubic(&src, &Homography::similarity(1.0, 0.0, 2.25, 1.5), &mut out);
+        for (i, p) in out.data.chunks_exact(3).enumerate() {
+            assert_eq!(p[0] as usize, 20 * (i % 6) + 8 * (i / 6) + 45 + 12);
         }
     }
 }

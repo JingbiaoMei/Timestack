@@ -3,9 +3,11 @@
 2026-12-25
 
 Can Timestack line up photos that differ by a few pixels, and which other stacking techniques are worth adding?
-This page has what the literature and other apps do, tests on our own pictures, and a plan. **Nothing here is
-built yet.** What exists: the engine lines up *stars* for raw nightscapes (`core/src/align.rs`), but the app and
-the web app stack JPEGs exactly as they are.
+This page has what the literature and other apps do, tests on our own pictures, and a plan.
+
+**Status:** the engine can line photos up and tell when they do not belong together (`core/src/register.rs`, tried
+with `cargo run --release --example lineup`). The app and the web app do not use it yet: they stack JPEGs exactly
+as they are. Lining up *stars* for raw nightscapes is separate (`core/src/align.rs`).
 
 ## Answer
 
@@ -18,7 +20,36 @@ blurred picture.
 
 *16 simulated handheld photos with noise and moving blocks. Top: a real landscape. Bottom: a drawn scene.*
 
-## Tests
+## Real handheld photos
+
+46 handheld photos of a mountain stream (61 MP, 16 to 21 mm): seven brackets of five exposures, some sets at one
+exposure, and the same views again from a few steps away. The camera's own JPEGs were used. Every photo was
+matched with every other one, 1,035 pairs, by the engine at a quarter of the size:
+
+| Pairs | Good | In part | Refused |
+|---|---|---|---|
+| Same set, up to 6.6 stops apart (79) | **79** | 0 | 0 |
+| Same scene, another set (361) | 77 | 46 | 238 |
+| Another scene (595) | 0 | 0 | **595** |
+
+- Within a set 55 to 95% of the corners agree; between different scenes 4% at most. The limit is 10%.
+- **Too far apart is told in two steps.** First, enough corners must agree on one possible movement. Then the lined-up
+  pictures are compared place by place, which gives a map: the same, different, or cannot be told (black, blown out or
+  plain). Below 60% the same, the photo is refused; from 85% it is good. In the pairs looked at, the map marked
+  mostly flowing water, near branches and lens flares. In the two weakest pairs it accepted, it separated the half
+  that fits from the half that had shifted.
+- Movement in a set was 7 to 200 px, and 670 px once.
+- **CLAHE was not enough for the darkest photos**: at -3.3 stops only 4 to 8% of the corners agreed. Taking away the
+  brightness around each point and dividing by the contrast there gives 55 to 65%. That makes noise stronger, so a
+  smoother copy is used to compare places.
+- **Lined up is not the same as sharp.** Handheld exposures of 0.8 and 2.5 s fit, but shake had blurred them: 57% and
+  50% of the fine detail of the sharpest photo in the set, in the worst direction. The others had 64% or more. This
+  check is only a prototype; merging exposures needs it.
+- Time for a 61 MP photo on a desktop with 12 threads: about 0.2 s to prepare and 0.07 s to line up, after decoding.
+  Not timed on a phone.
+- The limits were chosen with these photos and the simulated ones below, so other photos are the real test.
+
+## Simulated movement
 
 Real photos were turned as a hand turns a camera (a 26 mm phone lens), with noise, JPEG compression, small exposure
 changes and moving blocks added, so the true movement is known. The numbers come from OpenCV on a desktop
@@ -44,8 +75,9 @@ Median error of the transform over the picture, in pixels:
 - **It has to be a perspective transform.** With a wide lens, "shift, turn and scale" leaves 6 px on a steady burst
   and 27 px after big movements; perspective leaves 0.3 to 0.4 px. Its weak spot is a corner of plain sky, with
   nothing to follow: there it was up to 7 px off in the worst photo, where it hardly shows.
-- **Bracketed exposures** need their local contrast evened out first (CLAHE). Then -3 to +3 EV all line up within
-  0.2 px (one photo tried per step); without it, 2 EV or more is refused.
+- **Bracketed exposures** need their local contrast evened out first. With CLAHE, -3 to +3 EV all lined up within
+  0.2 px (one photo tried per step); without it, 2 EV or more was refused. Real photos needed more: see above.
+- The method as built, tried as a prototype on 162 simulated photos: none refused, worst error 0.9 px.
 
 ### The finished picture
 
@@ -90,9 +122,9 @@ a little.
 
 **Step 1: line up, for Average and Without passers-by** (Android, web, and later desktop, all from `core/`).
 
-1. A new module, `core/src/register.rs`: a grey picture pyramid; corners spread over a 16 x 12 grid; following them
-   both ways and dropping those that do not come back; RANSAC and a homography fit (the fit exists in
-   `geometry.rs`). No new library: the Rust crates found are either small or bring a large set of dependencies.
+1. **Built:** `core/src/register.rs`: a grey picture pyramid; corners spread over a 16 x 12 grid; following them
+   both ways and dropping those that do not come back; RANSAC and a homography fit; a verdict and a map of where the
+   photos fit. No new library: the Rust crates found are either small or bring a large set of dependencies.
 2. The first photo is the reference. First guesses: a shift from small pictures, and the previous photo's transform.
 3. If a sequence moves less than about 0.3 px, nothing is resampled: tripod stacks stay exactly as today.
 4. Cubic resampling. Pixels a photo does not cover are left out of the mean there.
@@ -102,17 +134,19 @@ a little.
 It stays off for trails, comet and darkest at first: stars move, and lining up on them would undo the trails. A
 sequence with ground in it could be lined up on the ground later.
 
-**Step 2: leave out what does not match**, then tile shifts, for near objects.
+**Step 2: leave out what does not match** (the map of step 1 says where), then tile shifts, for near objects.
 
-**Check with real photos.** Every test above simulates the camera's movement. Real bursts add rolling shutter, focus
-changes, wind and lens distortion, so step 1 needs a few real handheld bursts (10 to 20 photos each) before release.
+**Step 3: merge exposures.** Lined-up brackets, joined by exposure fusion, with a warning for photos blurred by shake.
+
+**Check with real photos.** The brackets above cover handheld movement, wide lenses, water and wind in branches. Still
+missing: a burst of 10 to 20 photos at one exposure, with people passing, and photos from a phone.
 
 ## Other techniques, in order of value
 
 | Technique | What it gives | Needs | Verdict |
 |---|---|---|---|
 | **Gap filling for star trails** | Unbroken trails when the camera pauses between photos | The trail direction at each point. StarStaX estimates it from the picture and fills only along it, up to 101 px; Star Tracer computes the stars' paths from lines the user draws | Next after alignment; ours can start from the engine's star matching |
-| **Exposure fusion** | One picture from dark and bright exposures, no HDR look | Alignment across exposures (works, see above) and the Mertens weights (contrast, saturation, exposure), as in Enfuse | Good, small once alignment exists |
+| **Exposure fusion** | One picture from dark and bright exposures, no HDR look | Alignment across exposures (works on real brackets, see above) and the Mertens weights (contrast, saturation, exposure), as in Enfuse | Step 3 of the plan |
 | **Focus stacking** | Macro and product photos sharp from front to back | Alignment including scale (the picture grows as focus moves), then the sharpest pixels through a Laplacian pyramid | Good; needs its own tests |
 | **Time lapse steadying** | Removes a knock or wind shake | The same transforms, smoothed over time | Cheap once alignment exists; for the desktop app |
 | **Nightscapes from raw** | Low-noise sky and sharp ground | Built in the engine (v2.1); waits for a real sequence with ground | As planned |
