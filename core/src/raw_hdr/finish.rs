@@ -22,12 +22,17 @@ pub(super) fn light(scene: &Rgb<f32>, frames: &[Frame], wb: [f32; 3]) -> Vec<u16
     out
 }
 
+fn ramp(v: f32) -> f32 {
+    let t = v.clamp(0.0, 1.0);
+    t * t * (3.0 - 2.0 * t)
+}
+
 pub(super) fn picture<T: Copy + Default + Send>(
     fusion: &Fusion, fitted: bool, light: &[u16], encode: impl Fn(f32) -> T + Sync,
 ) -> Rgb<T> {
     let source = fusion.picture(0, |v| (v * 128.0 + 0.5) as u16);
     let (w, h) = (source.width, source.height);
-    let highlights = Highlights::new(&source);
+    let highlights = Highlights::new(&source, light);
     let mut image = Rgb::new(w, h);
     image.data.par_chunks_mut(w * 3 * 32).enumerate().for_each(|(strip, dst)| {
         let start = strip * 32;
@@ -59,8 +64,7 @@ pub(super) fn picture<T: Copy + Default + Send>(
                 let rgb: [f32; 3] = std::array::from_fn(|c| src[offset + c] as f32 / 128.0);
                 let grey = |p: [f32; 3]| 0.299 * p[0] + 0.587 * p[1] + 0.114 * p[2];
                 let level = grey(smooth);
-                let t = ((level - 130.0) / 80.0).clamp(0.0, 1.0);
-                let bright = t * t * (3.0 - 2.0 * t);
+                let bright = ramp((level - 130.0) / 80.0);
                 let colour = 0.25 + 0.75 * bright;
                 let residual = grey(rgb) - level;
                 // Restore a strong step across the filter even if its centre
@@ -72,7 +76,9 @@ pub(super) fn picture<T: Copy + Default + Send>(
                 let edge = ((across.max(along) as f32 / 128.0 - 65.0) / 55.0).clamp(0.0, 1.0);
                 let detail = (0.15 - 0.04 * bright + 0.80 * bright * edge) * residual;
                 let mut value: [f32; 3] = std::array::from_fn(|c| rgb[c] + colour * (smooth[c] - rgb[c]) + detail);
-                if level > 110.0 { highlights.defringe(x, start + dy, &mut value); }
+                let [glow, falloff] = if level > 110.0 {
+                    highlights.correct(x, start + dy, &mut value)
+                } else { [0.0; 2] };
                 // Fusion lifts the darker tones and reduces saturation compared to
                 // the camera rendering. Restore both without pushing up the peak.
                 if fitted {
@@ -85,13 +91,19 @@ pub(super) fn picture<T: Copy + Default + Send>(
                 // below its rim. Return to measured light at the top of the
                 // range. Its last stop occupies sixteen display levels.
                 let q = light[(start + dy) * w + x] as f32 / WHITE;
-                let t = ((q - 0.30) / 0.50).clamp(0.0, 1.0);
-                let use_light = t * t * (3.0 - 2.0 * t);
+                let use_light = ramp((q - 0.30) / 0.50);
                 let white = 255.0 - 32.0 * (1.0 - q);
+                // A short exposure can resolve sharp rays within the glow.
+                // Round the ramp off at white there, letting the distance
+                // from the burnt core carry the first part of the fall.
+                let floor = 255.0 - 32.0 * (1.0 - q).powi(3) * falloff;
+                let pale = value[0].min(value[1]).min(value[2]);
+                let glow = glow * ramp((pale - 200.0) / 32.0);
                 for c in 0..3 {
                     let high = if fitted { (value[c] - 222.0).max(0.0) } else { 0.0 };
                     let fused = value[c] - high * high / (high + 90.0);
-                    pixel[c] = encode(fused + use_light * (white - fused));
+                    let v = fused + use_light * (white - fused);
+                    pixel[c] = encode(v + glow * (floor - v).max(0.0));
                 }
             }
         }
@@ -105,19 +117,29 @@ pub(super) fn picture<T: Copy + Default + Send>(
 struct Highlights {
     w: usize,
     h: usize,
-    cells: Vec<[f32; 3]>,
+    cells: Vec<[f32; 5]>,
 }
 
 impl Highlights {
-    fn new(image: &Rgb<u16>) -> Self {
+    fn new(image: &Rgb<u16>, light: &[u16]) -> Self {
         let w = image.width.div_ceil(8);
         let h = image.height.div_ceil(8);
         let mut blocks = vec![[0.0; 3]; w * h];
-        blocks.par_chunks_mut(w).enumerate().for_each(|(y, row)| {
+        let mut distances = vec![[f32::INFINITY; 2]; w * h];
+        blocks.par_chunks_mut(w).zip(distances.par_chunks_mut(w)).enumerate().for_each(|(y, (row, dist))| {
             for (x, cell) in row.iter_mut().enumerate() {
                 let mut n = 0.0;
+                let mut sum = 0u32;
+                let mut darkest = u16::MAX;
+                let left = x * 8;
+                let right = (left + 8).min(image.width);
                 for yy in y * 8..(y * 8 + 8).min(image.height) {
-                    for p in image.row(yy)[x * 24..(x * 24 + 24).min(image.width * 3)].chunks_exact(3) {
+                    let start = yy * image.width;
+                    for &q in &light[start + left..start + right] {
+                        sum += q as u32;
+                        darkest = darkest.min(q);
+                    }
+                    for p in image.row(yy)[left * 3..right * 3].chunks_exact(3) {
                         let [r, g, b] = [p[0], p[1], p[2]].map(|v| (v as f32 / 128.0).min(255.0));
                         cell[0] += r - g;
                         cell[1] += b - g;
@@ -126,9 +148,14 @@ impl Highlights {
                     }
                 }
                 cell.iter_mut().for_each(|c| *c /= n);
+                // Require near clipping on average across the cell.
+                // Even a single dark sample can be a twig crossing the sky.
+                if sum as f32 >= 0.975 * WHITE * n { dist[x][0] = 0.0; }
+                if (darkest as f32) < 0.16 * WHITE || cell[2] < 0.05 { dist[x][1] = 0.0; }
             }
         });
-        let mut cells = vec![[0.0; 3]; w * h];
+        spread(&mut distances, w);
+        let mut cells = vec![[0.0; 5]; w * h];
         cells.par_chunks_mut(w).enumerate().for_each(|(y, row)| {
             for (x, cell) in row.iter_mut().enumerate() {
                 let mut n = 0.0;
@@ -138,13 +165,21 @@ impl Highlights {
                         n += 1.0;
                     }
                 }
-                cell.iter_mut().for_each(|c| *c /= n);
+                for c in &mut cell[..3] { *c /= n; }
+                // Reach white gradually over 32 cells. Fade back to the
+                // ordinary shoulder in the next 40. Leave a wider margin
+                // around foreground detail as the glow spreads out.
+                let [core, edge] = distances[y * w + x];
+                let room = edge.min(w.min(h) as f32 * 0.5);
+                cell[3] = ramp((72.0 - core) / 40.0) * ramp((room - 6.0 - core / 8.0) / 18.0);
+                cell[4] = ramp(core / 32.0);
             }
         });
         Self { w, h, cells }
     }
 
-    fn defringe(&self, x: usize, y: usize, rgb: &mut [f32; 3]) {
+    /// Interpolate colour and glow together on the same grid.
+    fn correct(&self, x: usize, y: usize, rgb: &mut [f32; 3]) -> [f32; 2] {
         let pos = |i: usize, n: usize| {
             let at = ((i as f32 - 3.5) / 8.0).max(0.0);
             let first = at as usize;
@@ -152,7 +187,7 @@ impl Highlights {
         };
         let (x0, x1, dx) = pos(x, self.w);
         let (y0, y1, dy) = pos(y, self.h);
-        let [red, blue, white] = std::array::from_fn(|c| {
+        let [red, blue, white, glow, falloff] = std::array::from_fn(|c| {
             let row = |y: usize| self.cells[y * self.w + x0][c] * (1.0 - dx) + self.cells[y * self.w + x1][c] * dx;
             row(y0) * (1.0 - dy) + row(y1) * dy
         });
@@ -167,5 +202,29 @@ impl Highlights {
         rgb[0] += dr + dg;
         rgb[1] += dg;
         rgb[2] += db + dg;
+        [glow, falloff]
+    }
+}
+
+/// Distances in cells to the nearest burnt core and to the edge of the
+/// bright area. Reverse both axes for the second half of a chamfer transform.
+fn spread(distance: &mut [[f32; 2]], w: usize) {
+    if !distance.iter().any(|d| d[0] == 0.0) { return; }
+    for _ in 0..2 {
+        for i in 0..distance.len() {
+            let x = i % w;
+            let mut d = distance[i];
+            let mut visit = |j: usize, cost: f32| {
+                for k in 0..2 { d[k] = d[k].min(distance[j][k] + cost); }
+            };
+            if x > 0 { visit(i - 1, 1.0); }
+            if i >= w {
+                if x > 0 { visit(i - w - 1, std::f32::consts::SQRT_2); }
+                visit(i - w, 1.0);
+                if x + 1 < w { visit(i - w + 1, std::f32::consts::SQRT_2); }
+            }
+            distance[i] = d;
+        }
+        distance.reverse();
     }
 }
