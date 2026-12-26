@@ -302,7 +302,16 @@ object StackJob {
             return
         }
         val checkpoint = checkpointFile(context)
-        if (spec.video != null) checkpoint.delete()
+        val raw = spec.rawHdr
+        if (raw) {
+            hdrInputError(spec.inputs)?.let {
+                fail(context, context.getString(it))
+                return
+            }
+            // A stopped raw bracket restarts from the saved list. Drop its incomplete frames.
+            dir(context).listFiles()?.filter { it.name.startsWith("timestack-frames-") }?.forEach { it.delete() }
+        }
+        if (spec.video != null || raw) checkpoint.delete()
         var handle = if (checkpoint.exists()) Native.stackLoad(checkpoint.path) else 0L
         var done = 0
         val skipped = mutableListOf<Skipped>()
@@ -320,7 +329,7 @@ object StackJob {
                 spec = spec.copy(inputs = listOf(spec.inputs[middle]) + spec.inputs.filterIndexed { i, _ -> i != middle })
                 specFile(context).writeText(spec.toJson().toString())
             }
-            handle = Native.stackNew(spec.mode, spec.cometLength, spec.lineUp, dir(context).path)
+            handle = Native.stackNew(spec.engineMode(), spec.cometLength, spec.lineUp, dir(context).path)
             if (handle == 0L) {
                 fail(context, context.getString(R.string.unknown_mode, spec.mode))
                 return
@@ -337,7 +346,7 @@ object StackJob {
         var preview: Bitmap? = null
         var video: VideoOutput? = null
         var videoNote: String? = null
-        var roomChecked = spec.mode != "median"
+        var roomChecked = spec.mode != "median" && !raw
         try {
             var lastPreview = 0L
             var lastCheckpoint = started
@@ -367,7 +376,7 @@ object StackJob {
                 // says how much room the rest need.
                 if (!roomChecked && added.optInt("frames") > 0) {
                     roomChecked = true
-                    val photoBytes = added.getLong("width") * added.getLong("height") * 3
+                    val photoBytes = added.getLong("width") * added.getLong("height") * (if (raw) 6 else 3)
                     val needed = photoBytes * (total - added.getInt("frames")) + SPARE_BYTES
                     val free = dir(context).usableSpace
                     if (free < needed) {
@@ -404,7 +413,7 @@ object StackJob {
                     preview = makePreview(handle, previewFile, orientation) ?: preview
                     lastPreview = SystemClock.elapsedRealtime()
                 }
-                if (spec.video == null && now - lastCheckpoint >= CHECKPOINT_EVERY_MS && done < total) {
+                if (spec.video == null && !raw && now - lastCheckpoint >= CHECKPOINT_EVERY_MS && done < total) {
                     val saved = JSONObject(Native.stackSave(handle, checkpoint.path, note(done, skipped).toString()))
                     if (saved.has("error")) log("Checkpoint: ${saved.getString("error")}")
                     lastCheckpoint = SystemClock.elapsedRealtime()
@@ -423,6 +432,10 @@ object StackJob {
             val used = spec.inputs.map { it.name } - skipped.map { it.name }.toSet()
             val blurred = stacked.optJSONArray("blurred")?.let { a -> (0 until a.length()).mapNotNull { used.getOrNull(a.getInt(it)) } }.orEmpty()
             if (blurred.isNotEmpty()) log("Blurred: ${blurred.joinToString()}")
+            if (raw && frames == 1) {
+                fail(context, context.getString(R.string.keep_at_least_2))
+                return
+            }
             if (frames == 0) {
                 fail(
                     context,
@@ -450,7 +463,7 @@ object StackJob {
                     preview = makePreview(handle, previewFile, orientation) ?: preview
                     lastPreview = SystemClock.elapsedRealtime()
                 }
-                if (spec.video == null && now - lastCheckpoint >= CHECKPOINT_EVERY_MS) {
+                if (spec.video == null && !raw && now - lastCheckpoint >= CHECKPOINT_EVERY_MS) {
                     val saved = JSONObject(Native.stackSave(handle, checkpoint.path, note(done, skipped).toString()))
                     if (saved.has("error")) log("Checkpoint: ${saved.getString("error")}")
                     lastCheckpoint = SystemClock.elapsedRealtime()
@@ -464,7 +477,7 @@ object StackJob {
                 preview = makePreview(handle, previewFile, orientation) ?: preview
             }
             _state.value = running(spec, done, 0.0, preview, skipped.size, saving = true)
-            if (spec.picture && spec.format == "tiff") preview = makePreview(handle, previewFile, orientation, TIFF_PREVIEW_SIDE) ?: preview
+            if (spec.picture && spec.format != "jpeg") preview = makePreview(handle, previewFile, orientation, TIFF_PREVIEW_SIDE) ?: preview
 
             var savedVideo: Saved? = null
             var videoSeconds: Double? = null
@@ -512,6 +525,8 @@ object StackJob {
             if (discardOnStop) {
                 log("Cancelled")
                 clearFiles(context)
+            } else if (raw) {
+                log("Stopped while merging raw photos")
             } else if (spec.video != null) {
                 // Stopped by Android: a video cannot be continued, so the job starts again.
                 log("Stopped at $done of $total; making a video starts again from the beginning")
@@ -551,17 +566,20 @@ object StackJob {
 
     /** Writes the stack in [handle] as the picture asked for and puts it in the gallery; null if it failed. */
     private fun savePicture(context: Context, spec: StackSpec, handle: Long, frames: Int, orientation: Int): Saved? {
-        val tiff = spec.format == "tiff"
-        val result = File(dir(context), if (tiff) "result.tif" else "result.jpg")
-        val written = JSONObject(Native.stackWrite(handle, result.path, if (tiff) "tiff" else "jpeg", JPEG_QUALITY, orientation))
+        val (extension, mime) = when (spec.format) {
+            "dng" -> ".dng" to "image/x-adobe-dng"
+            "tiff" -> ".tif" to "image/tiff"
+            else -> ".jpg" to "image/jpeg"
+        }
+        val result = File(dir(context), "result$extension")
+        val written = JSONObject(Native.stackWrite(handle, result.path, spec.format, JPEG_QUALITY, orientation))
         if (written.has("error")) {
             fail(context, written.getString("error"))
             return null
         }
         log("Wrote the result in %.1f s".format(written.optDouble("ms") / 1000))
-        if (!tiff) copyExif(context, spec, frames, result)
-        val mime = if (tiff) "image/tiff" else "image/jpeg"
-        val (uri, name) = saveToGallery(context, result, outputName(spec, frames) + if (tiff) ".tif" else ".jpg", mime)
+        if (spec.format == "jpeg" && !spec.rawHdr) copyExif(context, spec, frames, result)
+        val (uri, name) = saveToGallery(context, result, outputName(spec, frames) + extension, mime)
         return Saved(uri, mime, "Pictures/Timestack/$name")
     }
 
