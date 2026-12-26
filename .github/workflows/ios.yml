@@ -12,7 +12,7 @@ permissions:
 jobs:
   simulator:
     runs-on: macos-26
-    timeout-minutes: 50
+    timeout-minutes: 45
     env:
       CARGO_BUILD_JOBS: "3"
       RAYON_NUM_THREADS: "3"
@@ -74,15 +74,16 @@ jobs:
           path: |
             screens/
             *.log
-            *.xcresult/
+          compression-level: 0
           retention-days: 7
 
       - name: First errors
         if: failure()
         run: |
+          # Match diagnostics, not the list of compiler options and build settings.
+          pattern='(^|:[0-9]+(:[0-9]+)?: |^xcodebuild: )(fatal )?error(:|\[)|^Test Case .* failed |^--- FAILED|^test .* \.\.\. FAILED|^thread .* panicked|^\*\* .* FAILED \*\*|^(AssertionError|Traceback|Exception|fatal:|Missing in |.* needs scripts/build_ios.sh --words|iOS dependencies differ)'
           for log in tools package build phone tablet export; do
             if [[ -f "$log.log" ]]; then
-              echo "=== $log ==="
-              grep -im 12 -A 3 -E 'error:|error\[|fatal|failed|XCTAssert|could not|missing|exception|denied' "$log.log" || tail -8 "$log.log"
+              grep -Hm 12 -E "$pattern" "$log.log" || true
             fi
           done

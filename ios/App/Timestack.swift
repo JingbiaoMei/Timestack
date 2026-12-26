@@ -18,6 +18,12 @@ final class Workshop {
     var progress: Update?
     var preview: UIImage?
     var message: String?
+    #if DEBUG
+    var loadingThumbnails = 0
+    var thumbnailsReady: Bool { loadingThumbnails == 0 }
+    #else
+    var thumbnailsReady: Bool { true }
+    #endif
 
     init() {
         #if DEBUG
@@ -74,7 +80,7 @@ final class Workshop {
                     #if DEBUG
                     // Leave the first real preview visible long enough for an XCTest attachment.
                     if value.done == 1 && ProcessInfo.processInfo.arguments.contains("-Capture") {
-                        Thread.sleep(forTimeInterval: 8)
+                        Thread.sleep(forTimeInterval: 30)
                     }
                     #endif
                 }
@@ -179,6 +185,7 @@ struct Home: View {
                             }
                         }
                     }
+                    .accessibilityIdentifier(flow.thumbnailsReady ? "recent" : "loading")
                 }
             }
         }
@@ -225,6 +232,7 @@ struct Licences: View {
             if let file = Bundle.main.url(forResource: "licenses", withExtension: "txt"),
                let source = try? String(contentsOf: file, encoding: .utf8) {
                 Text(verbatim: source).font(.footnote).textSelection(.enabled).padding()
+                    .accessibilityIdentifier("notices")
             }
         }.navigationTitle(word("licenses")).navigationBarTitleDisplayMode(.inline)
     }

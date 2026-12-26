@@ -1,40 +1,58 @@
+import UIKit
 import XCTest
 
 final class Pictures: XCTestCase {
     @MainActor
     func testEveryPicture() {
         continueAfterFailure = false
-        for mode in ["lighten", "comet", "mean", "median", "hdr", "darken"] {
-            let app = launch()
+        let app = launch()
+        // The format is remembered, so make the TIFF last.
+        for mode in ["lighten", "comet", "median", "hdr", "darken", "mean"] {
             choose(app, make: "stack", mode: mode)
-            if mode == "mean" { tap(app, "tiff") }
-            tap(app, "advance")
+            if mode == "mean" { tap(app, "tiff", aboveBar: true) }
+            tap(app, "make")
             require(app, "result")
             capture(mode)
-            tap(app, "details")
-            let name = require(app, "picture-name").label
-            let suffix = ["lighten":"trails", "mean":"average", "median":"clean", "darken":"darkest"][mode] ?? mode
-            XCTAssertTrue(name.hasSuffix("_\(suffix)_12." + (mode == "mean" ? "tif" : "jpg")), name)
-            app.terminate()
+            checkNames(app, picture: mode, tiff: mode == "mean")
+            back(app)
         }
     }
 
     @MainActor
     func testEveryTimeLapse() {
         continueAfterFailure = false
+        let app = launch()
         for mode in ["latest", "comet", "lighten", "mean", "darken"] {
-            let app = launch()
             choose(app, make: "timeLapse", mode: mode)
-            tap(app, "advance")
+            tap(app, "make")
             require(app, "play")
             capture("movie-" + mode)
-            tap(app, "details")
-            XCTAssertTrue(require(app, "movie-name").label.hasSuffix("_12.mp4"))
-            app.terminate()
+            checkNames(app, movie: mode)
+            back(app)
         }
     }
 
-    @MainActor func testLightEnglish() { tour("en", "light", large: false) }
+    @MainActor func testLightEnglish() {
+        if UIDevice.current.userInterfaceIdiom == .pad {
+            // Check the wider layout using both outputs in one pass. The phone
+            // already covers interrupting and restarting, zoom and every style.
+            continueAfterFailure = false
+            let app = launch()
+            require(app, "settings")
+            capture("en-light-home")
+            choose(app, make: "both", mode: "lighten", prefix: "en-light-")
+            tap(app, "make")
+            require(app, "result")
+            require(app, "play")
+            capture("en-light-result")
+            checkNames(app, picture: "lighten", movie: "latest", shot: "en-light-details")
+            tap(app, "play")
+            require(app, "close-player")
+            capture("en-light-player")
+        } else {
+            tour("en", "light", large: false)
+        }
+    }
     @MainActor func testDarkEnglishLarge() { tour("en", "dark", large: true) }
     @MainActor func testDarkChinese() { tour("zh-Hans", "dark", large: false) }
     @MainActor func testLightChineseLarge() { tour("zh-Hans", "light", large: true) }
@@ -47,19 +65,23 @@ final class Pictures: XCTestCase {
         require(app, "settings")
         capture(prefix + "home")
         tap(app, "settings")
+        require(app, "licences", scroll: true)
         capture(prefix + "settings")
         tap(app, "licences")
+        require(app, "notices")
         capture(prefix + "licences")
-        app.terminate()
-        let both = launch(language, theme, large, capture: true)
-        choose(both, make: "both", mode: "lighten", prefix: prefix)
-        tap(both, "advance")
-        require(both, "preview")
+        back(app)
+        back(app)
+
+        choose(app, make: "both", mode: "lighten", prefix: prefix)
+        tap(app, "make")
+        require(app, "preview")
         capture(prefix + "working")
-        tap(both, "stop")
+        tap(app, "stop")
+        require(app, language == "en" ? "Stop" : "停止")
         capture(prefix + "confirm-stop")
         // A stopped job with video must offer to start again.
-        both.terminate()
+        app.terminate()
         let resumed = launch(language, theme, large, fresh: false)
         require(resumed, "resume")
         capture(prefix + "unfinished")
@@ -67,38 +89,64 @@ final class Pictures: XCTestCase {
         require(resumed, "result")
         require(resumed, "play")
         capture(prefix + "result")
-        tap(resumed, "details")
-        require(resumed, "close-details")
-        capture(prefix + "details")
-        tap(resumed, "close-details")
+        checkNames(resumed, picture: "lighten", movie: "latest", shot: prefix + "details")
         tap(resumed, "play")
         require(resumed, "close-player")
         capture(prefix + "player")
         tap(resumed, "close-player")
         tap(resumed, "export")
+        require(resumed, language == "en" ? "Save to Files" : "存储到“文件”")
         capture(prefix + "export")
-        resumed.terminate()
-        let recent = launch(language, theme, large, fresh: false)
-        require(recent, "settings")
+        resumed.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2)).tap()
+        back(resumed)
+        require(resumed, "recent", scroll: true)
         capture(prefix + "history")
-        recent.terminate()
+        resumed.swipeDown()
 
         for make in ["stack", "timeLapse"] {
-            let other = launch(language, theme, large)
-            choose(other, make: make, mode: make == "stack" ? "mean" : "comet", prefix: prefix)
-            tap(other, "advance")
-            require(other, make == "stack" ? "result" : "play")
+            let stack = make == "stack"
+            choose(resumed, make: make, mode: stack ? "mean" : "comet", prefix: prefix)
+            tap(resumed, "make")
+            let picture = require(resumed, "result")
+            if !stack { require(resumed, "play") }
             capture(prefix + make + "-result")
-            if make == "stack" {
-                let picture = require(other, "result")
+            if stack {
                 picture.doubleTap()
                 capture(prefix + "zoom")
                 picture.doubleTap()
             }
-            tap(other, "delete")
+            checkNames(resumed, picture: stack ? "mean" : nil, movie: stack ? nil : "comet")
+            tap(resumed, "delete")
+            // The confirmation may be a sheet or a popover. Exclude the toolbar button.
+            let actions = resumed.buttons.matching(identifier: language == "en" ? "Delete" : "删除")
+            var confirmation: XCUIElement?
+            for _ in 0..<20 {
+                confirmation = actions.allElementsBoundByIndex.first { $0.identifier != "delete" && $0.isHittable }
+                if confirmation != nil { break }
+                Thread.sleep(forTimeInterval: 0.1)
+            }
+            XCTAssertNotNil(confirmation)
             capture(prefix + make + "-delete")
-            other.terminate()
+            if stack { confirmation?.tap() }
         }
+    }
+
+    @MainActor
+    private func checkNames(_ app: XCUIApplication, picture: String? = nil, movie: String? = nil,
+                            tiff: Bool = false, shot: String? = nil) {
+        let kinds = ["lighten":"trails", "mean":"average", "median":"clean", "darken":"darkest", "latest":"timelapse"]
+        tap(app, "details")
+        require(app, "close-details")
+        if let shot { capture(shot) }
+        if let picture {
+            let name = require(app, "picture-name", scroll: true).label
+            XCTAssertEqual(name, "Night_00_\(kinds[picture] ?? picture)_12." + (tiff ? "tif" : "jpg"))
+        }
+        if let movie {
+            let name = require(app, "movie-name", scroll: true).label
+            XCTAssertEqual(name, "Night_00_\(kinds[movie] ?? movie)_12.mp4")
+        }
+        tap(app, "close-details")
     }
 
     @MainActor
@@ -117,39 +165,88 @@ final class Pictures: XCTestCase {
     @MainActor
     private func choose(_ app: XCUIApplication, make: String, mode: String, prefix: String? = nil) {
         tap(app, "new-" + make)
-        if let prefix { capture(prefix + make + "-input") }
-        tap(app, "sample")
-        if let prefix { capture(prefix + make + "-photos") }
+        if let prefix {
+            require(app, "advance")
+            capture(prefix + make + "-input")
+        }
+        tap(app, "sample", aboveBar: true)
+        if let prefix {
+            require(app, "photos-ready")
+            capture(prefix + make + "-photos")
+        }
         tap(app, "advance")
-        tap(app, "mode-" + mode)
+        let kind = "mode-" + mode
+        tap(app, kind, aboveBar: true)
+        let card = require(app, kind)
+        XCTAssertTrue(card.isSelected, "Did not select \(kind)")
         if let prefix { capture(prefix + make + "-kind") }
         tap(app, "advance")
+        require(app, "make")
         if let prefix { capture(prefix + make + "-save") }
     }
 
+    @MainActor private func back(_ app: XCUIApplication) {
+        app.navigationBars.buttons.firstMatch.tap()
+    }
+
     @MainActor
-    private func tap(_ app: XCUIApplication, _ id: String) {
+    private func tap(_ app: XCUIApplication, _ id: String, aboveBar: Bool = false) {
         let target = app.descendants(matching: .any)[id].firstMatch
-        for _ in 0..<10 {
-            if target.waitForExistence(timeout: 1), target.isHittable, target.isEnabled {
+        for _ in 0..<12 {
+            guard target.exists || target.waitForExistence(timeout: 1) else {
+                if id == "new-stack" { app.swipeDown(velocity: .slow) }
+                else { app.swipeUp(velocity: .slow) }
+                continue
+            }
+            guard target.isEnabled else { Thread.sleep(forTimeInterval: 0.1); continue }
+            if aboveBar {
+                // isHittable can mean just one corner. Never send a tap into the
+                // navigation bar or the footer, even on a card taller than the viewport.
+                let top = app.navigationBars.firstMatch.frame.maxY + 4
+                let bottom = require(app, "steps").frame.minY - 16
+                let box = target.frame
+                let visible = min(bottom, box.maxY) - max(top, box.minY)
+                if visible >= min(box.height, bottom - top) - 2, visible > 0, target.isHittable {
+                    let center = max(top, box.minY) + visible / 2
+                    app.coordinate(withNormalizedOffset: .zero)
+                        .withOffset(CGVector(dx: box.midX, dy: center)).tap()
+                    return
+                }
+                // Short drags avoid jumping over tall cards with accessibility text.
+                let middle = (top + bottom) / 2
+                let delta = min(110, (bottom - top) / 5) * (box.midY < middle ? -1 : 1)
+                let origin = app.coordinate(withNormalizedOffset: .zero)
+                origin.withOffset(CGVector(dx: app.frame.midX, dy: middle + delta))
+                    .press(forDuration: 0.05, thenDragTo: origin.withOffset(CGVector(dx: app.frame.midX, dy: middle - delta)))
+            } else if target.isHittable {
                 target.tap()
                 return
+            } else if target.frame.midY < app.frame.midY {
+                app.swipeDown(velocity: .slow)
+            } else {
+                app.swipeUp(velocity: .slow)
             }
-            if target.exists && !target.isEnabled { continue }
-            app.swipeUp()
         }
         XCTFail("Could not tap \(id)\n\(app.debugDescription)")
     }
 
     @discardableResult @MainActor
-    private func require(_ app: XCUIApplication, _ id: String) -> XCUIElement {
+    private func require(_ app: XCUIApplication, _ id: String, scroll: Bool = false) -> XCUIElement {
         let target = app.descendants(matching: .any)[id].firstMatch
-        XCTAssertTrue(target.waitForExistence(timeout: 30), "Missing \(id)\n\(app.debugDescription)")
+        if scroll {
+            for _ in 0..<5 {
+                if target.exists || target.waitForExistence(timeout: 1) { return target }
+                app.swipeUp(velocity: .slow)
+            }
+        }
+        XCTAssertTrue(target.exists || target.waitForExistence(timeout: 30), "Missing \(id)\n\(app.debugDescription)")
         return target
     }
 
     @MainActor
     private func capture(_ name: String) {
+        // The accessibility tree can switch before the push, sheet or zoom finishes.
+        Thread.sleep(forTimeInterval: 0.6)
         let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
         shot.name = name
         shot.lifetime = .keepAlways

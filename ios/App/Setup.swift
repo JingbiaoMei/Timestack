@@ -56,7 +56,7 @@ struct Setup: View {
                                               choices.picture ? "step_save" : "step_video"][step]))
                 Button { advance() } label: { Text(next).frame(maxWidth: .infinity) }
                     .buttonStyle(.borderedProminent).controlSize(.large)
-                    .disabled(importing || count < 2 || tooMany).accessibilityIdentifier("advance")
+                    .disabled(importing || count < 2 || tooMany).accessibilityIdentifier(step == 2 ? "make" : "advance")
             }
             .padding().background(.bar)
         }
@@ -174,6 +174,7 @@ struct Setup: View {
         let bytes = batch.photos.reduce(Int64(0)) { $0 + (excluded.contains($1.id) ? 0 : $1.bytes) }
         Text(countWord("photos", count) + " · " + ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file))
             .font(.headline)
+            .accessibilityIdentifier(flow.thumbnailsReady ? "photos-ready" : "loading")
         if let first = batch.photos.first, let last = batch.photos.last {
             Text(word("first_to_last", first.name, last.name)).font(.caption)
         }

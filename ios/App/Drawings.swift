@@ -5,6 +5,9 @@ import ImageIO
 
 struct Thumbnail: View {
     let url: URL
+    #if DEBUG
+    @Environment(Workshop.self) private var flow
+    #endif
     @State private var image: UIImage?
     var body: some View {
         Color.secondary.opacity(0.12)
@@ -13,6 +16,11 @@ struct Thumbnail: View {
             }
             .clipShape(RoundedRectangle(cornerRadius: 9))
             .task(id: url) {
+                #if DEBUG
+                // Lazy grids only start tasks for the thumbnails near the viewport.
+                flow.loadingThumbnails += 1
+                defer { flow.loadingThumbnails -= 1 }
+                #endif
                 let url = url
                 let bitmap = await Task.detached(priority: .utility) { () -> CGImage? in
                     let options: [CFString: Any] = [kCGImageSourceCreateThumbnailFromImageAlways: true,
