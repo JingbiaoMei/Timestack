@@ -84,8 +84,9 @@ impl Frame {
     }
 }
 
-/// One pixel for the subpixel test and two for spatial support.
-pub(super) const BORDER: usize = 3;
+/// One pixel for registration error, two for motion support and one to
+/// check the choice of exposure on either side of the handover.
+pub(super) const BORDER: usize = 4;
 
 fn ramp(t: f32) -> f32 {
     let t = t.clamp(0.0, 1.0);
@@ -180,15 +181,54 @@ pub(super) fn strip(
 ) {
     let votes = motion(frames, strips, w, top);
     let maxima: Vec<_> = strips.par_iter().map(|s| peaks(s, w)).collect();
-    out.par_chunks_mut(w * 3).with_min_len(4).enumerate().for_each(|(y, dst)| {
-        let k = (y0 + y - top) * w;
+    let h = strips[0].len() / (w * 3);
+    let first = (y0 - top).saturating_sub(1);
+    let last = (y0 - top + out.len() / (w * 3) + 1).min(h);
+    let mut scene = vec![0.0; (last - first) * w * 3];
+    scene.par_chunks_mut(w * 3).with_min_len(4).enumerate().for_each(|(y, dst)| {
+        let k = (first + y) * w;
         let inputs: Vec<_> = frames.iter().zip(strips).zip(&maxima)
             .map(|((f, s), m)| (f, &s[k * 3..(k + w) * 3], &m[k..k + w])).collect();
-        row(dst, y0 + y, &inputs, &votes[k..k + w], wb);
+        let clear_channel = |index: usize, x: usize, c: usize| {
+            let frame = &frames[index];
+            let line = first + y;
+            (line.saturating_sub(2)..(line + 3).min(h)).all(|yy| {
+                (x.saturating_sub(2)..(x + 3).min(w)).all(|xx| {
+                    frame.inside[top + yy].contains(&xx) && (strips[index][(yy * w + xx) * 3 + c] as f32) < CLIP
+                })
+            })
+        };
+        row(dst, top + first + y, &inputs, &votes[k..k + w], wb, clear_channel);
+    });
+    // Along moving twigs even the last usable photo may alternate between
+    // sensed and interpolated values. Give the two Bayer phases equal weight
+    // only where motion has support and clipping affects the demosaic.
+    let row_len = w * 3;
+    out.par_chunks_mut(row_len).enumerate().for_each(|(dy, dst)| {
+        let y = y0 - top + dy;
+        let offset = (y - first) * row_len;
+        dst.copy_from_slice(&scene[offset..offset + row_len]);
+        if y == 0 || y + 1 == h { return; }
+        for x in 1..w.saturating_sub(1) {
+            let at = y * w + x;
+            if votes[at] <= 6 { continue; }
+            if !maxima.iter().any(|m| m[at] as f32 >= CLIP) { continue; }
+            let strength = ramp((votes[at] as f32 - 6.0) / 5.0);
+            let i = offset + x * 3;
+            for c in 0..3 {
+                let v = scene[i + c];
+                let line = |k: usize| scene[k - 3] + 2.0 * scene[k] + scene[k + 3];
+                let mean = (line(i + c - row_len) + 2.0 * line(i + c) + line(i + c + row_len)) / 16.0;
+                dst[x * 3 + c] = v + strength * (mean - v);
+            }
+        }
     });
 }
 
-fn row(out: &mut [f32], y: usize, inputs: &[(&Frame, &[u16], &[u16])], votes: &[u8], wb: [f32; 3]) {
+fn row(
+    out: &mut [f32], y: usize, inputs: &[(&Frame, &[u16], &[u16])], votes: &[u8], wb: [f32; 3],
+    clear_channel: impl Fn(usize, usize, usize) -> bool,
+) {
     for (x, pixel) in out.as_chunks_mut::<3>().0.iter_mut().enumerate() {
         let i = x * 3;
         let base: [f32; 3] = std::array::from_fn(|c| inputs[0].1[i + c] as f32);
@@ -202,7 +242,7 @@ fn row(out: &mut [f32], y: usize, inputs: &[(&Frame, &[u16], &[u16])], votes: &[
             if !f.inside[y].contains(&x) { continue; }
             let scale = f.exposure.recip();
             let px = &samples[i..i + 3];
-            let peak = px[0].max(px[1]).max(px[2]) as f32;
+            let peak = peaks[x] as f32;
             if f.exposure < shortest {
                 shortest = f.exposure;
                 fallback = std::array::from_fn(|c| px[c] as f32 * scale);
@@ -211,7 +251,7 @@ fn row(out: &mut [f32], y: usize, inputs: &[(&Frame, &[u16], &[u16])], votes: &[
                 clear = f.exposure;
                 single = std::array::from_fn(|c| px[c] as f32 * scale);
             }
-            let reliability = ramp((CLIP - peaks[x] as f32) / (0.16 * WHITE));
+            let reliability = ramp((CLIP - peak) / (0.16 * WHITE));
             if reliability == 0.0 { continue; }
             for c in 0..3 {
                 let v = px[c] as f32;
@@ -222,7 +262,7 @@ fn row(out: &mut [f32], y: usize, inputs: &[(&Frame, &[u16], &[u16])], votes: &[
         }
         // Prefer the reference instant for moving objects, except where that would
         // discard measured highlight detail. A lone disagreement cannot move a pixel.
-        if base.iter().all(|&v| v < CLIP) { single = base; }
+        if (inputs[0].2[x] as f32) < CLIP { single = base; }
         if clear > 0.0 {
             let blend = ramp((votes[x] as f32 - 3.0) / 8.0);
             for c in 0..3 {
@@ -230,21 +270,22 @@ fn row(out: &mut [f32], y: usize, inputs: &[(&Frame, &[u16], &[u16])], votes: &[
                 pixel[c] = mean + blend * (single[c] - mean);
             }
         } else {
-            // No entire RGB triplet survived. Take the longest real reading of each
-            // channel separately. Only missing channels need the shortest frame's limit.
-            let mut best = [0.0; 3];
+            // A clear-looking centre among clipped neighbours can just be a
+            // demosaic undershoot. Keep the shortest instant together. Rescue
+            // a missing channel only if its own full neighbourhood is clear.
             *pixel = fallback;
-            for &(f, samples, _) in inputs {
-                if !f.inside[y].contains(&x) { continue; }
-                for c in 0..3 {
+            for c in 0..3 {
+                if fallback[c] * shortest < CLIP { continue; }
+                let mut best = 0.0;
+                for (index, &(f, samples, _)) in inputs.iter().enumerate() {
+                    if f.exposure <= best || !f.inside[y].contains(&x) { continue; }
                     let v = samples[i + c] as f32;
-                    if v < CLIP && f.exposure > best[c] {
-                        best[c] = f.exposure;
-                        pixel[c] = v / f.exposure;
+                    if v < CLIP && clear_channel(index, x, c) {
+                        best = f.exposure;
+                        pixel[c] = v / best;
                     }
                 }
             }
-            if !best.contains(&0.0) { continue; }
         }
         // Only the last usable exposure sets the neutral handover. Never substitute
         // the reference's lower ceiling because something nearby moved.

@@ -156,21 +156,24 @@ fn invalid_inputs_and_cancellation_leave_no_cache() {
     assert!(!cache.exists());
 }
 
+fn branch(x: usize, y: usize, shift: f32) -> f32 {
+    if y >= 128 { return 0.06; }
+    let k = x / 32;
+    let width = 1 + k % 6;
+    let wind = if k % 2 == 0 { shift * 0.6 } else { 0.0 };
+    let d = (x % 32) as f32 - 16.0 - 4.0 * (y as f32 * 0.05).sin() + shift + wind;
+    let edge = |d: f32| 0.5 + 0.5 * (1.25 * d).tanh();
+    let coverage = edge(d + width as f32 * 0.5) - edge(d - width as f32 * 0.5);
+    2.25 - 2.20 * coverage
+}
+
+const BRACKET: [(f32, f32); 5] = [(1.0, 0.0), (0.125, -0.5), (0.375, 0.3), (2.5, -0.7), (8.0, 0.4)];
+
 /// Sample a branch after a small optical blur. Supplying camera RGB directly leaves
 /// a known residual error after alignment, independent of the feature matcher.
 #[test]
 fn branches_against_a_clipped_sky() {
     let (w, h) = (384, 160);
-    let branch = |x: usize, y: usize, shift: f32| {
-        if y >= 128 { return 0.06; }
-        let k = x / 32;
-        let width = 1 + k % 6;
-        let wind = if k % 2 == 0 { shift * 0.6 } else { 0.0 };
-        let d = (x % 32) as f32 - 16.0 - 4.0 * (y as f32 * 0.05).sin() + shift + wind;
-        let edge = |d: f32| 0.5 + 0.5 * (1.25 * d).tanh();
-        let coverage = edge(d + width as f32 * 0.5) - edge(d - width as f32 * 0.5);
-        2.25 - 2.20 * coverage
-    };
     let scene = |shift| Rgb {
         width: w, height: h,
         data: (0..w * h).flat_map(|i| WB.map(|v| branch(i % w, i / w, shift) * WHITE / v)).collect(),
@@ -178,7 +181,7 @@ fn branches_against_a_clipped_sky() {
     let exact = scene(0.0);
     let mut hdr = RawHdr::new(&std::env::temp_dir(), false).unwrap();
     let mut oracle = Fusion::new(w, h);
-    for (gain, shift) in [(1.0f32, 0.0), (0.125, -0.5), (0.375, 0.3), (2.5, -0.7), (8.0, 0.4)] {
+    for (gain, shift) in BRACKET {
         let image = Rgb { width: w, height: h, data: scene(shift).data.iter().map(|v| (v * gain).round() as u16).collect() };
         hdr.add_frame(Developed {
             image, white_balance: WB, xyz_to_camera: None, orientation: 1,
@@ -287,4 +290,49 @@ fn motion_and_saturation_do_not_leave_strip_seams() {
         merge::strip(&mut pieces[y * w * 3..(y + 4) * w * 3], w, &frames, &inputs, start, y, WB);
     }
     assert_eq!(pieces, whole);
+}
+
+#[test]
+fn no_isolated_samples_on_bayer_twigs() {
+    let (w, h) = (384, 128);
+    let active = Area { x: 0, y: 0, width: w, height: h };
+    let pattern = [[0, 1], [1, 2]];
+    let mut hdr = RawHdr::new(&std::env::temp_dir(), false).unwrap();
+    for (gain, shift) in BRACKET {
+        let data: Vec<u16> = (0..w * h).map(|i| {
+            let (x, y) = (i % w, i / w);
+            let c = pattern[y % 2][x % 2];
+            let wind = if x < w / 2 { 0.0 } else { shift * 3.0 };
+            let signal = branch(x, y, shift + wind) * gain / WB[c];
+            (512.0 + signal * 15000.0).round().min(15512.0) as u16
+        }).collect();
+        let mosaic = Mosaic { data: &data, width: w, height: h, pattern, black: [[512.0; 2]; 2], white: [[15512.0; 2]; 2], active };
+        hdr.add_frame(Developed {
+            image: demosaic(&mosaic, active, WB, &HotPixels::default()), white_balance: WB,
+            xyz_to_camera: None, orientation: 1, make: "Camera".into(), model: "Branches".into(),
+        }, Some(gain.log2() as f64)).unwrap();
+    }
+    hdr.finish_step(true).unwrap();
+    // Map the actual sky level to 255. This is stricter than scaling to DNG white.
+    let level = |x, y| {
+        let i: usize = (y * w + x) * 3;
+        let p = &hdr.linear.data[i..i + 3];
+        (0.299 * p[0] * WB[0] + 0.587 * p[1] + 0.114 * p[2] * WB[2]) * 255.0 / (2.25 * WHITE)
+    };
+    let mut dots = 0;
+    for y in 2..h - 2 {
+        for x in 2..w - 2 {
+            let (mut lo, mut hi) = (f32::MAX, 0.0f32);
+            for j in y - 1..=y + 1 {
+                for i in x - 1..=x + 1 {
+                    if i != x || j != y {
+                        lo = lo.min(level(i, j));
+                        hi = hi.max(level(i, j));
+                    }
+                }
+            }
+            if (level(x, y) - level(x, y).clamp(lo, hi)).abs() > 25.0 { dots += 1; }
+        }
+    }
+    assert_eq!(dots, 0);
 }
