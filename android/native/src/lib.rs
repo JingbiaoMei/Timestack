@@ -3,6 +3,8 @@
 //! Results cross into Kotlin as JSON strings, so this layer stays thin. A panic in the engine is
 //! caught here and returned as `{"error": ...}` instead of crashing the app.
 
+mod raw;
+
 use std::collections::VecDeque;
 use std::ffi::{CStr, CString};
 use std::panic::{AssertUnwindSafe, catch_unwind};
@@ -202,6 +204,7 @@ pub unsafe extern "system" fn Java_io_github_jingbiaomei_timestack_Native_heatSt
 
 /// A stack and, while a video is being made, its frames waiting for the phone's video encoder.
 struct Job {
+    raw: Option<raw::Bracket>,
     stacker: Stacker,
     video: Option<Video>,
 }
@@ -237,7 +240,7 @@ unsafe fn stacker<'a>(handle: jlong) -> Option<&'a mut Stacker> {
 }
 
 fn into_handle(stacker: Stacker) -> jlong {
-    Box::into_raw(Box::new(Job { stacker, video: None })) as jlong
+    Box::into_raw(Box::new(Job { stacker, video: None, raw: None })) as jlong
 }
 
 fn info(s: &Stacker) -> serde_json::Value {
@@ -269,6 +272,11 @@ pub unsafe extern "system" fn Java_io_github_jingbiaomei_timestack_Native_stackN
 ) -> jlong {
     let mode = unsafe { from_jstring(env, mode) };
     let frame_dir = unsafe { from_jstring(env, frame_dir) };
+    if mode == "raw-hdr" || mode == "raw-dng" {
+        let Ok(hdr) = timestack_core::raw_hdr::RawHdr::new(Path::new(&frame_dir), line_up) else { return 0 };
+        let raw = Some(raw::Bracket { hdr, linear: mode == "raw-dng" });
+        return Box::into_raw(Box::new(Job { stacker: Stacker::new(Mode::Hdr), video: None, raw })) as jlong;
+    }
     Mode::from_name(&mode, comet_length)
         .map(|m| {
             let mut stacker = Stacker::new(m);
@@ -329,8 +337,8 @@ pub unsafe extern "system" fn Java_io_github_jingbiaomei_timestack_Native_stackS
 /// Called by the JVM with a live handle.
 #[unsafe(no_mangle)]
 pub unsafe extern "system" fn Java_io_github_jingbiaomei_timestack_Native_stackInfo(env: *mut JNIEnv, _this: jobject, handle: jlong) -> jstring {
-    let s = match unsafe { stacker(handle) } {
-        Some(st) => info(st).to_string(),
+    let s = match unsafe { job(handle) } {
+        Some(j) => j.raw.as_ref().map_or_else(|| info(&j.stacker), raw::Bracket::info).to_string(),
         None => json!({ "error": "no stack" }).to_string(),
     };
     unsafe { to_jstring(env, &s) }
@@ -363,9 +371,12 @@ pub unsafe extern "system" fn Java_io_github_jingbiaomei_timestack_Native_stackA
                 unsafe { read_fd(fd, u64::MAX) }.map_err(|e| format!("reading the file: {e}"))
             })
             .collect();
-        let Some(Job { stacker: st, video }) = job else {
+        let Some(Job { stacker: st, video, raw }) = job else {
             return json!({ "error": "no stack" }).to_string();
         };
+        if let Some(raw) = raw {
+            return raw.add(files);
+        }
         let mut readable = Vec::new();
         let mut read_errors = Vec::new();
         for f in files {
@@ -406,8 +417,11 @@ pub unsafe extern "system" fn Java_io_github_jingbiaomei_timestack_Native_stackA
 /// Called by the JVM with a live handle.
 #[unsafe(no_mangle)]
 pub unsafe extern "system" fn Java_io_github_jingbiaomei_timestack_Native_stackFinishStep(env: *mut JNIEnv, _this: jobject, handle: jlong) -> jstring {
-    let st = unsafe { stacker(handle) };
-    let s = guarded(move || match st.map(|st| st.finish_step()) {
+    let job = unsafe { job(handle) };
+    let s = guarded(move || match job.map(|j| match &mut j.raw {
+        Some(raw) => raw.hdr.finish_step(raw.linear),
+        None => j.stacker.finish_step(),
+    }) {
         Some(Ok((done, total))) => json!({ "done": done, "total": total }).to_string(),
         Some(Err(e)) => json!({ "error": e }).to_string(),
         None => json!({ "error": "no stack" }).to_string(),
@@ -428,12 +442,16 @@ pub unsafe extern "system" fn Java_io_github_jingbiaomei_timestack_Native_stackP
     max_side: jint,
 ) -> jstring {
     let path = unsafe { from_jstring(env, path) };
-    let st = unsafe { stacker(handle) };
+    let job = unsafe { job(handle) };
     let s = guarded(move || {
-        let Some((img, st)) = st.and_then(|st| Some((st.preview(max_side.max(16) as usize)?, st))) else {
+        let side = max_side.max(16) as usize;
+        let Some((img, profile)) = job.and_then(|j| match &j.raw {
+            Some(raw) => Some((raw.hdr.preview(side)?, None)),
+            None => Some((j.stacker.preview(side)?, j.stacker.profile.as_deref())),
+        }) else {
             return json!({ "error": "nothing stacked yet" }).to_string();
         };
-        match write_jpeg(&img, Path::new(&path), 88, st.profile.as_deref()) {
+        match write_jpeg(&img, Path::new(&path), 88, profile) {
             Ok(()) => json!({ "width": img.width, "height": img.height }).to_string(),
             Err(e) => json!({ "error": e }).to_string(),
         }
@@ -486,16 +504,20 @@ pub unsafe extern "system" fn Java_io_github_jingbiaomei_timestack_Native_stackW
 ) -> jstring {
     let path = unsafe { from_jstring(env, path) };
     let format = unsafe { from_jstring(env, format) };
-    let st = unsafe { stacker(handle) };
+    let job = unsafe { job(handle) };
     let s = guarded(move || {
-        let Some(st) = st else {
+        let Some(Job { stacker: st, raw, .. }) = job else {
             return json!({ "error": "no stack" }).to_string();
         };
         let start = std::time::Instant::now();
-        let written = match format.as_str() {
-            "jpeg" => st.result_u8().and_then(|img| write_jpeg(&img, Path::new(&path), quality.clamp(1, 100) as u8, st.profile.as_deref())),
-            "tiff" => st.result_u16().and_then(|img| write_tiff16(&img, Path::new(&path), orientation.clamp(1, 8) as u16, st.profile.as_deref())),
-            other => Err(format!("unknown format {other:?}")),
+        let written = if let Some(raw) = raw {
+            raw.hdr.write(Path::new(&path), &format, quality.clamp(1, 100) as u8, &format!("Timestack {}", timestack_core::version()))
+        } else {
+            match format.as_str() {
+                "jpeg" => st.result_u8().and_then(|img| write_jpeg(&img, Path::new(&path), quality.clamp(1, 100) as u8, st.profile.as_deref())),
+                "tiff" => st.result_u16().and_then(|img| write_tiff16(&img, Path::new(&path), orientation.clamp(1, 8) as u16, st.profile.as_deref())),
+                other => Err(format!("unknown format {other:?}")),
+            }
         };
         match written {
             Ok(()) => json!({ "ms": start.elapsed().as_secs_f64() * 1000.0 }).to_string(),
