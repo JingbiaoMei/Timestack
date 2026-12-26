@@ -20,6 +20,24 @@ use crate::stack::{self, Fitted};
 use crate::warp::cubic_rgb;
 use merge::{Frame, WHITE};
 
+/// A camera-colour preview for a raw input without an embedded JPEG.
+pub fn preview_file(bytes: &[u8], side: usize) -> Result<(Rgb<u8>, u16), String> {
+    let photo = develop::develop(bytes)?;
+    let look = Look::camera(photo.white_balance, photo.xyz_to_camera.as_ref(), 1.0);
+    Ok((small(&photo.image, &look, side), photo.orientation))
+}
+
+/// Only the reference's colour information and geometry survive the first pass.
+struct Camera {
+    width: usize,
+    height: usize,
+    orientation: u16,
+    make: String,
+    model: String,
+    white_balance: [f32; 3],
+    xyz_to_camera: Option<crate::color::Matrix>,
+}
+
 /// One bracket. The temporary file is removed on drop, including after an error.
 pub struct RawHdr {
     file: FrameFile,
@@ -28,7 +46,7 @@ pub struct RawHdr {
     near: Option<Homography>,
     samples: Vec<u16>,
     stops: Option<f64>,
-    first: Option<Developed>,
+    first: Option<Camera>,
     exif: Vec<u8>,
     frames: Vec<Frame>,
     fitted: Vec<Fitted>,
@@ -56,7 +74,7 @@ impl RawHdr {
     }
 
     pub fn size(&self) -> Option<(usize, usize)> {
-        self.first.as_ref().map(|p| (p.image.width, p.image.height))
+        self.first.as_ref().map(|p| (p.width, p.height))
     }
 
     pub fn orientation(&self) -> u16 {
@@ -72,12 +90,13 @@ impl RawHdr {
     }
 
     /// The reference's camera, lens, settings, time and place.
-    pub fn exif(&self, software: &str) -> Vec<u8> {
+    fn exif(&self, software: &str) -> Vec<u8> {
         metadata::rendered_exif(&self.exif, &format!("HDR: a stack of {} photos", self.frames.len()), software)
     }
 
     pub fn add(&mut self, bytes: &[u8]) -> Result<(), String> {
-        let photo = develop::develop(bytes)?;
+        let photo = std::panic::catch_unwind(|| develop::develop(bytes))
+            .map_err(|_| "the raw photo could not be decoded")??;
         let first = self.frames.is_empty();
         self.add_frame(photo, metadata::exposure(bytes))?;
         if first {
@@ -104,14 +123,15 @@ impl RawHdr {
         let mut reference = None;
         let mut preview = None;
         if self.first.is_none() {
-            let guide = guide_image(&photo.image);
             if self.line_up {
+                let guide = guide_image(&photo.image);
                 let r = Reference::new(Guide::new(&guide));
                 let detail = Detail::new(&r, &guide);
                 reference = Some((r, detail));
                 fitted.detail = Some(1.0);
             }
-            preview = Some(stack::shrunk(w, h, 1600, |i| (guide.data[i] as u64) << 8));
+            let look = Look::camera(photo.white_balance, photo.xyz_to_camera.as_ref(), 1.0);
+            preview = Some(small(&photo.image, &look, 1600));
         } else if let Some((r, detail)) = &self.reference && r.sees_enough() {
             let fit = r.line_up(&Guide::new(&guide_image(&photo.image)), self.near.as_ref());
             if fit.verdict == Verdict::No {
@@ -140,8 +160,10 @@ impl RawHdr {
             self.samples = samples;
             self.reference = reference;
             self.preview = preview;
-            photo.image.data = Vec::new();
-            self.first = Some(photo);
+            self.first = Some(Camera {
+                width: w, height: h, orientation: photo.orientation, make: photo.make, model: photo.model,
+                white_balance: photo.white_balance, xyz_to_camera: photo.xyz_to_camera,
+            });
             1.0
         } else {
             merge::exposure(&self.samples, &samples, stops.zip(self.stops).map(|(b, a)| b - a))
@@ -162,6 +184,7 @@ impl RawHdr {
             if self.linear.data.is_empty() {
                 self.linear = Rgb::new(w, h);
             }
+            let wb = self.first.as_ref().unwrap().white_balance;
             let y0 = self.rows;
             let y1 = h.min(y0 + ((128 << 20) / (count * w * 6)).max(1));
             let strips = (0..count).into_par_iter().map(|i| {
@@ -172,7 +195,7 @@ impl RawHdr {
             }).collect::<Result<Vec<_>, String>>()?;
             self.linear.data[y0 * w * 3..y1 * w * 3].par_chunks_mut(w * 3).enumerate().for_each(|(y, row)| {
                 let inputs: Vec<_> = self.frames.iter().zip(&strips).map(|(f, s)| (f, &s[y * w * 3..][..w * 3])).collect();
-                merge::row(row, y0 + y, &inputs);
+                merge::row(row, y0 + y, &inputs, wb);
             });
             self.rows = y1;
         } else if !linear_only && self.rendered < count {
@@ -192,6 +215,9 @@ impl RawHdr {
         if let Some(f) = &self.fusion {
             let small = f.small(side);
             Some(stack::shrunk(small.width, small.height, side, |i| (small.data[i] as u64) << 8))
+        } else if self.rows > 0 && self.rows == self.linear.height {
+            let first = self.first.as_ref()?;
+            Some(small(&self.linear, &Look::camera(first.white_balance, first.xyz_to_camera.as_ref(), 1.0), side))
         } else {
             self.preview.clone()
         }
@@ -221,6 +247,29 @@ fn guide_image(image: &Rgb<u16>) -> Rgb<u8> {
     let curve: Vec<u8> = (0..=65535).map(|i| (srgb_curve(i as f32 / WHITE) * 255.0 + 0.5) as u8).collect();
     let data = image.data.par_iter().map(|&v| curve[v as usize]).collect();
     Rgb { width: image.width, height: image.height, data }
+}
+
+/// Reduce in linear light before applying the display curve, including for a DNG preview.
+fn small<T: Copy + Into<f32> + Sync>(image: &Rgb<T>, look: &Look, side: usize) -> Rgb<u8> {
+    let factor = image.width.max(image.height).div_ceil(side.max(1));
+    let mut tiny = Rgb::new(image.width.div_ceil(factor), image.height.div_ceil(factor));
+    tiny.data.par_chunks_mut(tiny.width * 3).enumerate().for_each(|(y, row)| {
+        let y0 = y * factor;
+        let y1 = (y0 + factor).min(image.height);
+        for (x, p) in row.chunks_exact_mut(3).enumerate() {
+            let x0 = x * factor;
+            let x1 = (x0 + factor).min(image.width);
+            for yy in y0..y1 {
+                for src in image.row(yy)[x0 * 3..x1 * 3].chunks_exact(3) {
+                    for c in 0..3 {
+                        p[c] += src[c].into();
+                    }
+                }
+            }
+            p.iter_mut().for_each(|v| *v /= ((x1 - x0) * (y1 - y0)) as f32);
+        }
+    });
+    render(&tiny, look)
 }
 
 fn render(image: &Rgb<f32>, look: &Look) -> Rgb<u8> {

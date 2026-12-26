@@ -127,3 +127,31 @@ fn handheld_bayer_bracket() {
     eprintln!("Mean display error: raw {raw:.3}, JPEG {jpeg:.3}");
     assert!(raw < jpeg);
 }
+
+#[test]
+fn no_magenta_when_even_the_shortest_exposure_clips() {
+    let frame = |exposure| Frame { exposure, sharp: 1.0, noise: [(1.0, 4.0); 3], inside: vec![0..1] };
+    let (a, b) = (frame(1.0), frame(0.25));
+    let mut pixel = [0.0; 3];
+    for shortest in [[45000, 65535, 56250], [65535; 3]] {
+        merge::row(&mut pixel, 0, &[(&a, &[65535; 3]), (&b, &shortest)], WB);
+        for c in 0..3 {
+            assert!((pixel[c] * WB[c] - WHITE * 4.0).abs() < 1.0, "{pixel:?}");
+        }
+    }
+}
+
+#[test]
+fn invalid_inputs_and_cancellation_leave_no_cache() {
+    let mut hdr = RawHdr::new(&std::env::temp_dir(), false).unwrap();
+    let cache = hdr.file.path().to_owned();
+    assert!(hdr.add(b"not a photo").is_err());
+    assert!(hdr.finish_step(false).is_err());
+    assert!(hdr.size().is_none());
+    hdr.add_frame(capture(0), None).unwrap();
+    assert!(hdr.result_u8().is_err());
+    assert!(hdr.result_u16().is_err());
+    assert!(cache.exists());
+    drop(hdr);
+    assert!(!cache.exists());
+}

@@ -29,7 +29,7 @@ impl RawHdr {
     }
 
     fn dng(&self, out: impl Write + Seek, software: &str) -> Result<(), String> {
-        let first = self.first.as_ref().filter(|p| self.rows == p.image.height && !self.linear.data.is_empty())
+        let first = self.first.as_ref().filter(|p| self.rows == p.height && !self.linear.data.is_empty())
             .ok_or("finish the linear merge first")?;
         let matrix = first.xyz_to_camera.ok_or("this camera has no daylight colour matrix for a DNG")?;
         let gain = self.frames.iter().map(|f| f.exposure).fold(1.0, f32::min);

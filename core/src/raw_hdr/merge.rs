@@ -86,7 +86,7 @@ impl Frame {
 
 /// One output row. Clipping is censored data: both readings are compared at the lower ceiling.
 /// A significant difference in any colour selects the reference for the entire pixel.
-pub(super) fn row(out: &mut [f32], y: usize, frame_rows: &[(&Frame, &[u16])]) {
+pub(super) fn row(out: &mut [f32], y: usize, frame_rows: &[(&Frame, &[u16])], wb: [f32; 3]) {
     let (first, reference) = frame_rows[0];
     for (x, pixel) in out.as_chunks_mut::<3>().0.iter_mut().enumerate() {
         let i = x * 3;
@@ -130,5 +130,20 @@ pub(super) fn row(out: &mut [f32], y: usize, frame_rows: &[(&Frame, &[u16])]) {
         *pixel = if moved { base } else {
             std::array::from_fn(|c| if weight[c] > 0.0 { total[c] / weight[c] } else { fallback[c] })
         };
+        // At the last available exposure there may be no measurement left for a
+        // channel. White balance would turn a blown sun magenta. Fade those nearly
+        // white highlights to the camera neutral, leaving saturated colours alone.
+        let limit = if moved { WHITE } else { WHITE / shortest };
+        let peak = pixel[0].max(pixel[1]).max(pixel[2]);
+        if peak > 0.94 * limit && frame_rows.len() > 1 {
+            let balanced: [f32; 3] = std::array::from_fn(|c| pixel[c] * wb[c]);
+            let high = balanced[0].max(balanced[1]).max(balanced[2]);
+            let low = balanced[0].min(balanced[1]).min(balanced[2]);
+            let fade = ((peak / limit - 0.94) / 0.035).min(1.0) * ((low / high - 0.2) / 0.2).clamp(0.0, 1.0);
+            let white = high.min(limit * wb[0].min(wb[1]).min(wb[2]));
+            for c in 0..3 {
+                pixel[c] += fade * (white / wb[c] - pixel[c]);
+            }
+        }
     }
 }
