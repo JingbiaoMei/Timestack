@@ -2,6 +2,7 @@
 //! inputs need to fit in memory at once. The display picture comes from exposing that result
 //! again, with the same fusion used for JPEG brackets.
 
+mod finish;
 mod merge;
 mod save;
 mod style;
@@ -61,7 +62,7 @@ pub struct RawHdr {
     stops: Option<f64>,
     first: Option<Camera>,
     exif: Vec<u8>,
-    style: Style,
+    style: Option<Style>,
     frames: Vec<Frame>,
     fitted: Vec<Fitted>,
     preview: Option<Rgb<u8>>,
@@ -81,7 +82,7 @@ impl RawHdr {
     pub fn new(dir: &Path, line_up: bool) -> Result<Self, String> {
         Ok(Self {
             file: FrameFile::create(dir)?, line_up, reference: None, near: None,
-            samples: Vec::new(), stops: None, first: None, exif: Vec::new(), style: Style::default(),
+            samples: Vec::new(), stops: None, first: None, exif: Vec::new(), style: None,
             frames: Vec::new(), fitted: Vec::new(), preview: None,
             linear: Rgb::new(0, 0), rows: 0, fusion: None, rendered: 0,
         })
@@ -112,7 +113,7 @@ impl RawHdr {
         let (photo, exposure) = decode(bytes)?;
         let first = self.frames.is_empty();
         if first {
-            self.style = Style::camera(&photo, bytes).unwrap_or_default();
+            self.style = Style::camera(&photo, bytes);
         }
         self.add_frame(photo, exposure)?;
         if first {
@@ -219,7 +220,7 @@ impl RawHdr {
         } else if !linear_only && self.rendered < count {
             let first = self.first.as_ref().unwrap();
             let look = Look::camera(first.white_balance, first.xyz_to_camera.as_ref(), self.frames[self.rendered].exposure);
-            let image = self.style.render(&self.linear, &look);
+            let image = self.style.as_ref().unwrap_or(&Style::default()).render(&self.linear, &look);
             self.fusion.get_or_insert_with(|| Fusion::new(w, h)).add(&image, None, None);
             self.rendered += 1;
             if self.rendered == count {
@@ -242,11 +243,11 @@ impl RawHdr {
     }
 
     pub fn result_u8(&self) -> Result<Rgb<u8>, String> {
-        self.finished().map(Fusion::result_u8)
+        Ok(finish::picture(self.finished()?, self.style.is_some(), |v| (v + 0.5) as u8))
     }
 
     pub fn result_u16(&self) -> Result<Rgb<u16>, String> {
-        self.finished().map(Fusion::result_u16)
+        Ok(finish::picture(self.finished()?, self.style.is_some(), |v| (v * 257.0 + 0.5) as u16))
     }
 
     fn finished(&self) -> Result<&Fusion, String> {

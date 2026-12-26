@@ -197,7 +197,7 @@ fn branches_against_a_clipped_sky() {
     let mut holes = 0;
     for y in 4..120 {
         for x in 0..w {
-            let at = (y * w + x)*3;
+            let at = (y * w + x) * 3;
             let p = &hdr.linear.data[at..at + 3];
             let want = exact.data[at + 1];
             if want > 2.1 * WHITE && p[1] < 1.4 * WHITE { holes += 1; }
@@ -206,7 +206,7 @@ fn branches_against_a_clipped_sky() {
                 samples += 1;
             }
             for c in [0, 2] {
-                cast = cast.max((p[c]*WB[c] - p[1]).abs() / WHITE);
+                cast = cast.max((p[c] * WB[c] - p[1]).abs() / WHITE);
             }
         }
     }
@@ -214,14 +214,14 @@ fn branches_against_a_clipped_sky() {
     let got = hdr.result_u8().unwrap();
     let want = oracle.result_u8();
     let n = 120 * w * 3;
-    let display = got.data[..n].iter().zip(&want.data).map(|(a,b)| a.abs_diff(*b) as f32).sum::<f32>() / n as f32;
+    let display = got.data[..n].iter().zip(&want.data).map(|(a, b)| a.abs_diff(*b) as f32).sum::<f32>() / n as f32;
     let fringe = got.data[..n].chunks_exact(3).map(|p| p[0].abs_diff(p[1]).max(p[2].abs_diff(p[1]))).max().unwrap();
     let error = error / samples as f32;
     eprintln!("Branch rims: {holes} holes, linear MAE {error:.4}, peak cast {cast:.4}, display MAE {display:.3}, peak fringe {fringe}");
     assert_eq!(holes, 0);
-    assert!(error < 0.28);
+    assert!(error < 0.15);
     assert!(cast < 0.015);
-    assert!(display < 8.0);
+    assert!(display < 3.5);
     assert!(fringe <= 3);
 }
 
@@ -238,4 +238,53 @@ fn motion_uses_the_longest_clear_exposure_if_the_reference_clips() {
     }
     hdr.finish_step(true).unwrap();
     assert_eq!(&hdr.linear.row(16)[48..51], &[48000.0, 80000.0, 50000.0]);
+}
+
+#[test]
+fn opposite_colour_fringes_leave_a_neutral_branch() {
+    // A subpixel offset between colours makes one side of the branch pink and
+    // the other green. There is also a genuinely coloured patch away from it.
+    let mut image = Rgb::new(96, 48);
+    for row in image.data.chunks_exact_mut(96 * 3) {
+        for (x, p) in row.chunks_exact_mut(3).enumerate() {
+            *p.as_mut_array::<3>().unwrap() = match x {
+                30..=31 => [222, 194, 222],
+                32..=33 => [100; 3],
+                34..=35 => [191, 219, 191],
+                64..=95 => [71, 108, 153],
+                _ => [250; 3],
+            };
+        }
+    }
+    let mut fusion = Fusion::new(96, 48);
+    fusion.add(&image, None, None);
+    let result = finish::picture(&fusion, true, |v| (v + 0.5) as u8);
+    let at = |x: usize| &result.row(24)[x * 3..x * 3 + 3];
+    for x in 29..37 {
+        assert!(at(x)[0].abs_diff(at(x)[1]) < 5);
+    }
+    assert!(at(32)[1] < 155 && at(26)[1] > 230);
+    assert!(at(80)[2] > at(80)[0] + 70);
+}
+
+#[test]
+fn motion_and_saturation_do_not_leave_strip_seams() {
+    let (w, h) = (48, 36);
+    let frame = |exposure| Frame { exposure, sharp: 1.0, noise: [(0.8, 24.0); 3], inside: vec![0..w; h] };
+    let frames = [frame(1.0), frame(0.5)];
+    let mut data = [vec![32000; w * h * 3], vec![16000; w * h * 3]];
+    for y in 12..22 {
+        for x in 5..27 { data[1][(y * w + x) * 3] = 4000; }
+        for x in 30..39 { data[0][(y * w + x) * 3 + 1] = 65535; }
+    }
+    let mut whole = vec![0.0; w * h * 3];
+    merge::strip(&mut whole, w, &frames, &data, 0, 0, WB);
+    let mut pieces = vec![0.0; whole.len()];
+    for y in (0usize..h).step_by(4) {
+        let start = y.saturating_sub(merge::BORDER);
+        let end = (y + 4 + merge::BORDER).min(h);
+        let inputs: Vec<_> = data.iter().map(|d| d[start * w * 3..end * w * 3].to_vec()).collect();
+        merge::strip(&mut pieces[y * w * 3..(y + 4) * w * 3], w, &frames, &inputs, start, y, WB);
+    }
+    assert_eq!(pieces, whole);
 }
