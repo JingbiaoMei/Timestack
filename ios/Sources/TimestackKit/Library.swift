@@ -106,6 +106,27 @@ public struct Library: Sendable {
         return plan
     }
 
+    // The second line of a checkpoint is its JSON header. Looking up the
+    // completed count on the home screen must not restore a frame-sized sum.
+    public var completedPhotos: Int? {
+        struct Header: Decodable {
+            struct Note: Decodable { let done: Int }
+            let note: Note
+        }
+        let url = engine.appendingPathComponent("stack.checkpoint")
+        guard let file = try? FileHandle(forReadingFrom: url) else { return nil }
+        defer { try? file.close() }
+        var bytes = Data()
+        while bytes.count < 1 << 20 {
+            guard let block = try? file.read(upToCount: 4096), !block.isEmpty else { return nil }
+            bytes.append(block)
+            if let start = bytes.firstIndex(of: 10), let end = bytes[(start+1)...].firstIndex(of: 10) {
+                return try? JSONDecoder().decode(Header.self, from: bytes[(start+1)..<end]).note.done
+            }
+        }
+        return nil
+    }
+
     public func discard() throws {
         if files.fileExists(atPath: work.path) { try files.removeItem(at: work) }
     }
@@ -116,11 +137,16 @@ public struct Library: Sendable {
         let plan = Plan(id: UUID(), photos: selection.photos, choices: choices)
         try discard()
         try files.createDirectory(at: work, withIntermediateDirectories: true)
-        try files.moveItem(at: selection.folder, to: inputs)
         var prefs = preferences
         prefs.remember(choices)
         try JSONEncoder().encode(prefs).write(to: settings, options: .atomic)
-        try JSONEncoder().encode(plan).write(to: planFile, options: .atomic)
+        try files.moveItem(at: selection.folder, to: inputs)
+        do {
+            try JSONEncoder().encode(plan).write(to: planFile, options: .atomic)
+        } catch {
+            try? files.moveItem(at: inputs, to: selection.folder)
+            throw error
+        }
         return plan
     }
 

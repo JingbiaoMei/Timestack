@@ -56,6 +56,8 @@ final class Pictures: XCTestCase {
         tap(both, "advance")
         require(both, "preview")
         capture(prefix + "working")
+        tap(both, "stop")
+        capture(prefix + "confirm-stop")
         // A stopped job with video must offer to start again.
         both.terminate()
         let resumed = launch(language, theme, large, fresh: false)
@@ -87,6 +89,12 @@ final class Pictures: XCTestCase {
             tap(other, "advance")
             require(other, make == "stack" ? "result" : "play")
             capture(prefix + make + "-result")
+            if make == "stack" {
+                let picture = require(other, "result")
+                picture.doubleTap()
+                capture(prefix + "zoom")
+                picture.doubleTap()
+            }
             tap(other, "delete")
             capture(prefix + make + "-delete")
             other.terminate()

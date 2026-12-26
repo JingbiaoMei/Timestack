@@ -10,7 +10,9 @@ struct Working: View {
         ZStack {
             Color.black.ignoresSafeArea()
             if let image = flow.preview {
-                Zoom(image: image).accessibilityIdentifier("preview")
+                Zoom(image: image)
+                    .accessibilityLabel(word(flow.running?.choices.picture == false ? "video_so_far" : "stack_so_far"))
+                    .accessibilityIdentifier("preview")
             } else {
                 ProgressView(word("reading_first_photos"))
             }

@@ -92,6 +92,29 @@ final class EngineTests: XCTestCase {
         }
     }
 
+    func testPixelInputKeepsColourAndOrientation() throws {
+        // A little-endian EXIF directory with just orientation 6, like a portrait
+        // HEIC's metadata carrier. The actual ImageIO decode needs an Apple SDK.
+        let header = Data([255, 216, 255, 225, 0, 34, 69, 120, 105, 102, 0, 0,
+                           73, 73, 42, 0, 8, 0, 0, 0, 1, 0, 18, 1, 3, 0, 1, 0, 0, 0,
+                           6, 0, 0, 0, 0, 0, 0, 0, 255, 217])
+        XCTAssertEqual(Engine.orientation(header), 6)
+        let profile = try Data(contentsOf: reference.appendingPathComponent("colour.icc"))
+        let stack = try Engine(Choices(.stack), at: root, memory: 1024)
+        let red = Data(Array(repeating: [UInt8(255), 0, 0, 255], count: 32*24).joined())
+        let pixels = Pixels(width: 32, height: 24, rgba: red, profile: profile)
+        try stack.add(pixels: pixels)
+        try stack.add(pixels: pixels)
+        try stack.write(to: root, filename: "portrait.jpg", header: header, tiff: false, description: "Trails")
+        let bytes = try Data(contentsOf: root.appendingPathComponent("portrait.jpg"))
+        XCTAssertEqual(Engine.orientation(bytes), 6)
+        XCTAssertNotNil(bytes.range(of: profile))
+        XCTAssertEqual(try Data(contentsOf: root.appendingPathComponent("colour.icc")), profile)
+        try stack.write(to: root, filename: "portrait.tif", header: header, tiff: true, description: "")
+        let tile = try TileSource(size: stack.size, folder: root).read(x: 0, y: 0)
+        XCTAssertEqual(tile, Data(Array(repeating: [UInt8(255), 0, 0], count: 32*24).joined()))
+    }
+
     func testChoices() throws {
         XCTAssertEqual(Make.both.modes, [.lighten, .comet, .mean, .median, .darken])
         var pair = Choices(.both)
@@ -211,6 +234,7 @@ final class EngineTests: XCTestCase {
                 if $0.done == 2 { control.pause() }
             }
             XCTAssertThrowsError(try job.run()) { XCTAssertEqual($0 as? Problem, .paused) }
+            XCTAssertEqual(library.completedPhotos, 2)
             if damage { try Data([1]).write(to: library.engine.appendingPathComponent("stack.checkpoint")) }
             var first: Int?
             let result = try Job(library: library, plan: plan, device: TestDevice(), control: Control()) {

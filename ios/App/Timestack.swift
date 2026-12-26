@@ -73,7 +73,7 @@ final class Workshop {
                     #if DEBUG
                     // Leave the first real preview visible long enough for an XCTest attachment.
                     if value.done == 1 && ProcessInfo.processInfo.arguments.contains("-Capture") {
-                        Thread.sleep(forTimeInterval: 5)
+                        Thread.sleep(forTimeInterval: 8)
                     }
                     #endif
                 }
@@ -136,8 +136,13 @@ struct Home: View {
         List {
             if let plan = flow.pending {
                 Section(word("unfinished_" + plan.choices.make.key)) {
-                    Text(word(plan.choices.video ? "unfinished_stopped_video" : "unfinished_stopped",
-                              plan.choices.title, countWord("photos", plan.photos.count)))
+                    let photos = countWord("photos", plan.photos.count)
+                    if !plan.choices.video, let done = flow.library.completedPhotos {
+                        Text(word("unfinished_done", plan.choices.title, photos, done))
+                    } else {
+                        Text(word(plan.choices.video ? "unfinished_stopped_video" : "unfinished_stopped",
+                                  plan.choices.title, photos))
+                    }
                     Button(word(plan.choices.video ? "start_again" : "carry_on")) { flow.start(plan) }
                         .accessibilityIdentifier("resume")
                     Button(word("discard"), role: .destructive) { discard = true }

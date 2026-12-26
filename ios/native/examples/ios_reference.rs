@@ -4,6 +4,7 @@ use timestack_core::{decode, image::Rgb, metadata, output, stack::{Mode, Stacker
 
 fn main() {
     let dir = PathBuf::from(env::args_os().nth(1).expect("output directory"));
+    fs::write(dir.join("colour.icc"), timestack_core::profile::adobe_rgb()).unwrap();
     let (width, height) = (531, 517);
     let photos: Vec<_> = (0..4).map(|i| {
         let data = (0..width*height*3).map(|j| {

@@ -223,13 +223,19 @@ struct Setup: View {
                         Text(word("tiff")).tag(true).accessibilityIdentifier("tiff")
                     }
                     .pickerStyle(.inline)
+                    if choices.tiff && (choices.mode == .mean || choices.mode == .median) {
+                        Text(word("best_for_average")).font(.subheadline.bold())
+                    }
                     Text(word(choices.tiff ? "tiff_text" : "jpeg_text")).font(.footnote)
                 }
             }
             if choices.video {
                 Section(word("video")) {
                     if choices.make == .both {
-                        if choices.mode == .median { Text(word("plain_only")) }
+                        if choices.mode == .median {
+                            Text(word("plain_time_lapse"))
+                            Text(word("plain_only")).font(.footnote)
+                        }
                         else {
                             Picker(word("style"), selection: $choices.plain) {
                                 Text(word("plain_time_lapse")).tag(true)
