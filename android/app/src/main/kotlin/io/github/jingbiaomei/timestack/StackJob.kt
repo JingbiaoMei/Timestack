@@ -341,7 +341,7 @@ object StackJob {
         Native.stackSetDecodeMemory(handle, decodeMemory(context))
         val started = SystemClock.elapsedRealtime()
         val startDone = done
-        val orientation = orientationOf(context, spec.inputs.first().uri)
+        var orientation = orientationOf(context, spec.inputs.first().uri)
         val previewFile = File(dir(context), "preview.jpg")
         var preview: Bitmap? = null
         var video: VideoOutput? = null
@@ -372,12 +372,14 @@ object StackJob {
                 }
                 done += batch.size
 
-                // Without passers-by keeps every photo, uncompressed: once the first is in, its size
-                // says how much room the rest need.
+                // Both disk-backed kinds keep uncompressed frames. A full-size TIFF or DNG
+                // needs room for the temporary output and its copy in the gallery.
                 if (!roomChecked && added.optInt("frames") > 0) {
                     roomChecked = true
+                    if (raw) orientation = added.getInt("orientation")
                     val photoBytes = added.getLong("width") * added.getLong("height") * (if (raw) 6 else 3)
-                    val needed = photoBytes * (total - added.getInt("frames")) + SPARE_BYTES
+                    val copies = if (raw && spec.format != "jpeg") 2 else 0
+                    val needed = photoBytes * (total - added.getInt("frames") + copies) + SPARE_BYTES
                     val free = dir(context).usableSpace
                     if (free < needed) {
                         fail(context, context.getString(R.string.no_room, context.resources.modeTitle(spec.mode), needed / 1e9, free / 1e9))
