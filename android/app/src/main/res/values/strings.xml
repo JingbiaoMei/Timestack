@@ -331,4 +331,20 @@
     <string name="could_not_open">It could not be opened.</string>
     <!-- %s is Android's own message. -->
     <string name="service_refused">Android would not start stacking in the background: %s</string>
+
+    <string name="kind_nightscape">Nightscape</string>
+    <string name="kind_nightscape_text">Sharp stars and sharp ground. Use 10 to 30 raw files or JPEGs from a tripod, all at the same exposure.</string>
+    <string name="night_raw">Raw files for Nightscape</string>
+    <string name="night_raw_none">No supported raw files found.</string>
+    <string name="night_edit">Correct the sky</string>
+    <string name="night_hint">Blue marks the sky. Paint over mistakes.</string>
+    <string name="night_sky">Sky</string>
+    <string name="night_ground">Ground</string>
+    <string name="night_brush">Brush size</string>
+    <string name="night_undo">Undo</string>
+    <string name="night_save">Save a copy</string>
+    <string name="night_few">Too few photos. Only the ground was stacked.</string>
+    <string name="night_stars">Too few stars are visible. Only the ground was stacked.</string>
+    <string name="night_clouds">Clouds may have hidden the stars. Only the ground was stacked.</string>
+    <string name="night_moved">The camera moved. Only the ground was stacked.</string>
 </resources>

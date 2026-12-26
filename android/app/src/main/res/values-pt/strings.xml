@@ -331,4 +331,20 @@
     <string name="could_not_open">Não foi possível abrir.</string>
     <!-- %s is Android's own message. -->
     <string name="service_refused">O Android não permitiu iniciar o empilhamento em segundo plano: %s</string>
+
+    <string name="kind_nightscape">Paisagem noturna</string>
+    <string name="kind_nightscape_text">Estrelas e solo nítidos. Use de 10 a 30 fotos RAW ou JPEG tiradas com tripé e a mesma exposição.</string>
+    <string name="night_raw">Arquivos RAW para Paisagem noturna</string>
+    <string name="night_raw_none">Nenhum arquivo RAW compatível encontrado.</string>
+    <string name="night_edit">Corrigir o céu</string>
+    <string name="night_hint">O azul indica o céu. Pinte sobre os erros.</string>
+    <string name="night_sky">Céu</string>
+    <string name="night_ground">Solo</string>
+    <string name="night_brush">Tamanho do pincel</string>
+    <string name="night_undo">Desfazer</string>
+    <string name="night_save">Salvar uma cópia</string>
+    <string name="night_few">Faltam fotos. Só o solo foi empilhado.</string>
+    <string name="night_stars">Poucas estrelas visíveis. Só o solo foi empilhado.</string>
+    <string name="night_clouds">As nuvens podem ter encoberto as estrelas. Só o solo foi empilhado.</string>
+    <string name="night_moved">A câmera se moveu. Só o solo foi empilhado.</string>
 </resources>

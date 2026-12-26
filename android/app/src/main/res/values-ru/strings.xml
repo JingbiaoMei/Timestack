@@ -302,4 +302,20 @@
     <string name="gallery_refused_video">Галерея не приняла видео.</string>
     <string name="could_not_open">Не удалось открыть.</string>
     <string name="service_refused">Android не разрешил начать сложение в фоновом режиме: %s</string>
+
+    <string name="kind_nightscape">Ночной пейзаж</string>
+    <string name="kind_nightscape_text">Резкие звёзды и передний план. Выберите от 10 до 30 кадров RAW или JPEG, снятых со штатива с одинаковой экспозицией.</string>
+    <string name="night_raw">Файлы RAW для ночного пейзажа</string>
+    <string name="night_raw_none">Поддерживаемые файлы RAW не найдены.</string>
+    <string name="night_edit">Исправить небо</string>
+    <string name="night_hint">Небо отмечено синим. Закрасьте ошибки.</string>
+    <string name="night_sky">Небо</string>
+    <string name="night_ground">Земля</string>
+    <string name="night_brush">Размер кисти</string>
+    <string name="night_undo">Отменить</string>
+    <string name="night_save">Сохранить копию</string>
+    <string name="night_few">Слишком мало кадров. Совмещён только передний план.</string>
+    <string name="night_stars">Видно слишком мало звёзд. Совмещён только передний план.</string>
+    <string name="night_clouds">Возможно, облака закрыли звёзды. Совмещён только передний план.</string>
+    <string name="night_moved">Камера сдвинулась. Совмещён только передний план.</string>
 </resources>

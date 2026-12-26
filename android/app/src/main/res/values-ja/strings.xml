@@ -302,4 +302,20 @@
     <string name="could_not_open">開けませんでした。</string>
     <!-- %s is Android's own message. -->
     <string name="service_refused">Androidがバックグラウンドで合成を開始しませんでした：%s</string>
+
+    <string name="kind_nightscape">星景</string>
+    <string name="kind_nightscape_text">星も地上もくっきり。三脚を使い、同じ露出で撮った RAW または JPEG 写真を 10～30 枚選びます。</string>
+    <string name="night_raw">星景用の RAW 写真</string>
+    <string name="night_raw_none">対応する RAW ファイルがありません。</string>
+    <string name="night_edit">空を修正</string>
+    <string name="night_hint">青い部分が空です。間違っている部分を塗ってください。</string>
+    <string name="night_sky">空</string>
+    <string name="night_ground">地上</string>
+    <string name="night_brush">ブラシの大きさ</string>
+    <string name="night_undo">元に戻す</string>
+    <string name="night_save">コピーを保存</string>
+    <string name="night_few">写真が足りません。地上だけを合成しました。</string>
+    <string name="night_stars">見える星が少なすぎます。地上だけを合成しました。</string>
+    <string name="night_clouds">雲で星が隠れたようです。地上だけを合成しました。</string>
+    <string name="night_moved">カメラが動きました。地上だけを合成しました。</string>
 </resources>

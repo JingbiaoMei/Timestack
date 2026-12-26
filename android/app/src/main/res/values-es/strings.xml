@@ -283,4 +283,20 @@
     <string name="gallery_refused_video">La galería no aceptó el video.</string>
     <string name="could_not_open">No se pudo abrir.</string>
     <string name="service_refused">Android no permitió apilar en segundo plano: %s</string>
+
+    <string name="kind_nightscape">Paisaje nocturno</string>
+    <string name="kind_nightscape_text">Estrellas y suelo nítidos. Usa de 10 a 30 fotos RAW o JPEG tomadas con trípode y la misma exposición.</string>
+    <string name="night_raw">Archivos RAW para Paisaje nocturno</string>
+    <string name="night_raw_none">No se encontraron archivos RAW compatibles.</string>
+    <string name="night_edit">Corregir el cielo</string>
+    <string name="night_hint">El azul marca el cielo. Pinta sobre los errores.</string>
+    <string name="night_sky">Cielo</string>
+    <string name="night_ground">Suelo</string>
+    <string name="night_brush">Tamaño del pincel</string>
+    <string name="night_undo">Deshacer</string>
+    <string name="night_save">Guardar una copia</string>
+    <string name="night_few">Faltan fotos. Solo se apiló el suelo.</string>
+    <string name="night_stars">Se ven muy pocas estrellas. Solo se apiló el suelo.</string>
+    <string name="night_clouds">Quizá las nubes taparon las estrellas. Solo se apiló el suelo.</string>
+    <string name="night_moved">La cámara se movió. Solo se apiló el suelo.</string>
 </resources>

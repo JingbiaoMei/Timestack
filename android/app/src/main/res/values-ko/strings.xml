@@ -301,4 +301,20 @@
     <string name="could_not_open">열 수 없었어요.</string>
     <!-- %s is Android's own message. -->
     <string name="service_refused">Android가 백그라운드 스태킹 시작을 허용하지 않았어요: %s</string>
+
+    <string name="kind_nightscape">별 풍경</string>
+    <string name="kind_nightscape_text">별과 지상을 모두 선명하게 담습니다. 삼각대로 같은 노출로 찍은 RAW 또는 JPEG 사진 10~30장을 선택하세요.</string>
+    <string name="night_raw">별 풍경용 RAW 사진</string>
+    <string name="night_raw_none">지원되는 RAW 파일이 없습니다.</string>
+    <string name="night_edit">하늘 수정</string>
+    <string name="night_hint">파란색이 하늘입니다. 잘못된 부분을 칠하세요.</string>
+    <string name="night_sky">하늘</string>
+    <string name="night_ground">지상</string>
+    <string name="night_brush">브러시 크기</string>
+    <string name="night_undo">실행 취소</string>
+    <string name="night_save">사본 저장</string>
+    <string name="night_few">사진이 부족해 지상만 합성했습니다.</string>
+    <string name="night_stars">보이는 별이 너무 적어 지상만 합성했습니다.</string>
+    <string name="night_clouds">구름이 별을 가렸을 수 있습니다. 지상만 합성했습니다.</string>
+    <string name="night_moved">카메라가 움직여 지상만 합성했습니다.</string>
 </resources>

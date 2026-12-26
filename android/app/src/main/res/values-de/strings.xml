@@ -318,4 +318,20 @@
     <string name="could_not_open">Es konnte nicht geöffnet werden.</string>
     <!-- %s is Android's own message. -->
     <string name="service_refused">Android hat das Stapeln im Hintergrund nicht gestartet: %s</string>
+
+    <string name="kind_nightscape">Nachtlandschaft</string>
+    <string name="kind_nightscape_text">Scharfe Sterne und scharfer Vordergrund. Wähle 10 bis 30 RAW- oder JPEG-Fotos vom Stativ mit gleicher Belichtung.</string>
+    <string name="night_raw">RAW-Fotos für Nachtlandschaft</string>
+    <string name="night_raw_none">Keine unterstützten RAW-Dateien gefunden.</string>
+    <string name="night_edit">Himmel korrigieren</string>
+    <string name="night_hint">Blau markiert den Himmel. Übermale die Fehler.</string>
+    <string name="night_sky">Himmel</string>
+    <string name="night_ground">Boden</string>
+    <string name="night_brush">Pinselgröße</string>
+    <string name="night_undo">Rückgängig</string>
+    <string name="night_save">Kopie speichern</string>
+    <string name="night_few">Zu wenige Fotos. Nur der Vordergrund wurde gestapelt.</string>
+    <string name="night_stars">Zu wenige Sterne sichtbar. Nur der Vordergrund wurde gestapelt.</string>
+    <string name="night_clouds">Wolken haben vielleicht die Sterne verdeckt. Nur der Vordergrund wurde gestapelt.</string>
+    <string name="night_moved">Die Kamera hat sich bewegt. Nur der Vordergrund wurde gestapelt.</string>
 </resources>
