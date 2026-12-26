@@ -33,6 +33,13 @@ jobs:
       - uses: actions/upload-pages-artifact@v5
         with:
           path: web/dist
+      - run: scripts/build_site.sh
+      - uses: actions/upload-artifact@v7
+        with:
+          name: site
+          path: site/dist
+          include-hidden-files: true
+          retention-days: 7
 
   webkit:
     name: Safari's engine (may fail)
@@ -65,3 +72,32 @@ jobs:
     steps:
       - id: deployment
         uses: actions/deploy-pages@v5
+
+  # The showcase page, with the web app in app/. That repository serves what is on its main branch.
+  site:
+    name: Publish timestack-app.github.io
+    needs: build
+    if: github.repository == 'JingbiaoMei/Timestack' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    concurrency:
+      group: site
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          repository: timestack-app/timestack-app.github.io
+          ssh-key: ${{ secrets.SITE_DEPLOY_KEY }} # can write to that repository only
+          path: live
+      - uses: actions/download-artifact@v8
+        with:
+          name: site
+          path: new
+      - name: Push what changed
+        run: |
+          rsync -a --delete --exclude /.git --exclude /README.md new/ live/
+          cd live
+          git add -A
+          git diff --cached --quiet && exit 0
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -qm "JingbiaoMei/Timestack@${GITHUB_SHA::7}"
+          git push
