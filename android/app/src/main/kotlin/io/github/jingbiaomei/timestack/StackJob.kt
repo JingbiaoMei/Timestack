@@ -250,6 +250,7 @@ object StackJob {
             quietly { context.contentResolver.releasePersistableUriPermission(it, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
         }
         dir(context).listFiles()?.forEach { it.delete() }
+        nightFolder(context, "working").deleteRecursively()
     }
 
     /**
@@ -297,6 +298,26 @@ object StackJob {
         }
         discardOnStop = false
         val total = spec.inputs.size
+        if (spec.mode == NIGHT) {
+            val night = spec
+            try {
+                val entry = runNight(context, night) { done, fraction, saving ->
+                    _state.value = running(night, done, 0.0, null, 0, saving, fraction)
+                    onProgress(done, total)
+                }
+                clearFiles(context)
+                _state.value = StackState.Finished(entry)
+            } catch (e: CancellationException) {
+                if (discardOnStop) clearFiles(context)
+                _state.value = StackState.Idle
+                throw e
+            } catch (e: Exception) {
+                fail(context, e.message ?: e.toString())
+            } finally {
+                current = null
+            }
+            return
+        }
         if (spec.mode == "median" && total > MAX_MEDIAN_PHOTOS) {
             fail(context, context.resources.getQuantityString(R.plurals.too_many_photos, total, context.resources.modeTitle(spec.mode), MAX_MEDIAN_PHOTOS, total))
             return
@@ -759,7 +780,7 @@ object StackJob {
     }
 
     /** Copies [file] into Pictures/Timestack; returns its URI and name. */
-    private fun saveToGallery(context: Context, file: File, name: String, mime: String): Pair<Uri, String> {
+    internal fun saveToGallery(context: Context, file: File, name: String, mime: String): Pair<Uri, String> {
         val resolver = context.contentResolver
         val uri = newGalleryItem(context, name, mime, video = false)
         try {
