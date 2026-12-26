@@ -1,0 +1,174 @@
+// !$*UTF8*$!
+{
+    archiveVersion = 1;
+    classes = {};
+    objectVersion = 60;
+    objects = {
+
+/* Files */
+        F00000000000000000000001 /* Timestack.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Timestack.swift; sourceTree = "<group>"; };
+        F00000000000000000000002 /* Setup.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Setup.swift; sourceTree = "<group>"; };
+        F00000000000000000000003 /* Results.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Results.swift; sourceTree = "<group>"; };
+        F00000000000000000000004 /* Zoom.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Zoom.swift; sourceTree = "<group>"; };
+        F00000000000000000000005 /* Drawings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Drawings.swift; sourceTree = "<group>"; };
+        F00000000000000000000006 /* Words.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Words.swift; sourceTree = "<group>"; };
+        F00000000000000000000007 /* Assets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+        F00000000000000000000008 /* Localizable */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
+        F00000000000000000000009 /* InfoPlist */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = InfoPlist.xcstrings; sourceTree = "<group>"; };
+        F0000000000000000000000A /* Privacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
+        F0000000000000000000000B /* Licences */ = {isa = PBXFileReference; lastKnownFileType = text; path = ../web/licenses.txt; sourceTree = SOURCE_ROOT; };
+        F0000000000000000000000C /* Info */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+        F0000000000000000000000D /* UI tests */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UITests/Pictures.swift; sourceTree = "<group>"; };
+        F0000000000000000000000E /* App settings */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = App.xcconfig; sourceTree = "<group>"; };
+        F0000000000000000000000F = {isa = PBXFileReference; explicitFileType = wrapper.application; path = Timestack.app; sourceTree = BUILT_PRODUCTS_DIR; };
+        F00000000000000000000010 = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; path = TimestackUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+
+        B00000000000000000000001 = {isa = PBXBuildFile; fileRef = F00000000000000000000001; };
+        B00000000000000000000002 = {isa = PBXBuildFile; fileRef = F00000000000000000000002; };
+        B00000000000000000000003 = {isa = PBXBuildFile; fileRef = F00000000000000000000003; };
+        B00000000000000000000004 = {isa = PBXBuildFile; fileRef = F00000000000000000000004; };
+        B00000000000000000000005 = {isa = PBXBuildFile; fileRef = F00000000000000000000005; };
+        B00000000000000000000006 = {isa = PBXBuildFile; fileRef = F00000000000000000000006; };
+        B00000000000000000000007 = {isa = PBXBuildFile; fileRef = F00000000000000000000007; };
+        B00000000000000000000008 = {isa = PBXBuildFile; fileRef = F00000000000000000000008; };
+        B00000000000000000000009 = {isa = PBXBuildFile; fileRef = F00000000000000000000009; };
+        B0000000000000000000000A = {isa = PBXBuildFile; fileRef = F0000000000000000000000A; };
+        B0000000000000000000000B = {isa = PBXBuildFile; fileRef = F0000000000000000000000B; };
+        B0000000000000000000000D = {isa = PBXBuildFile; fileRef = F0000000000000000000000D; };
+        B00000000000000000000011 = {isa = PBXBuildFile; productRef = A00000000000000000000008; };
+
+/* Groups and targets */
+        A00000000000000000000001 = {
+            isa = PBXProject;
+            attributes = { BuildIndependentTargetsInParallel = YES; };
+            buildConfigurationList = C00000000000000000000001;
+            compatibilityVersion = "Xcode 15.0";
+            developmentRegion = en;
+            knownRegions = (en, "zh-Hans", "zh-Hant", ja, ko, es, pt, fr, de, ru, Base);
+            mainGroup = A00000000000000000000002;
+            productRefGroup = A00000000000000000000004;
+            packageReferences = (A00000000000000000000007);
+            projectDirPath = "";
+            projectRoot = "";
+            targets = (A00000000000000000000005, A00000000000000000000006);
+        };
+        A00000000000000000000002 = {
+            isa = PBXGroup;
+            children = (A00000000000000000000003, F0000000000000000000000D,
+                F0000000000000000000000E, A00000000000000000000004);
+            sourceTree = "<group>";
+        };
+        A00000000000000000000003 = {
+            isa = PBXGroup;
+            path = App;
+            children = (
+                F00000000000000000000001, F00000000000000000000002, F00000000000000000000003,
+                F00000000000000000000004, F00000000000000000000005, F00000000000000000000006,
+                F00000000000000000000007, F00000000000000000000008, F00000000000000000000009,
+                F0000000000000000000000A, F0000000000000000000000B, F0000000000000000000000C,
+            );
+            sourceTree = "<group>";
+        };
+        A00000000000000000000004 = {isa = PBXGroup; name = Products; children = (F0000000000000000000000F, F00000000000000000000010); sourceTree = "<group>"; };
+        A00000000000000000000005 /* Timestack */ = {
+            isa = PBXNativeTarget;
+            name = Timestack;
+            productName = Timestack;
+            productReference = F0000000000000000000000F;
+            productType = "com.apple.product-type.application";
+            buildConfigurationList = C00000000000000000000002;
+            buildPhases = (D00000000000000000000001, D00000000000000000000002, D00000000000000000000003, D00000000000000000000004);
+            buildRules = ();
+            dependencies = ();
+            packageProductDependencies = (A00000000000000000000008);
+        };
+        A00000000000000000000006 /* TimestackUITests */ = {
+            isa = PBXNativeTarget;
+            name = TimestackUITests;
+            productName = TimestackUITests;
+            productReference = F00000000000000000000010;
+            productType = "com.apple.product-type.bundle.ui-testing";
+            buildConfigurationList = C00000000000000000000003;
+            buildPhases = (D00000000000000000000005, D00000000000000000000006, D00000000000000000000007);
+            buildRules = ();
+            dependencies = (A00000000000000000000009);
+        };
+        A00000000000000000000007 = {isa = XCLocalSwiftPackageReference; relativePath = "."; };
+        A00000000000000000000008 = {isa = XCSwiftPackageProductDependency; package = A00000000000000000000007; productName = TimestackKit; };
+        A00000000000000000000009 = {isa = PBXTargetDependency; target = A00000000000000000000005; targetProxy = A0000000000000000000000A; };
+        A0000000000000000000000A = {isa = PBXContainerItemProxy; containerPortal = A00000000000000000000001; proxyType = 1; remoteGlobalIDString = A00000000000000000000005; remoteInfo = Timestack; };
+
+/* Build phases */
+        D00000000000000000000001 = {
+            isa = PBXShellScriptBuildPhase;
+            name = "Build the Rust engine";
+            alwaysOutOfDate = 1;
+            buildActionMask = 2147483647;
+            files = ();
+            inputPaths = ();
+            outputPaths = ("$(BUILT_PRODUCTS_DIR)/libtimestack_ios.a");
+            runOnlyForDeploymentPostprocessing = 0;
+            shellPath = /bin/bash;
+            shellScript = "\"$SRCROOT/../scripts/build_ios.sh\" --engine\n";
+        };
+        D00000000000000000000002 = {
+            isa = PBXSourcesBuildPhase;
+            files = (B00000000000000000000001, B00000000000000000000002, B00000000000000000000003,
+                B00000000000000000000004, B00000000000000000000005, B00000000000000000000006);
+        };
+        D00000000000000000000003 = {isa = PBXFrameworksBuildPhase; files = (B00000000000000000000011); };
+        D00000000000000000000004 = {
+            isa = PBXResourcesBuildPhase;
+            files = (B00000000000000000000007, B00000000000000000000008, B00000000000000000000009,
+                B0000000000000000000000A, B0000000000000000000000B);
+        };
+        D00000000000000000000005 = {isa = PBXSourcesBuildPhase; files = (B0000000000000000000000D); };
+        D00000000000000000000006 = {isa = PBXFrameworksBuildPhase; files = (); };
+        D00000000000000000000007 = {isa = PBXResourcesBuildPhase; files = (); };
+
+/* Build settings */
+        C00000000000000000000001 = {isa = XCConfigurationList; buildConfigurations = (C00000000000000000000011, C00000000000000000000012); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+        C00000000000000000000002 = {isa = XCConfigurationList; buildConfigurations = (C00000000000000000000021, C00000000000000000000022); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+        C00000000000000000000003 = {isa = XCConfigurationList; buildConfigurations = (C00000000000000000000031, C00000000000000000000032); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+        C00000000000000000000011 = {
+            isa = XCBuildConfiguration;
+            name = Debug;
+            buildSettings = {
+                ARCHS = arm64;
+                SDKROOT = iphoneos;
+                IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+                TARGETED_DEVICE_FAMILY = "1,2";
+                SWIFT_VERSION = 6.0;
+                SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
+                SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+                CLANG_ENABLE_MODULES = YES;
+                ENABLE_TESTABILITY = YES;
+            };
+        };
+        C00000000000000000000012 = {
+            isa = XCBuildConfiguration;
+            name = Release;
+            buildSettings = {
+                ARCHS = arm64;
+                SDKROOT = iphoneos;
+                IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+                TARGETED_DEVICE_FAMILY = "1,2";
+                SWIFT_VERSION = 6.0;
+                SWIFT_COMPILATION_MODE = wholemodule;
+                SWIFT_OPTIMIZATION_LEVEL = "-O";
+                CLANG_ENABLE_MODULES = YES;
+            };
+        };
+        C00000000000000000000021 = {isa = XCBuildConfiguration; name = Debug; baseConfigurationReference = F0000000000000000000000E; buildSettings = {}; };
+        C00000000000000000000022 = {isa = XCBuildConfiguration; name = Release; baseConfigurationReference = F0000000000000000000000E; buildSettings = {}; };
+        C00000000000000000000031 = {
+            isa = XCBuildConfiguration; name = Debug;
+            buildSettings = { GENERATE_INFOPLIST_FILE = YES; PRODUCT_BUNDLE_IDENTIFIER = io.github.jingbiaomei.timestack.UITests; PRODUCT_NAME = "$(TARGET_NAME)"; TEST_TARGET_NAME = Timestack; };
+        };
+        C00000000000000000000032 = {
+            isa = XCBuildConfiguration; name = Release;
+            buildSettings = { GENERATE_INFOPLIST_FILE = YES; PRODUCT_BUNDLE_IDENTIFIER = io.github.jingbiaomei.timestack.UITests; PRODUCT_NAME = "$(TARGET_NAME)"; TEST_TARGET_NAME = Timestack; };
+        };
+    };
+    rootObject = A00000000000000000000001;
+}
