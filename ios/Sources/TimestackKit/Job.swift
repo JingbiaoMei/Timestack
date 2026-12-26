@@ -94,9 +94,9 @@ struct Job {
         let required = (work + (stack.frames == 0 ? accumulator : 0)) * size.width * size.height
         guard device.available > required + (96 << 20) else { throw Problem.memory }
         if photo.jpeg {
-            try stack.add(jpeg: Data(contentsOf: path, options: .mappedIfSafe))
+            try stack.add(Decoded(jpeg: Data(contentsOf: path, options: .mappedIfSafe)))
         } else {
-            try stack.add(pixels: device.pixels(path))
+            try stack.add(Decoded(pixels: device.pixels(path)))
         }
     }
 

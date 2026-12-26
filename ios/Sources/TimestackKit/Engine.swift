@@ -41,6 +41,30 @@ public struct Dimensions: Codable, Equatable, Sendable {
     }
 }
 
+// Owns immutable RGB and profile buffers. No stack pointer crosses queues.
+final class Decoded: @unchecked Sendable {
+    fileprivate let handle: OpaquePointer
+
+    init(jpeg: Data) throws {
+        var out: OpaquePointer?
+        try jpeg.borrowed { try check(ts_jpeg(&out, $0)) }
+        guard let out else { throw Problem.unreadable }
+        handle = out
+    }
+
+    init(pixels: Pixels) throws {
+        var out: OpaquePointer?
+        let size = TSSize(width: pixels.width, height: pixels.height)
+        try pixels.rgba.borrowed { rgba in
+            try pixels.profile.borrowed { try check(ts_rgba(&out, size, rgba, $0)) }
+        }
+        guard let out else { throw Problem.unreadable }
+        handle = out
+    }
+
+    deinit { ts_release(handle) }
+}
+
 // Confined to the job's worker. Swift never owns the engine's frame allocations.
 final class Engine {
     private let handle: OpaquePointer
@@ -68,15 +92,8 @@ final class Engine {
     static func orientation(_ header: Data) -> Int { Int(header.borrowed(ts_orientation)) }
     static func middle(_ values: [Double]) -> Int { ts_middle(values, values.count) }
 
-    func add(jpeg: Data) throws {
-        try jpeg.borrowed { try check(ts_jpeg(handle, $0)) }
-    }
-
-    func add(pixels: Pixels) throws {
-        let size = TSSize(width: pixels.width, height: pixels.height)
-        try pixels.rgba.borrowed { rgba in
-            try pixels.profile.borrowed { try check(ts_rgba(handle, size, rgba, $0)) }
-        }
+    func add(_ photo: Decoded) throws {
+        try check(ts_add(handle, photo.handle))
     }
 
     func checkpoint<T: Encodable>(_ note: T) throws {

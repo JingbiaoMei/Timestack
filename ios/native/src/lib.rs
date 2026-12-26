@@ -53,16 +53,29 @@ pub struct Stack {
     video: Option<(FrameMaker, bool, Yuv420)>,
 }
 
-impl Stack {
-    fn add(&mut self, frame: Rgb<u8>, profile: impl FnOnce() -> Option<Vec<u8>>) -> Result<(), String> {
-        self.engine.add(&frame)?;
-        if self.engine.frames() == 1 {
-            self.engine.profile = profile();
+pub struct Photo {
+    frame: Rgb<u8>,
+    profile: Option<Vec<u8>>,
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn ts_add(s: &mut Stack, photo: &Photo) -> Error {
+    attempt(|| {
+        s.engine.add(&photo.frame)?;
+        if s.engine.frames() == 1 {
+            s.engine.profile.clone_from(&photo.profile);
         }
-        if let Some((maker, plain, current)) = &mut self.video {
-            *current = if *plain { maker.frame(&frame) } else { maker.frame(&self.engine) }.unwrap();
+        if let Some((maker, plain, current)) = &mut s.video {
+            *current = if *plain { maker.frame(&photo.frame) } else { maker.frame(&s.engine) }.unwrap();
         }
         Ok(())
+    })
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ts_release(photo: *mut Photo) {
+    if !photo.is_null() {
+        drop(unsafe { Box::from_raw(photo) });
     }
 }
 
@@ -180,15 +193,17 @@ pub unsafe extern "C" fn ts_middle(exposures: *const f64, count: usize) -> usize
 }
 
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn ts_jpeg(s: &mut Stack, bytes: Bytes) -> Error {
+pub unsafe extern "C" fn ts_jpeg(out: &mut *mut Photo, bytes: Bytes) -> Error {
     attempt(|| {
         let jpeg = unsafe { bytes.get()? };
-        s.add(decode::decode_jpeg(jpeg)?, || metadata::photo_profile(jpeg))
+        let frame = decode::decode_jpeg(jpeg)?;
+        *out = Box::into_raw(Box::new(Photo { frame, profile: metadata::photo_profile(jpeg) }));
+        Ok(())
     })
 }
 
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn ts_rgba(s: &mut Stack, size: Size, pixels: Bytes, icc: Bytes) -> Error {
+pub unsafe extern "C" fn ts_rgba(out: &mut *mut Photo, size: Size, pixels: Bytes, icc: Bytes) -> Error {
     attempt(|| {
         let Size { width, height } = size;
         let (rgba, profile) = unsafe { (pixels.get()?, icc.get()?) };
@@ -199,7 +214,10 @@ pub unsafe extern "C" fn ts_rgba(s: &mut Stack, size: Size, pixels: Bytes, icc: 
         for pixel in rgba.chunks_exact(4) {
             data.extend_from_slice(&pixel[..3]);
         }
-        s.add(Rgb { width, height, data }, || (!profile.is_empty()).then(|| profile.to_vec()))
+        let frame = Rgb { width, height, data };
+        let profile = (!profile.is_empty()).then(|| profile.to_vec());
+        *out = Box::into_raw(Box::new(Photo { frame, profile }));
+        Ok(())
     })
 }
 
@@ -350,7 +368,10 @@ mod tests {
                     }
                     let data = output::encode_jpeg(&image, 94, None, None).unwrap();
                     reference.add_jpegs(std::slice::from_ref(&data))[0].as_ref().unwrap();
-                    check(ts_jpeg(&mut *handle, bytes(&data)));
+                    let mut photo = ptr::null_mut();
+                    check(ts_jpeg(&mut photo, bytes(&data)));
+                    check(ts_add(&mut *handle, &*photo));
+                    ts_release(photo);
                     if i == 2 {
                         check(ts_checkpoint(&mut *handle, c"3".as_ptr()));
                         ts_close(handle);
@@ -385,10 +406,14 @@ mod tests {
         unsafe {
             check(ts_open(&mut handle, c"latest".as_ptr(), 30.0, false, c".".as_ptr(), false, 1000));
             let s = &mut *handle;
-            ts_free(ts_rgba(s, size, bytes(&[1]), bytes(&[])));
+            let mut photo = ptr::null_mut();
+            ts_free(ts_rgba(&mut photo, size, bytes(&[1]), bytes(&[])));
+            assert!(photo.is_null());
             assert_eq!(ts_info(s).frames, 0);
             let pixels = [17, 81, 249, 255].repeat(32*24);
-            check(ts_rgba(s, size, bytes(&pixels), bytes(&[])));
+            check(ts_rgba(&mut photo, size, bytes(&pixels), bytes(&[])));
+            check(ts_add(s, &*photo));
+            ts_release(photo);
             check(ts_start_video(s, size, true));
             let (mut y, mut uv) = ([0; 48*24], [0; 48*12]);
             let short = ts_nv12(s, y.as_mut_ptr(), 48, 10, uv.as_mut_ptr(), 48, uv.len());

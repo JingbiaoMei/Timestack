@@ -55,7 +55,7 @@ final class EngineTests: XCTestCase {
             }
             var frames = Data()
             for image in images {
-                try stack.add(jpeg: image)
+                try stack.add(Decoded(jpeg: image))
                 if mode == .hdr { continue }
                 let size = stack.videoSize(1080)
                 if stack.frames == 1 { try stack.startVideo(size) }
@@ -103,8 +103,8 @@ final class EngineTests: XCTestCase {
         let stack = try Engine(Choices(.stack), at: root, memory: 1024)
         let red = Data(Array(repeating: [UInt8(255), 0, 0, 255], count: 32*24).joined())
         let pixels = Pixels(width: 32, height: 24, rgba: red, profile: profile)
-        try stack.add(pixels: pixels)
-        try stack.add(pixels: pixels)
+        try stack.add(Decoded(pixels: pixels))
+        try stack.add(Decoded(pixels: pixels))
         try stack.write(to: root, filename: "portrait.jpg", header: header, tiff: false, description: "Trails")
         let bytes = try Data(contentsOf: root.appendingPathComponent("portrait.jpg"))
         XCTAssertEqual(Engine.orientation(bytes), 6)

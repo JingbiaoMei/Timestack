@@ -26,8 +26,14 @@ void ts_memory(TSStack *stack, size_t bytes);
 double ts_exposure(TSBytes header);
 uint16_t ts_orientation(TSBytes header);
 size_t ts_middle(const double *exposures, size_t count);
-char *ts_jpeg(TSStack *stack, TSBytes jpeg);
-char *ts_rgba(TSStack *stack, TSSize size, TSBytes rgba, TSBytes icc);
+
+// Decoders run independently. On success the caller owns one immutable photo.
+// Add in input order and release even if the add fails or the job stops.
+typedef struct TSPhoto TSPhoto;
+char *ts_jpeg(TSPhoto **out, TSBytes jpeg);
+char *ts_rgba(TSPhoto **out, TSSize size, TSBytes rgba, TSBytes icc);
+char *ts_add(TSStack *stack, const TSPhoto *photo);
+void ts_release(TSPhoto *photo);
 char *ts_finish_step(TSStack *stack);
 char *ts_preview(TSStack *stack, const char *path, TSBytes header);
 char *ts_write(TSStack *stack, const char *directory, const char *filename,
