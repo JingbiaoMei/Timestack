@@ -37,8 +37,13 @@ pub(super) fn stack(order: &Order, files: &[PathBuf], tell: &mut impl FnMut(Valu
         return Err(format!("HDR needs at least two matching raw photos. {why}"));
     }
     let (width, height) = hdr.size().unwrap();
+    let format = match order.out.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase().as_str() {
+        "dng" => "dng",
+        "tif" | "tiff" => "tiff",
+        _ => "jpeg",
+    };
     loop {
-        let (done, total) = hdr.finish_step(false)?;
+        let (done, total) = hdr.finish_step(format == "dng")?;
         if done == total {
             break;
         }
@@ -47,12 +52,7 @@ pub(super) fn stack(order: &Order, files: &[PathBuf], tell: &mut impl FnMut(Valu
     preview(&hdr, SHARP_SIDE, tell);
     tell(json!({ "event": "saving" }));
     let partial = order.out.with_extension("partial");
-    let written = if order.out.extension().is_some_and(|e| e.eq_ignore_ascii_case("tif") || e.eq_ignore_ascii_case("tiff")) {
-        hdr.result_u16().and_then(|p| write_tiff16(&p, &partial, hdr.orientation(), None))
-    } else {
-        hdr.result_u8().and_then(|p| encode_jpeg(&p, order.quality, None, Some(&hdr.exif(&order.software))))
-            .and_then(|j| std::fs::write(&partial, j).map_err(|e| format!("saving the picture: {e}")))
-    };
+    let written = hdr.write(&partial, format, order.quality, &order.software);
     if let Err(e) = written.and_then(|()| std::fs::rename(&partial, &order.out).map_err(|e| format!("saving the picture: {e}"))) {
         let _ = std::fs::remove_file(&partial);
         return Err(e);

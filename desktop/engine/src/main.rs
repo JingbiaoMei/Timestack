@@ -162,6 +162,9 @@ fn stack(order: &Order, tell: &mut impl FnMut(Value)) -> Result<(), String> {
             return Err("Choose raw files or JPEGs together, or use the JPEGs inside the raw files.".into());
         }
     }
+    if order.out.extension().is_some_and(|e| e.eq_ignore_ascii_case("dng")) {
+        return Err("A linear DNG needs HDR from raw files.".into());
+    }
     let total = files.len();
     let mut stacker = Stacker::new(order.mode);
     stacker.set_line_up(order.line_up);
