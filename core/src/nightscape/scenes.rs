@@ -15,7 +15,7 @@ fn sensor(data: &[u16]) -> Mosaic<'_> {
     Mosaic { data, width: W, height: H, pattern: [[0, 1], [1, 2]], black: [[512.0; 2]; 2], white: [[15360.0; 2]; 2], active: AREA }
 }
 
-fn ground(x: i32, y: i32) -> Option<([f64; 3], bool)> {
+fn ground(x: i32, y: i32, snow: bool) -> Option<([f64; 3], bool)> {
     let roof = 265 + (x - 598).abs() * 2 / 3;
     if (532..=664).contains(&x) && y >= roof && y <= 391 {
         return Some((if (577..610).contains(&x) && (313..345).contains(&y) && x != 593 && y != 328 {
@@ -25,6 +25,9 @@ fn ground(x: i32, y: i32) -> Option<([f64; 3], bool)> {
     let ridge = 334.0 + 26.0 * (x as f64 / 68.0).sin() + 8.0 * (x as f64 / 17.0).cos();
     if y > 439 - (x * 37 % 13) {
         return Some(([0.0007; 3], false));
+    }
+    if snow && (ridge..ridge + 45.0).contains(&(y as f64)) {
+        return Some(([0.055, 0.056, 0.058], false));
     }
     if y as f64 >= ridge {
         return Some(([0.003, 0.004 + (x as f64 / 9.0).sin() * 0.0005, 0.003], false));
@@ -39,13 +42,13 @@ fn ground(x: i32, y: i32) -> Option<([f64; 3], bool)> {
     (trunk || branch).then_some(([0.001; 3], branch && !trunk))
 }
 
-fn run(mm: usize, cloud: bool, moon: bool, n: usize) {
-    let label = format!("{mm}mm-cloud{cloud}-moon{moon}");
+fn run(mm: usize, cloud: bool, moon: bool, n: usize, snow: bool) {
+    let label = format!("{mm}mm-cloud{cloud}-moon{moon}-snow{snow}");
     let scratch = Scratch::new(&label);
     let mid = n / 2;
     let mut rng = Rng(333 + mm as u64);
     let field: Vec<_> = (0..310).map(|_| (rng.next() * 850.0 - 25.0, rng.next() * 400.0 - 20.0, 0.025 + rng.next().powi(3) * 0.42)).collect();
-    let scene: Vec<_> = (0..W * H).map(|i| ground((i % W) as i32, (i / W) as i32)).collect();
+    let scene: Vec<_> = (0..W * H).map(|i| ground((i % W) as i32, (i / W) as i32, snow)).collect();
     let mut truth = Vec::new();
     let mut raws = Vec::new();
     for frame in 0..n {
@@ -164,13 +167,13 @@ fn run(mm: usize, cloud: bool, moon: bool, n: usize) {
 }
 
 #[test]
-fn wide_haze() { run(14, true, false, 12); }
+fn wide_haze() { run(14, true, false, 12, false); }
 #[test]
-fn wide_moon() { run(14, false, true, 16); }
+fn wide_moon() { run(14, false, true, 16, false); }
 #[test]
-fn normal_haze() { run(35, true, false, 12); }
+fn normal_haze() { run(35, true, false, 12, false); }
 #[test]
-fn normal_moon() { run(35, false, true, 16); }
+fn normal_moon() { run(35, false, true, 16, false); }
 
 #[test]
 fn a_bump_or_unrelated_points_leave_a_ground_picture() {
@@ -199,3 +202,12 @@ fn a_bump_or_unrelated_points_leave_a_ground_picture() {
         assert!(layers.mask.data.iter().all(|&m| m == 0));
     }
 }
+
+#[test]
+fn snow_wide_haze() { run(14, true, false, 12, true); }
+#[test]
+fn snow_wide_moon() { run(14, false, true, 16, true); }
+#[test]
+fn snow_normal_haze() { run(35, true, false, 12, true); }
+#[test]
+fn snow_normal_moon() { run(35, false, true, 16, true); }

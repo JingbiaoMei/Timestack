@@ -42,6 +42,9 @@ fn jpeg(bytes: &[u8]) -> Result<Developed, String> {
 
 pub(super) fn settings(height: usize) -> Settings {
     let mut s = Settings::default();
+    // Retain faint stars for the mask even where all the brightest stars
+    // are in another part of the picture. Alignment still uses its usual cap.
+    s.stars.max_stars = 30_000;
     // A tile spanning much of a small sky measures cloud gradients as noise.
     s.stars.tile = s.stars.tile.min((height / s.bin / 16).max(16));
     s
@@ -96,7 +99,7 @@ pub fn make(files: &[PathBuf], dir: &Path, mut progress: impl FnMut(Progress) ->
     fs::write(dir.join("mask"), layers.mask.data).map_err(storage)?;
     let info = json!({
         "width": r.width, "height": r.height, "frames": n, "orientation": r.orientation,
-        "warning": layers.warning, "aligned": layers.aligned, "gain": gain,
+        "warning": layers.warning, "check_border": layers.check_border, "aligned": layers.aligned, "gain": gain,
     });
     fs::write(dir.join("picture.json"), info.to_string()).map_err(storage)?;
     Ok(info)

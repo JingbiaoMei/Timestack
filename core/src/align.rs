@@ -332,6 +332,41 @@ pub fn align_sequence(frames: &[Vec<Star>], reference: usize, p: &Params) -> Vec
     out
 }
 
+/// Moving stars that support the sky mask. Fit geometry with the bright
+/// stars, then look for tracks among the faint detections as well. Some
+/// frames have all their brightest stars in one part of the Milky Way.
+#[cfg(feature = "raw")]
+pub(crate) fn tracks(lists: &[&[Star]], transforms: &[Option<Homography>], fit: f64) -> Vec<Star> {
+    let mid = lists.len() / 2;
+    let reference = lists[mid];
+    let mut support = vec![(0usize, 0usize, 0usize); reference.len()];
+    let mut aligned = 0;
+    for (&frame, transform) in lists.iter().zip(transforms) {
+        let Some(t) = transform else { continue };
+        aligned += 1;
+        let points: Vec<_> = frame.iter().map(|s| (s.x, s.y)).collect();
+        let grid = Grid::new(&points, fit);
+        for (s, (hits, moving, still)) in reference.iter().zip(&mut support) {
+            let at = (s.x, s.y);
+            let projected = t.apply(at);
+            if grid.nearest(&points, at).is_some_and(|(_, d)| d < 1.2) { *still += 1; }
+            if let Some((j, d)) = grid.nearest(&points, projected) {
+                *hits += 1;
+                // Stationary lights and chance matches along textured edges
+                // can fit a short track to within a couple of pixels.
+                if d < 1.0 && distance(at, points[j]) > 1.5 && frame[j].peak > s.peak * 0.35 {
+                    *moving += 1;
+                }
+            }
+        }
+    }
+    reference.iter().zip(support).filter_map(|(&s, (hits, moving, still))| {
+        let every = hits == aligned && (moving > 0 || still < aligned);
+        let partial = hits >= 3.max(aligned.div_ceil(2)) && moving >= 2 && moving > still;
+        (every || partial).then_some(s)
+    }).collect()
+}
+
 /// The closest the refinement ever keeps to: centroids of faint stars wander by a few tenths.
 const MIN_FIT: f64 = 0.5;
 

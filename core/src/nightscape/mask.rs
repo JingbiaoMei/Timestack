@@ -16,6 +16,13 @@ impl View {
         if turn >= 5 { View { w: h, h: w, turn } } else { View { w, h, turn } }
     }
 
+    fn upright(self, x: usize, y: usize) -> (usize, usize) {
+        let (x, y) = if self.turn >= 5 { (y, x) } else { (x, y) };
+        let x = if matches!(self.turn, 2 | 3 | 6 | 7) { self.w - 1 - x } else { x };
+        let y = if matches!(self.turn, 3 | 4 | 7 | 8) { self.h - 1 - y } else { y };
+        (x, y)
+    }
+
     pub fn index(self, x: usize, y: usize) -> usize {
         let x = if matches!(self.turn, 2 | 3 | 6 | 7) { self.w - 1 - x } else { x };
         let y = if matches!(self.turn, 3 | 4 | 7 | 8) { self.h - 1 - y } else { y };
@@ -154,12 +161,78 @@ impl Samples {
         });
     }
 
-    pub fn find(&self, ground: &Rgb<u16>, transforms: &[Option<Homography>], turn: u16) -> Plane<u8> {
+    /// Edge strength in the stationary stack, discounted if individual photos
+    /// disagree about the sign or size. A passing star makes a poor boundary.
+    fn stationary(&self, guide: &Plane<f32>, view: View, ground: &Rgb<u16>) -> Plane<f32> {
+        let (w, h) = (view.w, view.h);
+        // The sky can meet a surface at the same luminance. Compare colour
+        // on the stationary stack, averaging over a bin before taking a ratio.
+        let mut hue = Plane::new(guide.width, guide.height);
+        let b = self.bin;
+        hue.data.par_chunks_mut(guide.width).enumerate().for_each(|(y, row)| {
+            for (x, v) in row.iter_mut().enumerate() {
+                let (mut red, mut blue) = (0u32, 0u32);
+                for r in y * b..(y + 1) * b {
+                    for px in ground.row(r)[3 * x * b..3 * (x + 1) * b].chunks_exact(3) {
+                        red += px[0] as u32;
+                        blue += px[2] as u32;
+                    }
+                }
+                *v = (red as f32 - blue as f32) / ((red + blue) as f32 + 240.0 * (b * b) as f32);
+            }
+        });
+        let mut edges = Plane::new(w, h);
+        edges.data.par_chunks_mut(w).enumerate().for_each(|(y, row)| {
+            if y < 2 || y + 1 >= h { return; }
+            for (x, score) in row.iter_mut().enumerate() {
+                let idx = [y - 2, y - 1, y, y + 1].map(|r| view.index(x, r));
+                let step = |img: &Plane<f32>| {
+                    let [a, b, c, d] = idx.map(|i| img.data[i]);
+                    (a + b - c - d) / (a + b + c + d + 100.0)
+                };
+                let delta = step(guide);
+                let [r, s, t, u] = idx.map(|i| hue.data[i]);
+                let colour = (r + s - t - u) * 0.5;
+                if delta.abs() < 0.025 && colour.abs() < 0.045 { continue; }
+                let agreed: f32 = self.pictures.iter().map(|(_, p)| (step(p) * delta.signum() / delta.abs().max(0.01)).clamp(0.0, 1.0)).sum();
+                let consistency = agreed / self.pictures.len() as f32;
+                // A twig has two edges and the same sky on both sides.
+                // Keep it for the fine mask, without cutting off the gaps below.
+                let side = |above: bool, img: &Plane<f32>| {
+                    let mut v = [0.0; 9];
+                    for (d, a) in v.iter_mut().enumerate() {
+                        let j = if above { y.saturating_sub(d + 3) } else { (y + d + 2).min(h - 1) };
+                        *a = img.data[view.index(x, j)];
+                    }
+                    *v.select_nth_unstable_by(4, f32::total_cmp).1
+                };
+                let (a, b) = (side(true, guide), side(false, guide));
+                let broad = (a - b) / (a + b + 50.0);
+                let support = (broad * delta.signum() / delta.abs().max(0.01)).clamp(0.0, 1.0);
+                *score = ((delta.abs() - 0.025) * 9.0).min(1.0) * consistency.powi(2) * support.powi(2);
+                if colour.abs() > 0.045 {
+                    let change = (side(true, &hue) - side(false, &hue)) * colour.signum();
+                    let contrast = colour.abs().min(change);
+                    *score = score.max(((contrast - 0.045) * 9.0).min(1.0)).max(0.0);
+                }
+            }
+        });
+        edges
+    }
+
+    pub fn find(&self, ground: &Rgb<u16>, transforms: &[Option<Homography>], stars: &[Star], turn: u16) -> (Plane<u8>, bool) {
         let guide = stars::luminance(ground, self.bin);
         let motion = self.motion(transforms);
         let small = View::new(guide.width, guide.height, turn);
         let view = View::new(ground.width, ground.height, turn);
-        let coarse = horizon(small, &guide, &motion);
+        let anchors: Vec<_> = stars.iter().map(|s| view.upright(s.x.round() as usize, s.y.round() as usize)).collect();
+        let mut depth = vec![0; small.w];
+        for &(x, y) in &anchors {
+            let i = (x / self.bin).min(small.w - 1);
+            depth[i] = depth[i].max(y / self.bin + 1);
+        }
+        let edges = self.stationary(&guide, small, ground);
+        let coarse = horizon(small, &guide, &edges, &motion, &depth);
         // A trunk can look like a vertical wall. Leave narrow spires to the
         // full-size pass, which also sees the sky on either side of the trunk.
         let path: Vec<_> = (0..small.w).map(|x| {
@@ -169,6 +242,23 @@ impl Samples {
             let nearby = *around.select_nth_unstable(mid).1;
             if coarse[x] + r * 2 < nearby { nearby } else { coarse[x] }
         }).collect();
+        let mut sky = self.refine(ground, view, &guide, small, &path);
+        // A matched star can fall in a slit narrower than a bin.
+        let mut conflicts = 0;
+        for (x, y) in anchors {
+            let p = view.index(x, y);
+            if sky.data[p] == 0 { conflicts += 1; }
+            sky.data[p] = 255;
+        }
+        let weak = path.iter().enumerate().filter(|&(x, &y)| {
+            y > 0 && y < small.h && edges.at(x, y) < 0.2
+        }).count();
+        let uncertain = conflicts > 0 || stars.len() < 24 || weak * 5 > small.w
+            || unsupported(small, &depth, &path, &edges);
+        (sky, uncertain)
+    }
+
+    fn refine(&self, ground: &Rgb<u16>, view: View, guide: &Plane<f32>, small: View, path: &[usize]) -> Plane<u8> {
         let (w, h, b) = (view.w, view.h, self.bin);
         let mut sky = Plane::new(ground.width, ground.height);
         let level = |x, y| {
@@ -204,16 +294,37 @@ impl Samples {
                 *v = y > edge + 4 * b || level(x, y) < local * 0.68;
             }
         });
+        let mut skyline = Vec::with_capacity(w);
         for x in 0..w {
             let edge = path[(x / b).min(small.w - 1)] * b;
             let mut last = edge.min(h);
-            // Do not turn a bright window below the roof into a hole in the ground.
-            for y in edge.saturating_sub(3 * b)..(edge + 4 * b).min(h.saturating_sub(2)) {
-                if dark[y * w + x] && dark[(y + 1) * w + x] && dark[(y + 2) * w + x] {
-                    last = y;
-                    break;
+            let band = if x > b && x + b < w &&
+                path[(x - b) / b].abs_diff(path[((x + b) / b).min(small.w - 1)]) <= 3 { b + 1 } else { 3 * b };
+            if edge >= 2 * b && path[(x / b).min(small.w - 1)] < small.h {
+                // In the narrow band around the path, compare both sides of
+                // each possible boundary. Prefer a step that persists.
+                let mut best = 0.0;
+                for y in edge.saturating_sub(band).max(3)..(edge + band).min(h.saturating_sub(3)) {
+                    let a = level(x, y - 1);
+                    let d = level(x, y);
+                    let above = (a + level(x, y - 2) + level(x, y - 3)) / 3.0;
+                    let below = (d + level(x, y + 1) + level(x, y + 2)) / 3.0;
+                    let score = ((a - d) * (above - below)).max(0.0).sqrt()
+                        / (above + below + 80.0) / (1.0 + 0.22 * y.abs_diff(edge) as f32);
+                    if score > best { best = score; last = y; }
                 }
+            } else if path[(x / b).min(small.w - 1)] == small.h {
+                last = h;
             }
+            skyline.push(last);
+        }
+        for (x, &last) in skyline.iter().enumerate() {
+            // A star on the boundary can shift the strongest local edge
+            // by several pixels. Interpolate only between agreeing sides.
+            let last = if x >= 3 && x + 3 < w {
+                let (l, r) = (skyline[x - 3], skyline[x + 3]);
+                if l.abs_diff(r) <= 5 && last.abs_diff((l + r) / 2) > 2 { (l + r) / 2 } else { last }
+            } else { last };
             for y in 0..last {
                 if dark[y * w + x] {
                     let support = (y.saturating_sub(2)..=(y + 2).min(h - 1)).map(|j| {
@@ -228,39 +339,72 @@ impl Samples {
     }
 }
 
-/// Best path across the view. Integrate the motion votes down each column and
-/// reward placing the boundary on a step in light. A capped slope penalty permits
-/// a vertical wall without chasing isolated points of light.
-fn horizon(view: View, guide: &Plane<f32>, motion: &Plane<f32>) -> Vec<usize> {
+/// Look for broad regions with no proof. A track supports the sky above it
+/// and a persistent edge supports the ground below it. An apparently empty
+/// sky can also be a foreground matching the sky in colour and brightness.
+fn unsupported(view: View, depth: &[usize], path: &[usize], edges: &Plane<f32>) -> bool {
     let (w, h) = (view.w, view.h);
+    let mut unknown = 0;
+    for tile in 0..10 {
+        let start = tile * w / 10;
+        let end = (tile + 1) * w / 10;
+        let reach = depth[start..end].iter().copied().max().unwrap_or(0);
+        let mut supported = 0;
+        for x in start..end {
+            let y = path[x];
+            if y < h && edges.at(x, y) > 0.3 { supported += 1; }
+        }
+        for x in start..end {
+            unknown += path[x].saturating_sub(reach + h / 10);
+            if supported * 3 < end - start { unknown += h - path[x]; }
+        }
+    }
+    unknown * 6 > w * h
+}
+
+/// Trace a path with one transition per column. A jump along a supported
+/// edge lets a cliff reach the top of the picture. Each candidate assigns
+/// whole regions above and below it, including blank areas without texture.
+fn horizon(view: View, guide: &Plane<f32>, edges: &Plane<f32>, motion: &Plane<f32>, depth: &[usize]) -> Vec<usize> {
+    let (w, h) = (view.w, view.h);
+    // Carry support through blank sky. Let strong edges cut across
+    // these neighbourhoods at the side of a building or a cliff.
+    let mut cover = depth.to_vec();
+    for x in 1..w { cover[x] = cover[x].max(cover[x - 1].saturating_sub(2)); }
+    for x in (0..w - 1).rev() { cover[x] = cover[x].max(cover[x + 1].saturating_sub(2)); }
     let mut previous = vec![0.0f32; h + 1];
     let mut next = previous.clone();
     let mut from = vec![0usize; w * (h + 1)];
+    let mut crossing = vec![0.0; h + 1];
     let best = |a: &[f32]| (0..a.len()).max_by(|&i, &j| a[i].total_cmp(&a[j])).unwrap();
     for x in 0..w {
         let top = best(&previous);
+        // Charge for cutting through a featureless region at the side of
+        // a sparse star field. A vertical cliff or wall pays only the base
+        // cost along rows where it actually has a visible edge.
+        for y in 0..h {
+            let a = guide.data[view.index(x.saturating_sub(2), y)];
+            let b = guide.data[view.index((x + 1).min(w - 1), y)];
+            crossing[y + 1] = crossing[y] + (0.09 - (a - b).abs() / (a + b + 60.0)).max(0.0);
+        }
         let mut evidence = 0.0;
         for y in 0..=h {
             let mut pred = top;
-            let mut score = previous[top] - 7.0;
-            for k in y.saturating_sub(4)..=(y + 4).min(h) {
-                let candidate = previous[k] - 0.28 * y.abs_diff(k) as f32;
-                if candidate > score {
-                    (score, pred) = (candidate, k);
-                }
+            let mut score = previous[top] - 6.0 - (crossing[y] - crossing[top]).abs();
+            for k in y.saturating_sub(5)..=(y + 5).min(h) {
+                let candidate = previous[k] - 0.27 * y.abs_diff(k) as f32;
+                if candidate > score { (score, pred) = (candidate, k); }
             }
             from[x * (h + 1) + y] = pred;
-            let at = |j| guide.data[view.index(x, j)];
-            let step = if y >= 2 && y + 1 < h {
-                let a = at(y - 1) + at(y - 2);
-                let b = at(y) + at(y + 1);
-                let lower = (2..=9).map(|d| at((y + d).min(h - 1))).sum::<f32>() * 0.25;
-                let b = b * 0.5 + lower * 0.5;
-                ((a - b) / (a + b + 40.0)).max(0.0)
-            } else { 0.0 };
-            next[y] = score + evidence + 4.0 * step + if y == h { 0.6 } else { 0.0 };
+            let step = if y == h { 0.65 } else if y == 0 { 0.16 } else { edges.at(x, y) * 2.5 };
+            next[y] = score + evidence + step - if y < depth[x] { 18.0 } else if y < cover[x] { 0.6 } else { 0.0 };
             if y < h {
-                evidence += 0.025 * motion.data[view.index(x, y)].clamp(-1.0, 1.0);
+                let vote = motion.data[view.index(x, y)];
+                evidence += 0.025 * vote.clamp(-1.0, 1.0) * (160.0 / h as f32).min(1.0);
+                if y >= 2 {
+                    let still = edges.at(x, y - 2);
+                    evidence -= 0.32 * still * still * (150.0 / h as f32).min(1.0);
+                }
             }
         }
         std::mem::swap(&mut previous, &mut next);
@@ -272,4 +416,30 @@ fn horizon(view: View, guide: &Plane<f32>, motion: &Plane<f32>) -> Vec<usize> {
         y = from[x * (h + 1) + y];
     }
     path
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn tracks_keep_faint_stars_but_not_stationary_lights() {
+        let star = |x| Star { x, y: 30., flux: 50., peak: 12., fwhm: 3., elongation: 1. };
+        let images = [[star(10.), star(76.)], [star(10.), star(80.)], [star(10.), star(84.)]];
+        let shifts = [-4., 0., 4.].map(|x| Some(Homography::similarity(1., 0., x, 0.)));
+        let matched = align::tracks(&images.each_ref().map(|list| list.as_slice()), &shifts, 2.);
+        assert_eq!(matched, vec![star(80.)]);
+    }
+
+    #[test]
+    fn large_blank_regions_need_review_but_a_proven_ridge_supports_plain_ground() {
+        let view = View::new(100, 80, 1);
+        let mut edges = Plane::new(100, 80);
+        let depth = vec![35; 100];
+        assert!(unsupported(view, &depth, &[80; 100], &edges));
+        assert!(unsupported(view, &depth, &[40; 100], &edges));
+        edges.data[4000..4100].fill(1.0);
+        assert!(!unsupported(view, &depth, &[40; 100], &edges));
+        assert!(!unsupported(view, &[75; 100], &[80; 100], &edges));
+    }
 }

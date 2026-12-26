@@ -13,6 +13,8 @@ pub struct Layers {
     /// When the sky could not be stacked, only the ground is available.
     pub warning: Option<&'static str>,
     pub aligned: usize,
+    /// An uncertain boundary still has both layers available for edits.
+    pub check_border: bool,
 }
 
 /// Allow 240 MiB for all the resampled strips together. A 61 MP pair of
@@ -51,7 +53,8 @@ pub fn integrate(frames: &[Prepared], mut progress: impl FnMut(usize, usize) -> 
         if !progress(end, 2 * h) { return Err("Cancelled".into()); }
     }
     let mid = n / 2;
-    let lists: Vec<_> = frames.iter().map(|f| f.stars.clone()).collect();
+    let limit = stars::Params::default().max_stars;
+    let lists: Vec<_> = frames.iter().map(|f| f.stars[..f.stars.len().min(limit)].to_vec()).collect();
     let params = align::Params::default();
     let transforms: Vec<_> = align::align_sequence(&lists, mid, &params).into_iter().map(|a| a.ok().map(|a| a.transform)).collect();
     let aligned = transforms.iter().flatten().count();
@@ -67,9 +70,11 @@ pub fn integrate(frames: &[Prepared], mut progress: impl FnMut(usize, usize) -> 
         None
     };
     if warning.is_some() {
-        return Ok(Layers { sky: Rgb::new(0, 0), ground, mask: Plane::new(w, h), warning, aligned });
+        return Ok(Layers { sky: Rgb::new(0, 0), ground, mask: Plane::new(w, h), warning, aligned, check_border: false });
     }
-    let mask = samples.find(&ground, &transforms, first.orientation);
+    let all: Vec<_> = frames.iter().map(|f| f.stars.as_slice()).collect();
+    let anchors = align::tracks(&all, &transforms, params.fit);
+    let (mask, check_border) = samples.find(&ground, &transforms, &anchors, first.orientation);
     let clear = footprint(&mask);
     let mut sky = Rgb::new(w, h);
     // Reuse the strip buffers and a fixed pool of source bands. Allocating a
@@ -115,7 +120,7 @@ pub fn integrate(frames: &[Prepared], mut progress: impl FnMut(usize, usize) -> 
     }
     drop((parts, have, buffers));
     samples.restore_glow(&mut sky, &mask, mid);
-    Ok(Layers { sky, ground, mask, warning, aligned })
+    Ok(Layers { sky, ground, mask, warning, aligned, check_border })
 }
 
 /// Only the warped rows, with space for the cubic filter. The identity
