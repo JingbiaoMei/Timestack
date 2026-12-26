@@ -22,9 +22,19 @@ use merge::{Frame, WHITE};
 
 /// A camera-colour preview for a raw input without an embedded JPEG.
 pub fn preview_file(bytes: &[u8], side: usize) -> Result<(Rgb<u8>, u16), String> {
-    let photo = develop::develop(bytes)?;
+    let (photo, _) = decode(bytes)?;
     let look = Look::camera(photo.white_balance, photo.xyz_to_camera.as_ref(), 1.0);
     Ok((small(&photo.image, &look, side), photo.orientation))
+}
+
+fn decode(bytes: &[u8]) -> Result<(Developed, Option<f64>), String> {
+    let mut photo = std::panic::catch_unwind(|| develop::develop(bytes))
+        .map_err(|_| "the raw photo could not be decoded")??;
+    // Some decoders report upright even when the file's main directory says portrait.
+    // Use the same orientation as the EXIF copied to the rendered JPEG.
+    let shot = metadata::shot(bytes);
+    photo.orientation = shot.orientation;
+    Ok((photo, shot.exposure))
 }
 
 /// Only the reference's colour information and geometry survive the first pass.
@@ -95,10 +105,9 @@ impl RawHdr {
     }
 
     pub fn add(&mut self, bytes: &[u8]) -> Result<(), String> {
-        let photo = std::panic::catch_unwind(|| develop::develop(bytes))
-            .map_err(|_| "the raw photo could not be decoded")??;
+        let (photo, exposure) = decode(bytes)?;
         let first = self.frames.is_empty();
-        self.add_frame(photo, metadata::exposure(bytes))?;
+        self.add_frame(photo, exposure)?;
         if first {
             self.exif = metadata::stack_exif(bytes, "", "");
         }
