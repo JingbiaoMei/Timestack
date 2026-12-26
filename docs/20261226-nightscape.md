@@ -2,14 +2,15 @@
 
 2026-12-26
 
-Work in progress. No real nightscape has been tried. The three available raw files show stars
+**No real nightscape has been tried.** The three available raw files show stars
 and can check speed, memory and star alignment only. We need consecutive tripod exposures with
 ground, unchanged framing and exposure, ideally 10–30 each at 14 and 35 mm. Please include a dark
 ridge, a tree against the sky, windows, haze, moonlight and some low stars passing behind the ridge.
 
-The plan is to develop one raw at a time, compare still and moving detail, find the silhouette
-on the stationary stack and exclude obscured views before averaging the sky. Keep two finished
-layers and the mask for quick corrections. Check against drawn scenes with known light and geometry.
+Android and Timelapse Studio share the implementation in `core/src/nightscape/`. The apps read
+one raw file at a time. Two finished layers and a mask allow quick corrections. The web app is
+unchanged. The older example still accepts a mask file for manual comparisons. The existing
+tripod stack modes keep their previous processing paths.
 
 ## First checks
 
@@ -17,7 +18,7 @@ The original core suite and a TIFF round trip passed. The first drawn skies show
 On small frames, brightness changes across a cloud dominated the star detector's noise estimate.
 Measuring it in smaller tiles let all four sets line up. Following only the largest drop in light
 could put a whole patch of visible sky below a twig. The path now checks that the darker side
-stays dark, and a second pass tests individual pixels around branches. Refinement is in progress.
+stays dark, and a second pass tests individual pixels around branches.
 
 ## Mask and join
 
@@ -27,9 +28,11 @@ upright view favours a persistent drop in brightness and puts moving detail abov
 A local estimate of the sky at each height lets a second pass separate twigs from the light
 between them. Lit windows below the roof stay on the ground.
 
-At sky pixels the second pass over the files rejects a warped sample if its cubic footprint
+The second pass over the files rejects a warped sample if its cubic footprint
 or a one-pixel margin touches ground. The reference needs no interpolation and can be the only
-view through a slit. We estimate the broad change in glow against the middle frame from median
+view through a slit. This rule also applies to the part of the sky layer hidden by the automatic
+mask. An earlier version could include a shifted ridge there when the user painted over a gap.
+We estimate the broad change in glow against the middle frame from median
 brightness ratios in tiles. This reduced the error in cloudy sky from 43–46% to 28–29% of one
 frame's error. No broad feather across the skyline.
 
@@ -37,8 +40,9 @@ frame's error. No broad feather across the skyline.
 
 Run `cargo test --release --locked -p timestack-core --lib nightscape::scenes -- --nocapture`.
 Set NIGHTSCAPE_DRAWINGS to an existing directory to inspect the drawn pictures and error maps.
-Each has 408,000 pixels, including 1,383 branch pixels. Every frame matched and every mask error
-was within three pixels of the boundary. The bands are the five pixels on each side including
+Each has 408,000 pixels, including 1,383 branch pixels. Every frame matched. The masks agreed
+with at least 99.98% of the pixels, and every error was within three pixels of the boundary.
+The bands are the five pixels on each side including
 the branches. Bias is the signed difference of total white-balanced linear light against the
 noise-free middle image through the same Bayer filters and demosaic. Noise is green RMS error
 against that image in two patches relative to one exposure. Width is the star detector's median
@@ -46,10 +50,10 @@ FWHM in the upper sky, in pixels. The populations of detected stars can differ.
 
 | Lens and sky | Frames | Wrong | Branches missed | Bias sky / ground | Width single / stack | Noise sky / ground |
 |---|---:|---:|---:|---|---|---|
-| 14 mm thin cloud | 12 | 70 | 5 | −0.17% / +0.46% | 3.05 / 2.78 | 0.280 / 0.297 |
-| 35 mm thin cloud | 12 | 80 | 5 | −0.34% / +0.45% | 2.86 / 2.64 | 0.289 / 0.304 |
-| 14 mm moonlight | 16 | 62 | 7 | +0.02% / +0.56% | 4.04 / 3.02 | 0.233 / 0.253 |
-| 35 mm moonlight | 16 | 63 | 7 | −0.06% / +0.56% | 3.79 / 3.11 | 0.239 / 0.256 |
+| 14 mm thin cloud | 12 | 70 | 5 | −0.08% / +0.46% | 3.05 / 2.78 | 0.280 / 0.297 |
+| 35 mm thin cloud | 12 | 80 | 5 | −0.32% / +0.45% | 2.86 / 2.67 | 0.288 / 0.304 |
+| 14 mm moonlight | 16 | 62 | 7 | +0.03% / +0.56% | 4.04 / 3.02 | 0.233 / 0.253 |
+| 35 mm moonlight | 16 | 63 | 7 | −0.06% / +0.56% | 3.79 / 3.12 | 0.239 / 0.256 |
 
 The drawn ridge looks single and the window stays bright. There are small coloured specks along
 the finest diagonal branches. These scenes informed the thresholds. A bright skyline, moving
@@ -66,11 +70,137 @@ star of peak 30,000 yielded 28,988 with cubic interpolation and 26,154 with bili
 In Studio select Nightscape, then Correct the sky on the finished picture. Blue marks sky.
 Paint either layer, zoom for fine work and undo whole strokes. Save a copy keeps the original.
 The automatic mask is immutable. Only the two display-ready 16-bit layers, mask and details
-are needed for another join. The editor uses the alternate warped layer under predicted ground.
-Painting cannot recover observations already excluded from a stack. Layers last for the window.
+are needed for another join. Painting cannot recover observations already excluded from a stack.
+Where the mask hid every other view, painting sky shows just the middle photo, with more noise.
+Layers last for the window.
+
 The CLI accepts `--stack nightscape` too. A folder with raw files uses those in preference to
 JPEGs for this kind. Studio now ships the existing rawler decoder and its licence notice.
 
-The first timing on a busy machine took 157.9 s and 1,846,876 KiB peak for 20 full-size inputs
-repeated from three raw files. It included JPEG output. Saving a corrected TIFF took 7.6 s.
-All 20 matched. Removing intermediate cache copies and measuring again is in progress.
+## Android
+
+Under Stack, enable **Raw files for Nightscape** before picking a folder or individual files.
+For JPEGs choose photos as usual, then Nightscape. Pick JPEG or TIFF and tap Stack. The existing
+foreground service copies the selected streams to private cache because a provider may only
+read forwards. It removes each copy after development, checks free space, and reports photos
+and strip progress with the reference thumbnail when available. Cancel stops between reads,
+photos or strips. An interruption restarts this kind from the beginning.
+
+Tap **Correct the sky** on a result. Blue marks sky. Paint with one finger, move or zoom with
+two. Sky and Ground change the brush, the slider changes its size and Undo removes a stroke.
+**Save a copy** puts another picture in the gallery. To limit storage, only the latest editable
+nightscape or correction keeps its layers, about 783 MB at this size. Android may clear them.
+The original picture remains in the gallery.
+
+The name in English is Nightscape. The other names are 星野 (both Chinese versions), 星景,
+별 풍경, Paisaje nocturno, Paisagem noturna, Paysage nocturne, Nachtlandschaft and Ночной пейзаж.
+The drawing has two firs and a lit cabin so it is distinct from Average.
+
+Both apps save the stationary picture with an explanation if only two photos are supplied,
+there are too few stars, the lower view appears to have shifted, or too few star fields match
+(possible cloud cover). The latter is a guess about clouds. The motion check looks for lower
+edges that fit far better after a small shift. It can miss large moves or a plain foreground.
+A ground-only result after a bump may itself be blurred. Choose a steady subset and retry.
+
+## Measurements on the computer
+
+The prepared files are linear RGB at six bytes per pixel, about 7.23 GB for 20 inputs at the
+tested size (9,504 × 6,336). The temporary area must also accommodate the files Android copies. The hot pixel
+search decodes up to five photos one at a time. The integration pass chooses a multiple of the
+bin height within 240 MiB for all strips and keeps a separate pool of up to 128 MiB of source
+bands, or one band for a larger rotation. Reusing the buffers cut peak resident memory on
+20 inputs from 1,846,876 to 1,240,944 KiB. These are host measurements. Memory on a phone,
+especially for other types of sensor, is still unmeasured.
+
+All three real inputs matched. The final three-frame JPEG took 14.92 s including detection of hot
+pixels. Numerical checks only, with the green channel converted back to linear light and the
+display gain removed. The middle photo was also developed twice as a stationary control. An
+initial check on 1,042 isolated bright peaks gave a median half-height diameter of 3.57 px in
+the control and 3.39 px in the sky layer. The median ratio of stacked to single peak was 0.93.
+
+For the final build I measured the widths directly along the row and column through each
+peak, averaging those two widths. I used 13 × 13 patches fully inside the sky mask, with
+an unclipped peak in both images within one pixel of centre. I subtracted the median of the
+outer ring and interpolated the half-height crossings. For 5,736 matched peaks the median
+width was 2.94 px in the control and 2.78 px in the stack. The median paired peak ratio was
+0.91. Both checks concern stars alone and say nothing about how well a real skyline would join.
+
+### Twenty full-size photos
+
+The final Studio engine ran on the three local raw files repeated to 20, with all 20 matched
+both times. The computer was shared, with no build or test running alongside in this checkout.
+Both times were under a minute. I could not arrange an exclusively idle computer. Times below
+are seconds from launch through each stage, with a separate edit after the JPEG. Peak resident
+memory across the runs was **1,270 MB**.
+
+| Run | Photos ready | Ground ready | Both stacks | JPEG and preview | CPU seconds to JPEG | Edited TIFF |
+|---|---:|---:|---:|---:|---:|---:|
+| 1 | 22.03 | 26.40 | 46.12 | 48.17 | 101.69 | 1.54 |
+| 2 | 13.48 | 16.18 | 30.32 | 32.70 | 100.21 | 2.40 |
+
+These are warm local files. Repeating three photos tests the full amount of development,
+resampling and disk work, with less variety in star motion and noise than 20 distinct photos.
+The times exclude importing files from a camera or a phone's document provider.
+
+Earlier measurements on the shared machine varied widely. Twenty frames took 157.88 s in
+the first version, 87.03 s after reading strips directly into the RGB buffers, and 96.21 s
+with the smaller memory footprint during other builds. After those builds, two repeats took
+50.95 and 50.67 s, including the JPEG, with corrected TIFFs in 2.59 and 1.64 s. Those runs
+preceded the last change to visibility below the automatic horizon.
+
+### Repeating the timing
+
+Build the Studio engine, then run from the root on Linux or macOS with local copies on fast storage.
+Choose an output folder with room for the work area, two results and a preview per run.
+
+```bash
+(cd desktop && python3 scripts/build_engine.py)
+scripts/bench_nightscape.py --photos *.ARW --count 20 --runs 2 --out output/nightscape
+```
+
+The timing includes hot pixels, development, matching, both stacks, mask, display colour,
+writing the layers and saving the JPEG and preview. Editing and saving a full-size TIFF from
+the layers is timed separately. The test repeats the input list and does no deduplication.
+
+## Checks
+
+- `cargo test --workspace --release --locked` passed 140 tests across the core (129), Studio
+  engine (2), JNI (3) and web bindings (6). The drawn tests also check the ground fallback and
+  the visibility of stars when correcting a gap in the skyline.
+- `scripts/build_android.sh debug` built an arm64 debug APK. `python3 scripts/check_strings.py`
+  passed for all ten languages (216 entries each), as did the check with `web/res` (26 each)
+  and `python3 scripts/licenses.py --check`.
+- `scripts/build_web.sh` and `scripts/test_web.sh` with the web environment passed all 49 checks.
+  Nightscape is available for JPEGs in the two native apps. The web build has no Nightscape UI.
+- `scripts/test_nightscape.sh` built the JNI library for a host JVM. A drawn JPEG sequence
+  passed checks for progress, cancellation during integration, removal of input files before editing,
+  both brush colours, undo and TIFF output.
+- In `desktop/`, build with `python scripts/build_engine.py`. The offscreen suite
+  (`QT_QPA_PLATFORM=offscreen REQUIRE_ENGINE=1 python -m pytest -q`) passed all 100 tests,
+  including the brush, saving an edited copy from the Stack window, and rejoining with the
+  source files removed. `ruff check .` passed. A separate `--stack nightscape --tiff` run on
+  ten drawn JPEGs produced a TIFF with 16 bits per channel and a Nightscape description.
+- No phone, Android UI, Android document provider, Windows or macOS run. No native speaker
+  review of the ten language versions. No account is needed.
+
+## Suggested release text
+
+**Change log**
+
+Nightscape keeps stars as points and the ground sharp in tripod shots. Android and Timelapse
+Studio can stack raw files or JPEGs, correct the sky with a brush and save a new JPEG or 16-bit
+TIFF without stacking again.
+
+**README and guide**
+
+For a quieter night sky, shoot 10 to 30 photos on a tripod at one exposure. Use a shutter speed
+that keeps stars round. Choose Nightscape under Stack on Android or in Timelapse Studio. Use
+Correct the sky to paint around branches or rooftops. Keep plenty of space free for temporary
+files. On Android, choose Raw files for Nightscape before picking raw photos. Nightscape makes
+a still picture only.
+
+**Building**
+
+Use the existing Studio build command. The new checks need a JDK for the host JNI test and
+local photos for the optional timing script. The temporary area used by the timing script is
+inside its output directory. Both the full-size results and the preview stay there.
