@@ -61,6 +61,12 @@ pub fn write_tiff16(img: &Rgb<u16>, path: &Path, orientation: u16, profile: Opti
 /// The strips are compressed on all cores, a batch at a time, and written in order, so memory stays
 /// at a few strips beyond the picture itself.
 pub fn tiff16_to(out: &mut (impl Write + Seek), img: &Rgb<u16>, orientation: u16, profile: Option<&[u8]>) -> Result<(), String> {
+    tiff_with_details(out, img, orientation, profile, &[])
+}
+
+pub(crate) fn tiff_with_details(
+    out: &mut (impl Write + Seek), img: &Rgb<u16>, orientation: u16, profile: Option<&[u8]>, exif: &[u8],
+) -> Result<(), String> {
     let (w, h) = (img.width, img.height);
     if img.data.len() != w * h * 3 || w == 0 || h == 0 {
         return Err(format!("{} samples for a {}x{} RGB image", img.data.len(), w, h));
@@ -71,7 +77,12 @@ pub fn tiff16_to(out: &mut (impl Write + Seek), img: &Rgb<u16>, orientation: u16
     let err = |e: std::io::Error| format!("saving the TIFF: {e}");
     // Header: little-endian, TIFF 42, the directory's offset (filled in at the end).
     out.write_all(b"II\x2a\x00\x00\x00\x00\x00").map_err(err)?;
-    let mut at: u64 = 8;
+    // A block from rendered_exif is itself a TIFF. Its values and subdirectories
+    // stay in place, and the final directory takes over its main entries.
+    if !exif.is_empty() {
+        out.write_all(&exif[8..]).map_err(err)?;
+    }
+    let mut at: u64 = exif.len().max(8) as u64;
     let strips = h.div_ceil(STRIP_ROWS);
     let (mut offsets, mut counts) = (Vec::with_capacity(strips), Vec::with_capacity(strips));
     let batch = rayon::current_num_threads().max(1) * 2;
@@ -135,6 +146,18 @@ pub fn tiff16_to(out: &mut (impl Write + Seek), img: &Rgb<u16>, orientation: u16
     ]);
     if let Some((length, at)) = profile {
         entries.push((34675, UNDEFINED, length, at));
+    }
+    if !exif.is_empty() {
+        let n = u16::from_le_bytes([exif[8], exif[9]]) as usize;
+        for e in exif[10..].chunks_exact(12).take(n) {
+            let tag = u16::from_le_bytes([e[0], e[1]]);
+            if tag != 274 {
+                let kind = u16::from_le_bytes([e[2], e[3]]);
+                let long = |i| u32::from_le_bytes([e[i], e[i + 1], e[i + 2], e[i + 3]]);
+                entries.push((tag, kind, long(4), long(8) as u64));
+            }
+        }
+        entries.sort_by_key(|e| e.0);
     }
     let directory = base + tail.len() as u64;
     tail.extend_from_slice(&(entries.len() as u16).to_le_bytes());

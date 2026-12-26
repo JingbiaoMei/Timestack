@@ -3,6 +3,7 @@
 //! again, with the same fusion used for JPEG brackets.
 
 mod merge;
+mod save;
 
 use std::path::Path;
 use rayon::prelude::*;
@@ -72,7 +73,7 @@ impl RawHdr {
 
     /// The reference's camera, lens, settings, time and place.
     pub fn exif(&self, software: &str) -> Vec<u8> {
-        metadata::stack_exif(&self.exif, &format!("HDR: a stack of {} photos", self.frames.len()), software)
+        metadata::rendered_exif(&self.exif, &format!("HDR: a stack of {} photos", self.frames.len()), software)
     }
 
     pub fn add(&mut self, bytes: &[u8]) -> Result<(), String> {
