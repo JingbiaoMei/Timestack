@@ -152,6 +152,9 @@ object StackJob {
     private const val CHECKPOINT_EVERY_MS = 30_000L
     private const val PREVIEW_EVERY_MS = 1_500L
     private const val PREVIEW_SIDE = 1600
+
+    /** The preview kept of a 16-bit TIFF, which is all the app can show of it. */
+    private const val TIFF_PREVIEW_SIDE = 4096
     private const val JPEG_QUALITY = 95
 
     /** A video of trails building up ends on the finished picture for this long. */
@@ -461,6 +464,7 @@ object StackJob {
                 preview = makePreview(handle, previewFile, orientation) ?: preview
             }
             _state.value = running(spec, done, 0.0, preview, skipped.size, saving = true)
+            if (spec.picture && spec.format == "tiff") preview = makePreview(handle, previewFile, orientation, TIFF_PREVIEW_SIDE) ?: preview
 
             var savedVideo: Saved? = null
             var videoSeconds: Double? = null
@@ -649,8 +653,8 @@ object StackJob {
         else -> 0
     }
 
-    private fun makePreview(handle: Long, file: File, orientation: Int): Bitmap? {
-        if (JSONObject(Native.stackPreview(handle, file.path, PREVIEW_SIDE)).has("error")) return null
+    private fun makePreview(handle: Long, file: File, orientation: Int, side: Int = PREVIEW_SIDE): Bitmap? {
+        if (JSONObject(Native.stackPreview(handle, file.path, side)).has("error")) return null
         val bitmap = BitmapFactory.decodeFile(file.path) ?: return null
         val degrees = rotationDegrees(orientation)
         if (degrees == 0) return bitmap

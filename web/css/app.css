@@ -84,7 +84,7 @@ button:disabled { opacity: 0.5; cursor: default; }
 #stage > img, #stage > video { width: 100%; height: 100%; }
 #stage > img { cursor: zoom-in; }
 #stage.zoomed { overflow: auto; place-items: start; }
-#stage.zoomed > img { max-width: none; max-height: none; width: auto; height: auto; cursor: zoom-out; }
+#stage.zoomed > img { max-width: none; max-height: none; width: var(--real); height: auto; cursor: zoom-out; }
 #tabs { position: absolute; top: 12px; left: 50%; translate: -50% 0; display: flex; background: #0009; border-radius: 999px; padding: 4px; }
 #tabs button { color: #fff; padding: 6px 18px; }
 #tabs [aria-selected="true"] { background: #9fb7ff; color: #0b1026; }

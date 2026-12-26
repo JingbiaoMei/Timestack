@@ -4,6 +4,7 @@ import { Engine, store } from './engine.js';
 import { VideoMaker } from './video.js';
 
 const PREVIEW_SIDE = 1600;
+const TIFF_PREVIEW_SIDE = 4096; // the last one, shown in place of a TIFF
 const PREVIEW_EVERY = 250; // ms
 const FINISH_MEMORY = 128 << 20;
 /** The photos' rows compared at a time take about this much. */
@@ -89,7 +90,7 @@ const handlers = {
       return;
     }
     if (job.mode === 'median') await compareAll(helpers);
-    preview();
+    preview(job.picture === 'tiff' ? TIFF_PREVIEW_SIDE : PREVIEW_SIDE);
     postMessage({ type: 'saving' });
     engine.call('stack_blurred');
     const blurred = [...new Uint32Array(engine.output().buffer)].map((i) => stacked[i]);
@@ -146,8 +147,8 @@ async function compareAll(helpers) {
   }
 }
 
-function preview() {
-  engine.call('stack_preview', PREVIEW_SIDE);
+function preview(side = PREVIEW_SIDE) {
+  engine.call('stack_preview', side);
   const pixels = new Uint8ClampedArray(engine.output().buffer);
   postMessage({ type: 'preview', width: engine.x.out_width(), height: engine.x.out_height(), orientation, pixels }, [pixels.buffer]);
   lastPreview = performance.now();

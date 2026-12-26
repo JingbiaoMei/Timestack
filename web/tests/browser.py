@@ -120,7 +120,8 @@ def main():
 
         # Exposures taken by hand, lined up by the page's decoders: the desktop engine's picture, but for
         # what the order they are lined up in changes in the last digits.
-        page = page_with({"make": "both", "kind": "lighten", "format": "jpeg"}, "valley")
+        # On a screen with finer pixels than the page's, as on most phones and many laptops.
+        page = page_with({"make": "both", "kind": "lighten", "format": "jpeg"}, "valley", device_scale_factor=1.5)
         check(page.locator('input[name="kind"][value="hdr"]').is_checked() and page.locator('input[name="lineUp"]').is_checked(), "the valley sample is set up for HDR")
         run(page)
         made = save(page, "#save-picture")
@@ -133,6 +134,10 @@ def main():
         check(not page.problems, f"hdr: quiet console {page.problems}")
         if a.shots:
             page.screenshot(path=a.shots / "result-hdr.png")
+        page.set_viewport_size({"width": 600, "height": 560})
+        page.click("#picture")
+        sides = page.evaluate("[picture.getBoundingClientRect().width * devicePixelRatio, picture.naturalWidth]")
+        check(abs(sides[0] - sides[1]) < 1.5, f"hdr: zoomed, each pixel of the picture is one of the screen's {sides}")
         page.click("#again")
         pick(page, "make", "both")
         check(page.locator('input[name="kind"][value="hdr"]').count() == 0 and page.locator('input[name="kind"]:checked').count() == 1, "hdr: not offered with a time lapse")

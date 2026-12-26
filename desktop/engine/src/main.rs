@@ -28,6 +28,8 @@ use timestack_core::output::{encode_jpeg, write_jpeg, write_tiff16};
 use timestack_core::stack::{Mode, Stacker, middle_exposure};
 
 const PREVIEW_SIDE: usize = 1600;
+/// The last one, and a photo looked at: sharp in a window that fills a 4K screen.
+const SHARP_SIDE: usize = 4096;
 const PREVIEW_EVERY: Duration = Duration::from_millis(700);
 /// Enough of a photo's start to hold its details.
 const START: u64 = 256 << 10;
@@ -59,7 +61,7 @@ fn answer(request: &str, tell: &mut impl FnMut(Value)) -> Result<(), String> {
             let jpeg = read(&path("file")?)?;
             let mut one = Stacker::new(Mode::Latest);
             one.add(&decode_jpeg(&jpeg)?)?;
-            write_jpeg(&one.preview(PREVIEW_SIDE).ok_or("an empty photo")?, &path("out")?, 88, metadata::photo_profile(&jpeg).as_deref())?;
+            write_jpeg(&one.preview(SHARP_SIDE).ok_or("an empty photo")?, &path("out")?, 88, metadata::photo_profile(&jpeg).as_deref())?;
             tell(json!({ "event": "look", "orientation": metadata::orientation(&jpeg) }));
         }
         Some("stack") => stack(&Order::from(&request, files())?, tell)?,
@@ -162,14 +164,14 @@ fn stack(order: &Order, tell: &mut impl FnMut(Value)) -> Result<(), String> {
     let mut first: Vec<u8> = Vec::new();
     let mut last_preview: Option<Instant> = None;
     let mut done = 0;
-    let mut preview = |s: &Stacker, orientation: u16, tell: &mut dyn FnMut(Value), always: bool| {
+    let mut preview = |s: &Stacker, orientation: u16, tell: &mut dyn FnMut(Value), last: bool| {
         let Some(path) = &order.preview else { return };
-        if !always && last_preview.is_some_and(|t| t.elapsed() < PREVIEW_EVERY) {
+        if !last && last_preview.is_some_and(|t| t.elapsed() < PREVIEW_EVERY) {
             return;
         }
         // Written beside it and renamed, so the app never reads half a picture.
         let partial = path.with_extension("partial");
-        let saved = s.preview(PREVIEW_SIDE).map(|p| write_jpeg(&p, &partial, 88, s.profile.as_deref()).is_ok() && std::fs::rename(&partial, path).is_ok());
+        let saved = s.preview(if last { SHARP_SIDE } else { PREVIEW_SIDE }).map(|p| write_jpeg(&p, &partial, 88, s.profile.as_deref()).is_ok() && std::fs::rename(&partial, path).is_ok());
         if saved == Some(true) {
             tell(json!({ "event": "preview", "orientation": orientation }));
         }

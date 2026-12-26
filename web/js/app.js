@@ -469,7 +469,16 @@ async function start() {
   };
   $('tab-picture').onclick = () => showSide('picture');
   $('tab-video').onclick = () => showSide('video');
-  $('picture').onclick = () => $('stage').classList.toggle('zoomed');
+  $('picture').onclick = () => {
+    const img = $('picture');
+    if ($('stage').classList.toggle('zoomed')) {
+      // A pixel of the picture for each of the screen's, which on most phones and many laptops are finer than
+      // the page's. A small picture, which that would not make bigger, gets one for each of the page's.
+      const real = img.naturalWidth / devicePixelRatio;
+      const fitted = Math.min($('stage').clientWidth, ($('stage').clientHeight * img.naturalWidth) / img.naturalHeight);
+      img.style.setProperty('--real', real > fitted * 1.2 ? `${real}px` : 'auto');
+    }
+  };
   addEventListener('beforeunload', (e) => job && e.preventDefault());
 }
 

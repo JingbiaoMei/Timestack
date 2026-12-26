@@ -3,7 +3,7 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/),
 and versions follow [Semantic Versioning](https://semver.org/).
 
-## [0.3.0] - 2026-12-25
+## [0.3.0] - 2026-12-26
 
 ### Added
 - **Stack photos into one picture:** File → Stack photos, or the button on the start page. HDR, average, without

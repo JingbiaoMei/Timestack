@@ -73,6 +73,17 @@ def test_every_kind_and_both_formats(brackets, tmp_path):
     assert all(p.suffix == ".tif" for p in (tmp_path / "out").iterdir())
 
 
+def test_big_pictures_are_shown_sharp(tmp_path):
+    photos = [tmp_path / f"{i}.jpg" for i in range(2)]
+    for i, p in enumerate(photos):
+        Image.new("RGB", (3000, 2000), (90 + i, 100, 110)).save(p)
+    S.look(photos[0], tmp_path / "look.jpg")
+    S.stack(photos, "mean", tmp_path / "out.jpg", preview=tmp_path / "p.jpg")
+    for shown in ("look.jpg", "p.jpg"):
+        with Image.open(tmp_path / shown) as im:
+            assert im.size == (3000, 2000)
+
+
 def test_what_does_not_fit_is_left_out(brackets, tmp_path):
     other = tmp_path / "other.jpg"
     rng = np.random.default_rng(99)

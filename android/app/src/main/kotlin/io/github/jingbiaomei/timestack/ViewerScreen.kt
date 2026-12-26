@@ -47,6 +47,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.withContext
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.width
@@ -68,11 +70,20 @@ fun ViewerScreen(nav: Navigator, id: String) {
         return
     }
     var bitmap by remember(id) { mutableStateOf<Bitmap?>(null) }
-    var full by remember(id) { mutableStateOf(false) }
+    var read by remember(id) { mutableStateOf(false) }
+    var full by remember(id) { mutableStateOf<FullPicture?>(null) }
     LaunchedEffect(id) {
         withContext(Dispatchers.IO) { History.preview(context, id) }?.let { bitmap = it }
         withContext(Dispatchers.IO) { History.picture(context, entry) }?.let { bitmap = it }
-        full = true
+        read = true
+        val jpeg = entry.picture?.takeIf { it.mime == "image/jpeg" } ?: return@LaunchedEffect
+        val opened = withContext(Dispatchers.IO) { FullPicture.open(context, jpeg.uri) } ?: return@LaunchedEffect
+        full = opened
+        try {
+            awaitCancellation()
+        } finally {
+            withContext(NonCancellable + Dispatchers.IO) { opened.close() }
+        }
     }
     var controls by remember { mutableStateOf(true) }
     var details by remember { mutableStateOf(false) }
@@ -95,8 +106,8 @@ fun ViewerScreen(nav: Navigator, id: String) {
             val shown = bitmap
             if (shown != null) {
                 val image = remember(shown) { shown.asImageBitmap() }
-                ZoomableImage(image, title(entry.mode, entry.make), onTap = { controls = !controls })
-            } else if (!full) {
+                ZoomableImage(image, title(entry.mode, entry.make), onTap = { controls = !controls }, full = full)
+            } else if (!read) {
                 CircularProgressIndicator(Modifier.align(Alignment.Center))
             } else {
                 Text(stringResource(R.string.cannot_show), Modifier.align(Alignment.Center), color = Color.White)

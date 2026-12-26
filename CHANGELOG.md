@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.1.0 - 2026-12-25
+## 1.1.0 - 2026-12-26
 
 For Android, and in the browser at the same time.
 
@@ -11,6 +11,10 @@ For Android, and in the browser at the same time.
   turned and tilted to fit the others. A photo that shows something else, or was taken from too far away, is left
   out, and the result says so. Photos from a tripod stay exactly as they are. A switch turns it off.
 - HDR counts photos blurred by camera shake for less, and says which they were.
+- **Big pictures are as sharp in the app as in the gallery.** The app showed a smaller copy of them, a third as
+  wide for 61 megapixels, so they looked soft next to the same picture opened elsewhere. Now it shows every pixel
+  when zoomed in. A 16-bit TIFF is shown from a larger preview. In the browser, a zoomed picture uses the full
+  resolution of phone and laptop screens.
 - In the browser: a third sample, a sunny valley at five exposures.
 
 ## 1.0.2 - 2026-12-25

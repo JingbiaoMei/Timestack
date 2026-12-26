@@ -14,7 +14,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
-import kotlin.math.ceil
 import kotlin.math.max
 
 /**
@@ -109,8 +108,9 @@ private fun savedFromJson(o: JSONObject) = Saved(Uri.parse(o.getString("uri")), 
 object History {
     private const val THUMB_SIDE = 800
 
-    /** The longest side the viewer decodes a picture at: sharp when zoomed, and safe to draw. */
-    private const val VIEW_SIDE = 4096
+    /** The most pixels, and the longest side, that the viewer decodes a whole picture at: safe to draw. */
+    private const val VIEW_PIXELS = 16L shl 20
+    private const val VIEW_SIDE = 8192
 
     private val _entries = MutableStateFlow<List<HistoryEntry>>(emptyList())
     val entries: StateFlow<List<HistoryEntry>> = _entries.asStateFlow()
@@ -211,15 +211,19 @@ object History {
         previewFile(context, id).takeIf { it.exists() }?.let { BitmapFactory.decodeFile(it.path) }
 
     /**
-     * The picture itself from the gallery, at most [VIEW_SIDE] pixels on its longer side, or null if
-     * there is none, Android cannot read it (a 16-bit TIFF) or it has gone. Call off the main thread.
+     * The picture itself from the gallery, a big one reduced 2, 4 or 8 times ([FullPicture] has the
+     * rest), or null if there is none, Android cannot read it (a 16-bit TIFF) or it has gone. Call off
+     * the main thread.
      */
     fun picture(context: Context, entry: HistoryEntry): Bitmap? {
         val picture = entry.picture?.takeIf { it.mime == "image/jpeg" } ?: return null
         return runCatching {
             ImageDecoder.decodeBitmap(ImageDecoder.createSource(context.contentResolver, picture.uri)) { decoder, info, _ ->
-                val longer = max(info.size.width, info.size.height)
-                if (longer > VIEW_SIDE) decoder.setTargetSampleSize(ceil(longer.toDouble() / VIEW_SIDE).toInt())
+                val (width, height) = info.size.width to info.size.height
+                var sample = 1
+                // Only halving averages the pixels; by 3 or 5, Android just leaves most of them out.
+                while (width.toLong() / sample * (height / sample) > VIEW_PIXELS || max(width, height) / sample > VIEW_SIDE) sample *= 2
+                decoder.setTargetSampleSize(sample)
             }
         }.onFailure { Log.i(StackJob.TAG, "Picture not read: ${it.message}") }.getOrNull()
     }
