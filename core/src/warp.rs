@@ -72,8 +72,8 @@ fn cubic(f: f32) -> [f32; 4] {
 }
 
 /// Cubic resampling of `src` into `out` (any size): the output pixel p shows the source at `t(p)`. It keeps
-/// fine detail that [`warp_bilinear`] softens. Positions outside the source become black; returns
-/// which output pixels are inside.
+/// fine detail that [`warp_bilinear`] softens. Positions outside the source show its nearest pixel;
+/// returns which output pixels are inside.
 pub fn warp_cubic(src: &Rgb<u8>, t: &Homography, out: &mut Rgb<u8>) -> Vec<bool> {
     let (sw, sh, ow) = (src.width, src.height, out.width);
     let mut inside = vec![false; ow * out.height];
@@ -86,11 +86,7 @@ pub fn warp_cubic(src: &Rgb<u8>, t: &Homography, out: &mut Rgb<u8>) -> Vec<bool>
         for (x, (px, inside)) in row.chunks_exact_mut(3).zip(inside).enumerate() {
             let (sx, sy) = t.apply((x as f64, y as f64));
             // A hair outside is rounding, not the edge.
-            if !(sx >= -1e-6 && sy >= -1e-6 && sx <= max_x + 1e-6 && sy <= max_y + 1e-6) {
-                px.fill(0);
-                continue;
-            }
-            *inside = true;
+            *inside = sx >= -1e-6 && sy >= -1e-6 && sx <= max_x + 1e-6 && sy <= max_y + 1e-6;
             let (sx, sy) = (sx.clamp(0.0, max_x), sy.clamp(0.0, max_y));
             let (x0, y0) = (sx as usize, sy as usize);
             let (wx, wy) = (cubic((sx - x0 as f64) as f32), cubic((sy - y0 as f64) as f32));
@@ -189,8 +185,8 @@ mod tests {
             for x in 0..13 {
                 let o = &out.data[(y * 13 + x) * 3..][..3];
                 assert_eq!(inside[y * 13 + x], x + 2 < 13 && y >= 1, "at {x},{y}");
-                let expected = if inside[y * 13 + x] { &src.data[((y - 1) * 13 + x + 2) * 3..][..3] } else { &[0, 0, 0] };
-                assert_eq!(o, expected, "at {x},{y}");
+                let nearest = (y.max(1) - 1) * 13 + (x + 2).min(12);
+                assert_eq!(o, &src.data[nearest * 3..][..3], "at {x},{y}");
             }
         }
     }

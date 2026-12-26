@@ -12,7 +12,7 @@ use serde_json::json;
 use timestack_core::decode::decode_jpeg;
 use timestack_core::image::Rgb;
 use timestack_core::output::write_jpeg;
-use timestack_core::register::{DIFFERENT, Guide, Reference, SAME, Verdict};
+use timestack_core::register::{DIFFERENT, Detail, Guide, Reference, SAME, Verdict};
 use timestack_core::warp::warp_cubic;
 
 fn main() {
@@ -45,7 +45,10 @@ fn main() {
             std::process::exit(1);
         }
     };
-    let reference = Reference::new(Guide::new(&read(&files[0])));
+    let first = read(&files[0]);
+    let reference = Reference::new(Guide::new(&first));
+    let detail = Detail::new(&reference, &first);
+    drop(first);
     let mut near = None;
     let mut report = Vec::new();
     for file in &files[1..] {
@@ -55,10 +58,16 @@ fn main() {
         let prepared = start.elapsed();
         let m = reference.line_up(&guide, near.as_ref());
         let found = start.elapsed() - prepared;
+        let mut lined = Rgb::new(photo.width, photo.height);
+        if m.verdict != Verdict::No {
+            warp_cubic(&photo, &m.transform, &mut lined);
+        }
         report.push(json!({
             "file": file.display().to_string(),
             "verdict": match m.verdict { Verdict::Good => "good", Verdict::Partly => "partly", Verdict::No => "no" },
-            "agree": m.agree, "alike": m.alike,
+            "agree": m.agree, "alike": m.alike, "still": m.still,
+            // Fine detail beside the first photo's; much less than the others means it is blurred.
+            "detail": if m.verdict == Verdict::No { None } else { detail.compare(&lined, &m) },
             "moved_px": if m.verdict == Verdict::No { None } else { Some(m.movement(photo.width, photo.height)) },
             "transform": m.transform.h, "prepare_ms": prepared.as_millis() as u64, "line_up_ms": found.as_millis() as u64,
         }));
@@ -68,8 +77,6 @@ fn main() {
         near = Some(m.transform);
         if out.is_some() {
             let name = file.file_stem().unwrap_or_default().to_string_lossy();
-            let mut lined = Rgb::new(photo.width, photo.height);
-            warp_cubic(&photo, &m.transform, &mut lined);
             save(format!("{name}-lined-up.jpg"), &lined);
             let data = m.map.data.iter().flat_map(|&v| match v { SAME => [255; 3], DIFFERENT => [230, 40, 40], _ => [0; 3] }).collect();
             save(format!("{name}-map.jpg"), &Rgb { width: m.map.width, height: m.map.height, data });

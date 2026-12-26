@@ -91,6 +91,17 @@ impl FrameStore {
         Ok(())
     }
 
+    /// Gives the pixels of a lined-up `frame` that are not `inside` it what the frames so far show there
+    /// on average, so that they do not change what most frames show.
+    pub(crate) fn fill_outside(&self, frame: &mut Rgb<u8>, inside: &[bool]) {
+        let n = self.frames.max(1) as u32;
+        frame.data.par_chunks_mut(CHUNK * 3).zip(self.values.par_chunks(CHUNK * 3)).zip(inside.par_chunks(CHUNK)).for_each(|((f, sums), inside)| {
+            for ((f, sums), _) in f.chunks_exact_mut(3).zip(sums.chunks_exact(3)).zip(inside).filter(|(_, inside)| !**inside) {
+                f.iter_mut().zip(sums).for_each(|(f, &s)| *f = ((s as u32 + n / 2) / n) as u8);
+            }
+        });
+    }
+
     /// Rows finished so far, and rows in all.
     pub(crate) fn progress(&self) -> (usize, usize) {
         (self.rows_done, self.height)

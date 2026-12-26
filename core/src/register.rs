@@ -27,6 +27,12 @@ const LEVELS: usize = 5;
 const RETURN: f32 = 0.5;
 /// A corner agrees with a transform when it lands within this many pixels.
 const AGREE: f64 = 1.5;
+/// A corner this near to where it was has not moved.
+const STILL: f64 = 0.15;
+/// Photos that move less than this, in their own pixels, are used as they are.
+const UNMOVED: f64 = 0.3;
+/// A photo with fewer corners than this shows too little to line others up on.
+const ENOUGH: usize = 50;
 /// Two places are alike when their correlation (-1 to 1) is above this.
 const ALIKE: f32 = 0.5;
 
@@ -52,6 +58,9 @@ pub struct Match {
     pub verdict: Verdict,
     /// Where a point of the reference is in the photo, in pixels of the full-size pictures.
     pub transform: Homography,
+    /// The camera stood still, whatever moved in front of it: use the photo as it is. The transform then
+    /// changes nothing.
+    pub still: bool,
     /// The share of corners that agree with the transform, of those both photos show well.
     pub agree: f32,
     /// The share of the picture that looks the same once lined up, of what can be judged.
@@ -64,17 +73,23 @@ pub struct Match {
 impl Match {
     /// The furthest any corner of the picture moves, in pixels.
     pub fn movement(&self, width: usize, height: usize) -> f64 {
-        let (w, h) = (width as f64, height as f64);
-        [(0.0, 0.0), (w, 0.0), (w, h), (0.0, h)].iter().map(|&p| distance(self.transform.apply(p), p)).fold(0.0, f64::max)
+        movement(&self.transform, width, height)
     }
+}
+
+fn movement(t: &Homography, width: usize, height: usize) -> f64 {
+    let (w, h) = (width as f64, height as f64);
+    [(0.0, 0.0), (w, 0.0), (w, h), (0.0, h)].iter().map(|&p| distance(t.apply(p), p)).fold(0.0, f64::max)
 }
 
 /// A photo made ready for lining up.
 pub struct Guide {
-    width: usize,
-    height: usize,
+    pub(crate) width: usize,
+    pub(crate) height: usize,
     /// Full-size pixels per pixel of `levels[0]`.
     factor: usize,
+    /// The brightness (0 to 255, in steps of 1/256) it is all made from.
+    grey: Plane<u16>,
     /// The evened-out picture, each level half the size of the one before.
     levels: Vec<Plane<f32>>,
     /// Where `levels[0]` is neither black nor blown out.
@@ -86,8 +101,29 @@ pub struct Guide {
 
 impl Guide {
     pub fn new(photo: &Rgb<u8>) -> Guide {
-        let factor = photo.width.max(photo.height).div_ceil(WORK_SIDE).max(1);
-        let grey = small_grey(photo, factor);
+        let grey = small_grey(photo, Guide::factor(photo.width, photo.height));
+        let grey = Plane { width: grey.width, height: grey.height, data: grey.data.par_iter().map(|&v| (v * 256.0).round() as u16).collect() };
+        Guide::from_grey(photo.width, photo.height, grey)
+    }
+
+    fn factor(width: usize, height: usize) -> usize {
+        width.max(height).div_ceil(WORK_SIDE).max(1)
+    }
+
+    /// The size of [`Guide::grey`] for photos of `width` x `height`.
+    pub(crate) fn grey_size(width: usize, height: usize) -> (usize, usize) {
+        let factor = Guide::factor(width, height);
+        ((width / factor).max(1), (height / factor).max(1))
+    }
+
+    /// What [`Guide::from_grey`] makes the same guide from again.
+    pub(crate) fn grey(&self) -> &Plane<u16> {
+        &self.grey
+    }
+
+    pub(crate) fn from_grey(width: usize, height: usize, whole: Plane<u16>) -> Guide {
+        let factor = Guide::factor(width, height);
+        let grey = Plane { width: whole.width, height: whole.height, data: whole.data.par_iter().map(|&v| v as f32 / 256.0).collect() };
         let visible = map(&grey, |v| if v > 3.0 && v < 250.0 { 1.0 } else { 0.0 });
         let usable = blur(&visible, 4.0);
         let usable = Plane { width: usable.width, height: usable.height, data: usable.data.iter().map(|&v| v > 0.6).collect() };
@@ -99,7 +135,7 @@ impl Guide {
         }
         let soft = even_out(&map(&halve(&blur(&light, 2.0)), |v| (v + 1.0 / 256.0).log2()), 8.0, 0.3);
         let soft = blur(&map(&soft, |v| v.clamp(-2.56, 2.54) * 50.0), 1.0);
-        Guide { width: photo.width, height: photo.height, factor, levels, usable, soft }
+        Guide { width, height, factor, grey: whole, levels, usable, soft }
     }
 
     /// From pixels of the small copy to pixels of the photo (pixel centres are whole numbers).
@@ -124,6 +160,8 @@ pub struct Reference {
 struct Fit {
     transform: Homography,
     agree: Vec<bool>,
+    /// The corners did not move, so the camera did not.
+    still: bool,
 }
 
 impl Fit {
@@ -138,10 +176,19 @@ impl Reference {
         Reference { guide, corners }
     }
 
+    pub(crate) fn guide(&self) -> &Guide {
+        &self.guide
+    }
+
+    /// Whether the photo shows enough to line others up on it. A plain or black one does not.
+    pub fn sees_enough(&self) -> bool {
+        self.corners.len() >= ENOUGH
+    }
+
     /// Finds how `photo` moved against the reference. `near` is a good first guess if there is one: the
     /// transform of the photo before.
     pub fn line_up(&self, photo: &Guide, near: Option<&Homography>) -> Match {
-        let none = |agree, alike, map| Match { verdict: Verdict::No, transform: Homography::identity(), agree, alike, map };
+        let none = |agree, alike, map| Match { verdict: Verdict::No, transform: Homography::identity(), still: false, agree, alike, map };
         let empty = || Plane::new(self.guide.soft.width, self.guide.soft.height);
         if (photo.width, photo.height) != (self.guide.width, self.guide.height) {
             return none(0.0, 0.0, empty());
@@ -150,18 +197,28 @@ impl Reference {
         let small = full.inverse().expect("a scale");
         let n = self.corners.len();
         let mut best: Option<Fit> = None;
-        let guesses = [Some(self.shift(photo)), near.map(|t| small.after(&t.after(&full))), Some(Homography::identity())];
-        for guess in guesses.into_iter().flatten() {
-            if let Some(fit) = self.follow(photo, &guess)
-                && best.as_ref().is_none_or(|b| fit.count() > b.count())
+        for guess in 0..3 {
+            let guess = match guess {
+                0 => Some(Homography::identity()),
+                1 => near.map(|t| small.after(&t.after(&full))),
+                _ => Some(self.shift(photo)),
+            };
+            if let Some(fit) = guess.and_then(|g| self.follow(photo, &g))
+                && best.as_ref().is_none_or(|b| fit.still || fit.count() > b.count())
             {
                 best = Some(fit);
             }
-            if best.as_ref().is_some_and(|b| b.count() * 2 > n) {
+            if best.as_ref().is_some_and(|b| b.still || b.count() * 2 > n) {
                 break;
             }
         }
         let Some(mut best) = best else { return none(0.0, 0.0, empty()) };
+        let moves = |t: &Homography| movement(&full.after(&t.after(&small)), photo.width, photo.height);
+        if best.still || moves(&best.transform) < UNMOVED {
+            let (map, alike, _) = self.compare(photo, &Homography::identity());
+            let agree = best.count() as f32 / n as f32;
+            return Match { verdict: if alike >= 0.85 { Verdict::Good } else { Verdict::Partly }, transform: Homography::identity(), still: true, agree, alike, map };
+        }
         // The answer is a better first guess than any of those: more corners may be found from it.
         for _ in 0..4 {
             match self.follow(photo, &best.transform) {
@@ -187,7 +244,7 @@ impl Reference {
             return none(agree, alike, map);
         }
         let verdict = if alike >= 0.85 && agree >= 0.3 { Verdict::Good } else { Verdict::Partly };
-        Match { verdict, transform: full.after(&t.after(&small)), agree, alike, map }
+        Match { verdict, transform: full.after(&t.after(&small)), still: false, agree, alike, map }
     }
 
     /// The shift that makes the smallest copies look most alike.
@@ -235,7 +292,12 @@ impl Reference {
         let (from, to): (Vec<Point>, Vec<Point>) = self.corners.iter().zip(&found).filter_map(|(&p, q)| q.map(|q| (p, q))).unzip();
         let transform = agreed(&from, &to)?;
         let agree = self.corners.iter().zip(&found).map(|(&p, q)| q.is_some_and(|q| distance(transform.apply(p), q) < AGREE)).collect();
-        Some(Fit { transform, agree })
+        // On a tripod some corners stay exactly where they were, even if more of them are stars or
+        // clouds that all move together. After a small movement of the camera only a few do, by chance.
+        let unmoved = from.iter().zip(&to).filter(|&(&p, &q)| distance(p, q) < STILL).count();
+        let follows = from.iter().zip(&to).filter(|&(&p, &q)| distance(transform.apply(p), q) < STILL).count();
+        let still = unmoved >= (from.len() / 10).max(30) && follows < 3 * unmoved;
+        Some(Fit { transform, agree, still })
     }
 
     /// Compares the lined-up pictures in windows about 30 pixels of `levels[0]` wide. Returns the map, the
@@ -286,6 +348,110 @@ impl Reference {
         let same = map.data.iter().filter(|&&m| m == SAME).count();
         (map, same as f32 / judged.max(1) as f32, judged as f32 / (w * h) as f32)
     }
+}
+
+/// Places of the reference to compare fine detail at, to find photos blurred by camera shake.
+pub struct Detail {
+    places: Vec<(usize, usize, [f32; DIRECTIONS])>,
+}
+
+/// A photo with less than this much of the fine detail of the sharpest one is blurred. In the brackets
+/// this was tried on, the photos that looked shaken had 63 to 69 %, the others 79 % or more.
+pub const BLURRED: f32 = 0.72;
+
+const DIRECTIONS: usize = 8;
+/// Detail is compared at up to this many places of 96 x 96 pixels of the full-size photos.
+const PLACES: usize = 60;
+const PLACE: usize = 96;
+
+impl Detail {
+    /// `photo` is the reference itself, full size.
+    pub fn new(reference: &Reference, photo: &Rgb<u8>) -> Detail {
+        let full = reference.guide.to_full();
+        let all = &reference.corners;
+        let chosen: Vec<Point> = (0..PLACES.min(all.len())).map(|i| full.apply(all[i * all.len() / PLACES.min(all.len())])).collect();
+        let places = chosen.into_par_iter().filter_map(|(x, y)| {
+            let (x, y) = ((x as usize).checked_sub(PLACE / 2)?, (y as usize).checked_sub(PLACE / 2)?);
+            Some((x, y, detail(photo, x, y)?))
+        });
+        Detail { places: places.collect() }
+    }
+
+    /// The places as numbers, each its x, y and detail along every direction; and back.
+    pub(crate) fn values(&self) -> Vec<[f32; DIRECTIONS + 2]> {
+        let all = |(x, y, d): &(usize, usize, [f32; DIRECTIONS])| std::array::from_fn(|i| [*x as f32, *y as f32].get(i).copied().unwrap_or_else(|| d[i - 2]));
+        self.places.iter().map(all).collect()
+    }
+
+    pub(crate) fn from_values(values: &[f32]) -> Detail {
+        let places = values.as_chunks::<{ DIRECTIONS + 2 }>().0;
+        Detail { places: places.iter().map(|v| (v[0] as usize, v[1] as usize, std::array::from_fn(|i| v[i + 2]))).collect() }
+    }
+
+    /// How much fine detail `photo`, lined up on the reference, has compared with it: 1 for as much, less
+    /// if it is blurred. Shake blurs along one direction, so the worst of several directions counts. `None`
+    /// if too few places can be compared.
+    pub fn compare(&self, photo: &Rgb<u8>, fit: &Match) -> Option<f32> {
+        let (sx, sy) = (fit.map.width as f32 / photo.width as f32, fit.map.height as f32 / photo.height as f32);
+        let pairs: Vec<([f32; DIRECTIONS], [f32; DIRECTIONS])> = self
+            .places
+            .par_iter()
+            .filter_map(|&(x, y, there)| {
+                let (mx, my) = (((x + PLACE / 2) as f32 * sx) as usize, ((y + PLACE / 2) as f32 * sy) as usize);
+                let same = mx < fit.map.width && my < fit.map.height && fit.map.at(mx, my) == SAME;
+                Some((there, same.then(|| detail(photo, x, y))??))
+            })
+            .collect();
+        if pairs.len() < 10 {
+            return None;
+        }
+        let middle = |mut v: Vec<f32>| {
+            v.sort_unstable_by(f32::total_cmp);
+            v[v.len() / 2]
+        };
+        let shares = (0..DIRECTIONS).map(|d| middle(pairs.iter().map(|p| p.1[d]).collect()) / middle(pairs.iter().map(|p| p.0[d]).collect()).max(1e-6));
+        Some(shares.fold(f32::MAX, f32::min))
+    }
+}
+
+/// The fine detail in the place at (x, y), along each direction, compared with the coarse contrast there, so
+/// that exposures can be compared. `None` where there is little to see, or part is blown out or too dark
+/// (there, noise and JPEG compression pass for detail).
+fn detail(photo: &Rgb<u8>, x: usize, y: usize) -> Option<[f32; DIRECTIONS]> {
+    if x + PLACE > photo.width || y + PLACE > photo.height {
+        return None;
+    }
+    let mut light = Plane::new(PLACE, PLACE);
+    let mut lost = 0;
+    for (row, line) in light.data.chunks_exact_mut(PLACE).enumerate() {
+        for (v, p) in line.iter_mut().zip(photo.row(y + row)[x * 3..].chunks_exact(3)) {
+            let grey = 0.299 * p[0] as f32 + 0.587 * p[1] as f32 + 0.114 * p[2] as f32;
+            lost += !(16.0..248.0).contains(&grey) as usize;
+            *v = 2.2 * grey.max(1.0).log2();
+        }
+    }
+    if lost > PLACE * PLACE / 5 {
+        return None;
+    }
+    let coarse = blur(&light, 6.0);
+    let mean = coarse.data.iter().sum::<f32>() / coarse.data.len() as f32;
+    let contrast = (coarse.data.iter().map(|v| (v - mean).powi(2)).sum::<f32>() / coarse.data.len() as f32).sqrt();
+    if contrast < 0.1 {
+        return None;
+    }
+    let fine = blur(&light, 1.2);
+    Some(std::array::from_fn(|d| {
+        let (s, c) = (d as f32 * std::f32::consts::PI / DIRECTIONS as f32).sin_cos();
+        let (dx, dy) = (2.0 * c, 2.0 * s);
+        let edge = 6;
+        let mut steps: Vec<f32> = (edge..PLACE - edge)
+            .flat_map(|y| (edge..PLACE - edge).map(move |x| (x as f32, y as f32)))
+            .map(|(x, y)| (bilinear(&fine, x + dx, y + dy) - bilinear(&fine, x - dx, y - dy)).abs())
+            .collect();
+        // The steepest twentieth: how sharp the edges are, however few there are.
+        let steep = steps.len() * 19 / 20;
+        *steps.select_nth_unstable_by(steep, f32::total_cmp).1 / contrast
+    }))
 }
 
 fn distance(a: Point, b: Point) -> f64 {
@@ -570,7 +736,7 @@ fn half_size(p: &Plane<f32>) -> Plane<f32> {
 }
 
 /// A Gaussian blur; a wide one is made of three running means, which take the same time at any width.
-fn blur(p: &Plane<f32>, sigma: f32) -> Plane<f32> {
+pub(crate) fn blur(p: &Plane<f32>, sigma: f32) -> Plane<f32> {
     let across = if sigma < 2.5 {
         let r = (3.0 * sigma).ceil() as usize;
         let mut k: Vec<f32> = (0..=2 * r).map(|i| (-0.5 * ((i as f32 - r as f32) / sigma).powi(2)).exp()).collect();
@@ -635,12 +801,12 @@ fn turn(p: &Plane<f32>) -> Plane<f32> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::warp::warp_cubic;
 
-    const W: usize = 1200;
-    const H: usize = 800;
+    pub(crate) const W: usize = 1200;
+    pub(crate) const H: usize = 800;
 
     struct Random(u64);
     impl Random {
@@ -653,7 +819,7 @@ mod tests {
     }
 
     /// Discs of many sizes and shades, over an area larger than the photo.
-    fn scene(seed: u64) -> Rgb<u8> {
+    pub(crate) fn scene(seed: u64) -> Rgb<u8> {
         let (w, h) = (W + 200, H + 200);
         let mut img = Rgb::new(w, h);
         img.data.fill(90);
@@ -673,7 +839,7 @@ mod tests {
     }
 
     /// The scene through a camera that moved by `t`, `stops` brighter, with noise.
-    fn photo(scene: &Rgb<u8>, t: &Homography, stops: f64, noise: f64, seed: u64) -> Rgb<u8> {
+    pub(crate) fn photo(scene: &Rgb<u8>, t: &Homography, stops: f64, noise: f64, seed: u64) -> Rgb<u8> {
         let mut out = Rgb::new(W, H);
         // A point p of the reference is at t(p) in the photo, so the photo at q shows t^-1(q).
         warp_cubic(scene, &Homography::similarity(1.0, 0.0, 100.0, 100.0).after(&t.inverse().unwrap()), &mut out);
@@ -685,7 +851,7 @@ mod tests {
         out
     }
 
-    fn moved() -> Homography {
+    pub(crate) fn moved() -> Homography {
         Homography { h: [0.9995, -0.021, 31.4, 0.0205, 1.0008, -22.7, 6.0e-6, -4.0e-6, 1.0] }
     }
 
@@ -751,6 +917,58 @@ mod tests {
         let w = m.map.width;
         assert!(share(0, w * 6 / 10) > 0.95, "left: {}", share(0, w * 6 / 10));
         assert!(share(w * 7 / 10, w) < 0.2, "right: {}", share(w * 7 / 10, w));
+    }
+
+    /// Stars turning over a landscape that stays: a tripod.
+    #[test]
+    fn what_moves_in_front_of_a_still_camera_does_not_move_the_photo() {
+        let (s, sky) = (scene(8), scene(9));
+        let ground = photo(&s, &Homography::identity(), 0.0, 3.0, 12);
+        let mut before = photo(&sky, &Homography::identity(), 0.0, 3.0, 13);
+        let mut after = photo(&sky, &moved(), 0.0, 3.0, 14);
+        let again = photo(&s, &Homography::identity(), 0.0, 3.0, 15);
+        for (p, g) in [(&mut before, &ground), (&mut after, &again)] {
+            p.data[H * 6 / 10 * W * 3..].copy_from_slice(&g.data[H * 6 / 10 * W * 3..]);
+        }
+        let m = Reference::new(Guide::new(&before)).line_up(&Guide::new(&after), None);
+        assert!(m.still, "{} {}", m.agree, m.alike);
+        assert_eq!(m.transform, Homography::identity());
+        assert_ne!(m.verdict, Verdict::No);
+        // Nothing moved at all, or by less than can be seen.
+        let m = reference(&s).line_up(&Guide::new(&again), None);
+        assert!(m.still && m.verdict == Verdict::Good);
+        // A small movement of the camera is still found.
+        let small = Homography::similarity(1.0, 0.0008, 0.4, -0.3);
+        let m = reference(&s).line_up(&Guide::new(&photo(&s, &small, 0.0, 3.0, 16)), None);
+        assert!(!m.still && worst(&m.transform, &small) < 0.3, "{} off by {}", m.still, worst(&m.transform, &small));
+    }
+
+    #[test]
+    fn shake_is_noticed_and_exposure_is_not_shake() {
+        let s = scene(10);
+        let first = photo(&s, &Homography::identity(), 0.0, 1.0, 17);
+        let r = Reference::new(Guide::new(&first));
+        let d = Detail::new(&r, &first);
+        let share = |p: &Rgb<u8>| d.compare(p, &r.line_up(&Guide::new(p), None)).unwrap();
+        assert!(share(&photo(&s, &Homography::identity(), 0.0, 1.0, 18)) > 0.9);
+        assert!(share(&photo(&s, &Homography::identity(), -1.5, 1.0, 19)) > 0.75);
+        // The camera moved 8 pixels sideways while the shutter was open.
+        let mut sum = vec![0u32; W * H * 3];
+        for k in 0..9 {
+            let p = photo(&s, &Homography::similarity(1.0, 0.0, k as f64 - 4.0, 0.0), 0.0, 1.0, 20 + k);
+            sum.iter_mut().zip(&p.data).for_each(|(a, &v)| *a += v as u32);
+        }
+        let shaken = Rgb { width: W, height: H, data: sum.iter().map(|v| (v / 9) as u8).collect() };
+assert!(share(&shaken) < BLURRED, "{}", share(&shaken));
+    }
+
+    #[test]
+    fn a_guide_is_the_same_made_again_from_its_grey() {
+        let p = photo(&scene(11), &Homography::identity(), 0.0, 3.0, 30);
+        let a = Guide::new(&p);
+        assert_eq!((a.grey().width, a.grey().height), Guide::grey_size(W, H));
+        let b = Guide::from_grey(W, H, a.grey().clone());
+        assert!(a.levels == b.levels && a.soft == b.soft && a.usable == b.usable);
     }
 
     #[test]

@@ -1,12 +1,13 @@
 //! Timestack's engine: decoding, alignment, blending and stacking.
 //!
-//! It has no platform code. The Android app calls it through the `timestack-jni` crate, and desktop
-//! tools can use it directly. [`stack`] makes star trails, comet trails, means, darkest values and
-//! scenes without their passers-by, [`output`] saves them and [`video`] turns the stack into video
-//! frames as it grows; `cargo run --release --example stack` runs them on a desktop. [`register`] lines up
-//! handheld photos and tells which cannot be (`--example lineup`). For nightscapes (v2), [`develop`] turns raw files into linear RGB,
-//! [`stars`] finds stars, [`align`] matches them between frames, [`nightscape`] stacks the sky and
-//! the ground in strips and [`color`] makes the result sRGB; `--example nightscape` runs them. The
+//! It has no platform code. The Android app calls it through the `timestack-jni` crate, the web app through
+//! `timestack-web`, and the desktop app through the program `timestack-engine`. [`stack`] makes star
+//! trails, comet trails, means, darkest values, scenes without their passers-by and HDR pictures (the
+//! private module `fusion`), [`output`] saves them and [`video`] turns the stack into video frames as it
+//! grows; `cargo run --release --example stack` runs them on a desktop. [`register`] lines up handheld
+//! photos and tells which cannot be (`--example lineup`). For nightscapes (v2), [`develop`] turns raw files
+//! into linear RGB, [`stars`] finds stars, [`align`] matches them between frames, [`nightscape`] stacks the
+//! sky and the ground in strips and [`color`] makes the result sRGB; `--example nightscape` runs them. The
 //! [`bench`] module holds the timings the step 0 test app runs on a phone (`--example bench`).
 //!
 //! Raw files, and what needs them ([`develop`], [`nightscape`] and [`bench`]), are behind the feature
@@ -22,6 +23,7 @@ pub mod decode;
 pub mod develop;
 mod framefile;
 mod framestore;
+mod fusion;
 pub mod geometry;
 pub mod image;
 pub mod integrate;

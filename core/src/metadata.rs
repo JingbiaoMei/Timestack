@@ -1,5 +1,6 @@
 //! What a JPEG says about itself besides its pixels: its colour profile, and the photo's details
-//! (EXIF), to carry over from the first photo of a stack to the result.
+//! (EXIF), to carry over from the first photo of a stack to the result; its exposure, to find the photos
+//! that belong together ([`exposure_sets`]); and the JPEG a camera puts inside a raw file ([`raw_jpeg`]).
 
 use crate::profile::adobe_rgb;
 
@@ -52,10 +53,7 @@ pub fn photo_profile(jpeg: &[u8]) -> Option<Vec<u8>> {
 }
 
 fn marked_adobe_rgb(jpeg: &[u8]) -> bool {
-    Exif::of(jpeg).is_some_and(|exif| {
-        let photo = exif.sub(&exif.main(), 0x8769);
-        exif.sub(&photo, 0xA005).iter().any(|e| e.tag == 1 && e.value.starts_with(b"R03"))
-    })
+    Exif::of(jpeg).is_some_and(|exif| exif.adobe_rgb())
 }
 
 /// An EXIF block: a small TIFF file in either byte order.
@@ -74,7 +72,11 @@ struct Entry<'a> {
 
 impl<'a> Exif<'a> {
     fn of(jpeg: &'a [u8]) -> Option<Exif<'a>> {
-        let data = segments(jpeg).filter(|&(marker, _)| marker == 0xE1).find_map(|(_, p)| p.strip_prefix(b"Exif\0\0"))?;
+        Exif::block(segments(jpeg).filter(|&(marker, _)| marker == 0xE1).find_map(|(_, p)| p.strip_prefix(b"Exif\0\0"))?)
+    }
+
+    /// A block itself, or a raw file built like one (most are).
+    fn block(data: &'a [u8]) -> Option<Exif<'a>> {
         let big = match data.get(..4)? {
             b"MM\0\x2a" => true,
             b"II\x2a\0" => false,
@@ -129,24 +131,190 @@ impl<'a> Exif<'a> {
     fn main(&self) -> Vec<Entry<'a>> {
         self.u32(4).map(|at| self.directory(at as usize)).unwrap_or_default()
     }
+
+    /// Whether the photo is marked as being in Adobe RGB.
+    fn adobe_rgb(&self) -> bool {
+        let photo = self.sub(&self.main(), 0x8769);
+        self.sub(&photo, 0xA005).iter().any(|e| e.tag == 1 && e.value.starts_with(b"R03"))
+    }
+
+    fn orientation(&self) -> u16 {
+        let turned = self.number(&self.main(), 0x0112).map(|v| v as u16);
+        turned.filter(|o| (1..=8).contains(o)).unwrap_or(1)
+    }
+
+    /// The first value of entry `tag`: a whole number, or a fraction.
+    fn number(&self, entries: &[Entry], tag: u16) -> Option<f64> {
+        let e = entries.iter().find(|e| e.tag == tag && e.count >= 1)?;
+        let long = |at: usize| {
+            let b: [u8; 4] = e.value.get(at..at + 4)?.try_into().ok()?;
+            Some(if self.big { u32::from_be_bytes(b) } else { u32::from_le_bytes(b) } as f64)
+        };
+        match e.kind {
+            3 => {
+                let b: [u8; 2] = e.value.get(..2)?.try_into().ok()?;
+                Some(if self.big { u16::from_be_bytes(b) } else { u16::from_le_bytes(b) } as f64)
+            }
+            4 => long(0),
+            5 => long(4).filter(|&d| d > 0.0).and_then(|d| Some(long(0)? / d)),
+            _ => None,
+        }
+    }
+
+    fn text(entries: &[Entry<'a>], tag: u16) -> Option<&'a str> {
+        let e = entries.iter().find(|e| e.tag == tag && e.kind == 2)?;
+        std::str::from_utf8(e.value).ok().map(|s| s.trim_end_matches(['\0', ' ']))
+    }
+
+    fn shot(&self) -> Shot {
+        let photo = self.sub(&self.main(), 0x8769);
+        let seconds = self.number(&photo, 0x829A).filter(|&t| t > 0.0);
+        // A lens without electronics has no aperture to tell: then it is the same for the whole set.
+        let aperture = self.number(&photo, 0x829D).filter(|&n| n > 0.0).unwrap_or(1.0);
+        let iso = self.number(&photo, 0x8827).filter(|&i| i > 0.0).unwrap_or(100.0);
+        let part = Self::text(&photo, 0x9291).and_then(|s| format!("0.{s}").parse::<f64>().ok()).unwrap_or(0.0);
+        Shot {
+            exposure: seconds.map(|t| (t * iso / 100.0 / (aperture * aperture)).log2()),
+            seconds: seconds.unwrap_or(0.0),
+            taken: Self::text(&photo, 0x9003).and_then(seconds_of).map(|t| t + part),
+            focal: self.number(&photo, 0x920A).unwrap_or(0.0),
+            orientation: self.orientation(),
+        }
+    }
+}
+
+/// "2026:11:12 05:11:49" as seconds from a fixed day.
+fn seconds_of(date: &str) -> Option<f64> {
+    let n: Vec<i64> = date.split([':', ' ']).map(|p| p.parse().ok()).collect::<Option<_>>()?;
+    let [y, m, d, h, min, s] = n[..] else { return None };
+    // Days by the civil calendar, counting years from March.
+    let (y, m) = if m > 2 { (y, m - 3) } else { (y - 1, m + 9) };
+    let days = 365 * y + y.div_euclid(4) - y.div_euclid(100) + y.div_euclid(400) + (153 * m + 2) / 5 + d;
+    Some((days * 86400 + h * 3600 + min * 60 + s) as f64)
+}
+
+/// How a photo was taken, as far as it says.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Shot {
+    /// How much light the photo let in, in stops: time, aperture and ISO together.
+    pub exposure: Option<f64>,
+    /// The exposure time.
+    pub seconds: f64,
+    /// When it was taken, in seconds from some day.
+    pub taken: Option<f64>,
+    /// The focal length (mm), 0 if unknown.
+    pub focal: f64,
+    pub orientation: u16,
+}
+
+/// How a photo was taken: a JPEG, or a raw file built like a TIFF. The first 256 KB of the file are enough.
+pub fn shot(photo: &[u8]) -> Shot {
+    Exif::of(photo).or_else(|| Exif::block(photo)).map(|e| e.shot()).unwrap_or(Shot { orientation: 1, ..Shot::default() })
+}
+
+/// How much light a JPEG's exposure let in, in stops, if it says.
+pub fn exposure(jpeg: &[u8]) -> Option<f64> {
+    shot(jpeg).exposure
+}
+
+/// The sets of different exposures among photos in the order they were taken, as cameras shoot them for
+/// HDR: each a range of `shots`. A set ends where an exposure comes again, the zoom or the way the camera
+/// is held changes, or some seconds pass. Photos that are in no set are left out.
+pub fn exposure_sets(shots: &[Shot]) -> Vec<std::ops::Range<usize>> {
+    /// Between the end of one photo and the start of the next.
+    const PAUSE: f64 = 6.0;
+    /// Exposures nearer than this are the same: cameras set them in thirds of a stop.
+    const SAME: f64 = 0.17;
+    /// A set reaches over this many stops at least.
+    const REACH: f64 = 0.9;
+    let mut sets = Vec::new();
+    let mut start = 0;
+    for i in 1..=shots.len() {
+        let goes_on = shots.get(i).is_some_and(|s| {
+            let last = shots[i - 1];
+            let new = s.exposure.is_some_and(|e| shots[start..i].iter().all(|o| o.exposure.is_some_and(|o| (o - e).abs() > SAME)));
+            let soon = match (last.taken, s.taken) {
+                (Some(a), Some(b)) => (0.0..=PAUSE + last.seconds).contains(&(b - a)),
+                _ => true,
+            };
+            new && soon && s.orientation == last.orientation && (s.focal - last.focal).abs() < 0.1
+        });
+        if !goes_on {
+            let all: Vec<f64> = shots[start..i].iter().filter_map(|s| s.exposure).collect();
+            let reach = all.iter().copied().fold(f64::MIN, f64::max) - all.iter().copied().fold(f64::MAX, f64::min);
+            if all.len() >= 2 && reach >= REACH {
+                sets.push(start..i);
+            }
+            start = i;
+        }
+    }
+    sets
+}
+
+/// The largest JPEG inside a raw file, as the camera made it, with the raw file's details added so that it
+/// can be used like any photo. `None` if the file is not one of the many raw formats built like a TIFF
+/// (such as ARW, NEF, CR2, DNG and PEF), or has no JPEG inside.
+pub fn raw_jpeg(file: &[u8]) -> Option<Vec<u8>> {
+    let raw = Exif::block(file)?;
+    // Every directory: a chain of main ones, each with others below it.
+    let mut found: Option<&[u8]> = None;
+    let mut waiting: Vec<usize> = vec![raw.u32(4)? as usize];
+    let mut seen = Vec::new();
+    while let Some(at) = waiting.pop() {
+        if at == 0 || seen.contains(&at) || seen.len() > 40 {
+            continue;
+        }
+        seen.push(at);
+        let entries = raw.directory(at);
+        // The chain goes on after the last entry.
+        waiting.extend(raw.u16(at).and_then(|n| raw.u32(at + 2 + n as usize * 12)).map(|v| v as usize));
+        for e in entries.iter().filter(|e| e.tag == 0x014A && e.kind != 3) {
+            waiting.extend(e.value.chunks_exact(4).map(|b| {
+                let b = [b[0], b[1], b[2], b[3]];
+                (if raw.big { u32::from_be_bytes(b) } else { u32::from_le_bytes(b) }) as usize
+            }));
+        }
+        for (offset, length) in [(0x0201, 0x0202), (0x0111, 0x0117)] {
+            let part = |o: f64, l: f64| file.get(o as usize..(o + l) as usize);
+            if let (Some(o), Some(l)) = (raw.number(&entries, offset), raw.number(&entries, length))
+                && let Some(jpeg) = part(o, l).filter(|j| j.starts_with(&[0xFF, 0xD8, 0xFF]) && found.is_none_or(|f| f.len() < j.len()))
+                // Raw pixels may be compressed as JPEGs too, of a kind that is no picture.
+                && baseline(jpeg)
+            {
+                found = Some(jpeg);
+            }
+        }
+    }
+    let jpeg = found?;
+    let mut out = vec![0xFF, 0xD8];
+    let mut segment = |marker: u8, payload: &[u8]| {
+        out.extend_from_slice(&[0xFF, marker]);
+        out.extend_from_slice(&(payload.len() as u16 + 2).to_be_bytes());
+        out.extend_from_slice(payload);
+    };
+    segment(0xE1, &[b"Exif\0\0", details(Some(&raw), &[]).as_slice()].concat());
+    if icc_profile(jpeg).is_none() && raw.adobe_rgb() {
+        segment(0xE2, &[b"ICC_PROFILE\0\x01\x01", adobe_rgb().as_slice()].concat());
+    }
+    out.extend_from_slice(&jpeg[2..]);
+    Some(out)
+}
+
+/// Whether a JPEG is of the common kinds, baseline or progressive, with three colours.
+fn baseline(jpeg: &[u8]) -> bool {
+    segments(jpeg).find(|(m, _)| (0xC0..=0xCF).contains(m) && ![0xC4, 0xC8, 0xCC].contains(m)).is_some_and(|(m, p)| m <= 0xC2 && p.first() == Some(&8) && p.get(5) == Some(&3))
 }
 
 /// How the photo is turned: the EXIF orientation, 1 (upright) to 8. 1 if the JPEG does not say.
 pub fn orientation(jpeg: &[u8]) -> u16 {
-    let Some(exif) = Exif::of(jpeg) else { return 1 };
-    let main = exif.main();
-    let turned = main.iter().find(|e| e.tag == 0x0112 && e.kind == 3 && e.count == 1).map(|e| {
-        let b = [e.value[0], e.value[1]];
-        if exif.big { u16::from_be_bytes(b) } else { u16::from_le_bytes(b) }
-    });
-    turned.filter(|o| (1..=8).contains(o)).unwrap_or(1)
+    Exif::of(jpeg).map_or(1, |e| e.orientation())
 }
 
 /// Camera and lens makers and models.
 const MAIN_TAGS: [u16; 2] = [0x010F, 0x0110];
-/// Exposure time, aperture, ISO, when it was taken and that time's zone, focal length, colour space,
-/// focal length in 35 mm terms, lens maker and model.
-const PHOTO_TAGS: [u16; 10] = [0x829A, 0x829D, 0x8827, 0x9003, 0x9011, 0x920A, 0xA001, 0xA405, 0xA433, 0xA434];
+/// Exposure time, aperture, ISO, when it was taken, that time's zone and part of a second, focal length,
+/// colour space, focal length in 35 mm terms, lens maker and model.
+const PHOTO_TAGS: [u16; 11] = [0x829A, 0x829D, 0x8827, 0x9003, 0x9011, 0x9291, 0x920A, 0xA001, 0xA405, 0xA433, 0xA434];
 /// Version, latitude, longitude and altitude, with their references.
 const GPS_TAGS: [u16; 7] = [0, 1, 2, 3, 4, 5, 6];
 
@@ -154,8 +322,12 @@ const GPS_TAGS: [u16; 7] = [0, 1, 2, 3, 4, 5, 6];
 /// lens, settings, time, place and orientation, with `description` and `software` (ASCII). Nothing else
 /// is carried over, such as the thumbnail, which no longer fits, or the maker's own notes.
 pub fn stack_exif(jpeg: &[u8], description: &str, software: &str) -> Vec<u8> {
-    let source = Exif::of(jpeg);
-    let big = source.as_ref().is_some_and(|s| s.big);
+    details(Exif::of(jpeg).as_ref(), &[(0x010E, description), (0x0131, software)])
+}
+
+/// An EXIF block with what is carried over from `source`, and these `texts` in its main directory.
+fn details(source: Option<&Exif>, texts: &[(u16, &str)]) -> Vec<u8> {
+    let big = source.is_some_and(|s| s.big);
     let short = |v: u16| if big { v.to_be_bytes() } else { v.to_le_bytes() };
     let long = |v: u32| if big { v.to_be_bytes() } else { v.to_le_bytes() };
     let text = |tag: u16, s: &str| {
@@ -167,15 +339,14 @@ pub fn stack_exif(jpeg: &[u8], description: &str, software: &str) -> Vec<u8> {
         entries.iter().filter(|e| tags.contains(&e.tag)).map(|e| (e.tag, e.kind, e.count, e.value.to_vec())).collect()
     };
     let (mut main, mut photo, mut gps) = (Vec::new(), Vec::new(), Vec::new());
-    if let Some(s) = &source {
+    if let Some(s) = source {
         let entries = s.main();
         photo = pick(s.sub(&entries, 0x8769), &PHOTO_TAGS);
         gps = pick(s.sub(&entries, 0x8825), &GPS_TAGS);
         main = pick(entries, &MAIN_TAGS);
     }
-    main.push(text(0x010E, description));
-    main.push(text(0x0131, software));
-    main.push((0x0112, 3, 1, short(orientation(jpeg)).to_vec()));
+    main.extend(texts.iter().map(|&(tag, s)| text(tag, s)));
+    main.push((0x0112, 3, 1, short(source.map_or(1, |s| s.orientation())).to_vec()));
     photo.push((0x9000, 7, 4, b"0232".to_vec()));
     // The directories' places are filled in below.
     main.push((0x8769, 4, 1, vec![0; 4]));
@@ -370,5 +541,59 @@ mod tests {
             let _ = stack_exif(&with_exif(&wild), "x", "y");
             wild[i] = was;
         }
+    }
+
+    #[test]
+    fn exposures_are_read() {
+        let s = shot(&with_exif(&stack_exif(&with_exif(&photo_block(true)), "", "")));
+        assert_eq!(s, shot(&with_exif(&photo_block(true))));
+        assert!(s.exposure.is_some(), "{s:?}");
+        assert_eq!(shot(b"not a photo"), Shot { orientation: 1, ..Shot::default() });
+        assert_eq!(seconds_of("2024:03:01 00:00:00").unwrap() - seconds_of("2024:02:28 23:59:58").unwrap(), 86402.0);
+        assert_eq!(seconds_of("2027:01:01 00:00:00").unwrap() - seconds_of("2026:12:31 00:00:00").unwrap(), 86400.0);
+        assert_eq!(seconds_of("soon"), None);
+    }
+
+    #[test]
+    fn sets_of_exposures_are_found() {
+        let shot = |taken: f64, stops: f64| Shot { exposure: Some(stops), seconds: 0.5, taken: Some(taken), focal: 16.0, orientation: 1 };
+        // Two photos alike, a set of three, straight on to another of five, then a pause and a set of two.
+        let mut shots = vec![shot(0.0, 1.0), shot(1.0, 1.0)];
+        shots.extend([(20.0, 0.0), (20.4, -2.0), (21.0, 2.0)].map(|(t, e)| shot(t, e)));
+        shots.extend([(22.0, 0.0), (22.5, -0.7), (23.0, 0.7), (23.5, -1.3), (24.0, 1.3)].map(|(t, e)| shot(t, e)));
+        shots.extend([(60.0, 3.0), (61.0, 5.0)].map(|(t, e)| shot(t, e)));
+        assert_eq!(exposure_sets(&shots), [2..5, 5..10, 10..12]);
+        // Another zoom, or the camera turned, is another view: here the set of five falls apart into two
+        // too much alike, one alone, and two that make a set.
+        shots[4].focal = 24.0;
+        shots[7].orientation = 8;
+        assert_eq!(exposure_sets(&shots), [2..4, 8..10, 10..12]);
+        // Without times, the exposures alone tell; without exposures there are no sets.
+        let bare = |e: Option<f64>| Shot { exposure: e, orientation: 1, ..Shot::default() };
+        assert_eq!(exposure_sets(&[0.0, 2.0, -2.0, 0.0, 2.0, -2.0].map(|e| bare(Some(e)))), [0..3, 3..6]);
+        assert!(exposure_sets(&[bare(None), bare(None)]).is_empty() && exposure_sets(&[]).is_empty());
+        // A third of a stop between photos is the light changing, not a set.
+        assert!(exposure_sets(&[0.0, 0.33].map(|e| bare(Some(e)))).is_empty());
+    }
+
+    #[test]
+    fn the_jpeg_in_a_raw_file() {
+        let picture = |w: usize, level: u8| crate::output::encode_jpeg(&crate::image::Rgb { width: w, height: 32, data: vec![level; w * 32 * 3] }, 90, None, None).unwrap();
+        let (small, large) = (picture(32, 50), picture(256, 180));
+        let s = |v: u16| v.to_le_bytes().to_vec();
+        let l = |v: u32| v.to_le_bytes().to_vec();
+        let entry = |t: u16, k: u16, v: Vec<u8>| [s(t), s(k), l(1), v].concat();
+        // The main directory (turned, with a small JPEG, and one below it), then one with a large JPEG.
+        let main_size = 2 + 4 * 12 + 4;
+        let (below, first) = (8 + main_size as u32, 8 + main_size as u32 + 2 + 2 * 12 + 4);
+        let main = [s(4), entry(0x0112, 3, [s(8), s(0)].concat()), entry(0x014A, 4, l(below)), entry(0x0201, 4, l(first)), entry(0x0202, 4, l(small.len() as u32)), l(0)].concat();
+        let sub = [s(2), entry(0x0111, 4, l(first + small.len() as u32)), entry(0x0117, 4, l(large.len() as u32)), l(0)].concat();
+        let raw = [b"II\x2a\0".to_vec(), l(8), main, sub, small, large].concat();
+        let jpeg = raw_jpeg(&raw).unwrap();
+        let image = crate::decode::decode_jpeg(&jpeg).unwrap();
+        assert_eq!((image.width, image.height), (256, 32));
+        assert_eq!(orientation(&jpeg), 8);
+        assert_eq!(raw_jpeg(&raw[..100]), None);
+        assert_eq!(raw_jpeg(&jpeg), None);
     }
 }

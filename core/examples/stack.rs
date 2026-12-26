@@ -1,7 +1,7 @@
 //! Stacks JPEGs on a desktop, the same way the app does on a phone.
 //!
-//!     cargo run --release --example stack -- [--mode lighten|comet|mean|latest|darken|median]
-//!         [--length FRAMES] [--out FILE.jpg|FILE.tif] [--quality 1-100] [--preview FILE.jpg]
+//!     cargo run --release --example stack -- [--mode lighten|comet|mean|latest|darken|median|hdr]
+//!         [--line-up] [--length FRAMES] [--out FILE.jpg|FILE.tif] [--quality 1-100] [--preview FILE.jpg]
 //!         [--video FILE.y4m] [--video-size 4k|hd] [--fps N] [--plain] [--decode-mb MB]
 //!         [--frame-dir DIR] FILE ...
 //!
@@ -9,7 +9,8 @@
 //! more lets more cores decode at once. `median` (removing passers-by) keeps the decoded photos in
 //! `--frame-dir` (the system's temporary folder unless set) and is finished at the end.
 //!
-//! Files are stacked in the order given. Prints a JSON report with timings to stdout.
+//! `--line-up` is for photos taken by hand (mean, median and hdr). Files are stacked in the order given,
+//! but for `hdr`, where the exposure in the middle goes first. Prints a JSON report with timings to stdout.
 //!
 //! `--video` also writes the stack growing, one frame per photo, as uncompressed YUV4MPEG (the frames
 //! the app gives the phone's video encoder); with `--plain`, the photos as they are instead (a plain
@@ -22,7 +23,8 @@ use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 use timestack_core::output::{write_jpeg, write_tiff16};
-use timestack_core::stack::{Mode, Stacker};
+use timestack_core::metadata::exposure;
+use timestack_core::stack::{Mode, Stacker, middle_exposure};
 use timestack_core::video::{FrameMaker, Levels, Yuv420, video_size};
 use serde_json::json;
 
@@ -36,6 +38,7 @@ fn main() {
     let mut short_side = 2160;
     let mut fps = 30;
     let mut plain = false;
+    let mut line_up = false;
     let mut decode_mb: Option<usize> = None;
     let mut frame_dir: Option<PathBuf> = None;
     let mut files = Vec::new();
@@ -58,11 +61,12 @@ fn main() {
             }
             "--fps" => fps = value("--fps").parse().expect("--fps N"),
             "--plain" => plain = true,
+            "--line-up" => line_up = true,
             "--decode-mb" => decode_mb = Some(value("--decode-mb").parse().expect("--decode-mb MB")),
             "--frame-dir" => frame_dir = Some(value("--frame-dir").into()),
             "-h" | "--help" => {
                 eprintln!(
-                    "usage: stack [--mode lighten|comet|mean|latest|darken|median] [--length FRAMES] [--out FILE.jpg|.tif] [--quality Q] [--preview FILE.jpg] [--video FILE.y4m] [--video-size 4k|hd] [--fps N] [--plain] [--decode-mb MB] [--frame-dir DIR] FILE ..."
+                    "usage: stack [--mode lighten|comet|mean|latest|darken|median|hdr] [--line-up] [--length FRAMES] [--out FILE.jpg|.tif] [--quality Q] [--preview FILE.jpg] [--video FILE.y4m] [--video-size 4k|hd] [--fps N] [--plain] [--decode-mb MB] [--frame-dir DIR] FILE ..."
                 );
                 return;
             }
@@ -78,7 +82,12 @@ fn main() {
         std::process::exit(2);
     });
 
+    if mode == Mode::Hdr {
+        let exposures: Vec<_> = files.iter().map(|f| std::fs::read(f).ok().and_then(|bytes| exposure(&bytes))).collect();
+        files[..=middle_exposure(&exposures)].rotate_right(1);
+    }
     let mut stacker = Stacker::new(mode);
+    stacker.set_line_up(line_up);
     if let Some(mb) = decode_mb {
         stacker.set_decode_memory(mb << 20);
     }
@@ -165,6 +174,8 @@ fn main() {
         "frames": stacker.frames(),
         "size": stacker.size().map(|(w, h)| format!("{w}x{h}")),
         "skipped": skipped,
+        "moved_px": stacker.fitted().iter().map(|f| round(f.moved as f64)).collect::<Vec<_>>(),
+        "blurred": stacker.blurred().len(),
         "stack_s": round(stack_s),
         "of_which_reading_s": round(read_s),
         "frames_per_s": round(stacker.frames() as f64 / stack_s),

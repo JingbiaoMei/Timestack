@@ -1088,7 +1088,7 @@ dependencies = [
 
 [[package]]
 name = "timestack-core"
-version = "1.0.2"
+version = "1.1.0"
 dependencies = [
  "flate2",
  "jpeg-encoder",
@@ -1102,8 +1102,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "timestack-engine"
+version = "1.1.0"
+dependencies = [
+ "serde_json",
+ "timestack-core",
+]
+
+[[package]]
 name = "timestack-jni"
-version = "1.0.2"
+version = "1.1.0"
 dependencies = [
  "jni-sys",
  "rayon",
@@ -1113,7 +1121,7 @@ dependencies = [
 
 [[package]]
 name = "timestack-web"
-version = "1.0.2"
+version = "1.1.0"
 dependencies = [
  "timestack-core",
 ]

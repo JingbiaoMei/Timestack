@@ -1,5 +1,7 @@
 //! Stacking a sequence of same-size frames: star trails (lighten), comet trails, a mean, the darkest
-//! values, and a scene without the people passing through it.
+//! values, a scene without the people passing through it, and one picture from several exposures.
+//!
+//! Photos taken by hand can be lined up on the first one as they are added ([`Stacker::set_line_up`]).
 //!
 //! Frames are added in shooting order. JPEGs are decoded on every core at once ([`Stacker::add_jpegs`])
 //! and added one by one as they are ready, in order, because comet trails depend on the order. A stack
@@ -22,9 +24,13 @@ use serde_json::{Value, json};
 use crate::blend;
 use crate::decode::decode_jpeg;
 use crate::framestore::{self, FrameStore};
-use crate::image::Rgb;
+use crate::fusion::Fusion;
+use crate::geometry::Homography;
+use crate::image::{Plane, Rgb};
 use crate::metadata::photo_profile;
+use crate::register::{BLURRED, DIFFERENT, Detail, Guide, Match, Reference, Verdict};
 use crate::video::Levels;
+use crate::warp::warp_cubic;
 
 pub use crate::integrate::{MAX_FRAMES, Noise};
 
@@ -36,7 +42,25 @@ pub fn compare_strip(data: &[u8], frames: usize, noise: &Noise) -> Result<Vec<u1
     Ok(framestore::compare(&data.chunks_exact(data.len() / frames).collect::<Vec<_>>(), noise))
 }
 
+/// Why a photo was left out: it could not be lined up with the first one.
+pub const DOES_NOT_FIT: &str = "it does not fit the first photo: it shows something else, or the camera moved too far";
+
+/// The photo to line the others up on, given each one's exposure
+/// ([`exposure`](crate::metadata::exposure)): the one in the middle (the brighter of two, because what it
+/// blows out is easier to take from the others than what it leaves black), or the first if any does not say.
+pub fn middle_exposure(exposures: &[Option<f64>]) -> usize {
+    let Some(known) = exposures.iter().copied().collect::<Option<Vec<f64>>>() else { return 0 };
+    let mut order: Vec<usize> = (0..known.len()).collect();
+    order.sort_by(|&a, &b| known[a].total_cmp(&known[b]));
+    order.get(known.len() / 2).copied().unwrap_or(0)
+}
+
 const CHUNK: usize = 1 << 16;
+/// What lining up takes for each waiting frame, beside the frame.
+const GUIDE_MEMORY: usize = 48 << 20;
+/// Where a photo does not match the first one it hardly counts: moving water and near branches then
+/// come from the first photo alone, instead of showing twice.
+const LITTLE_TRUST: f32 = 0.01;
 /// Memory for decoded frames waiting to be added, on top of the stack itself, unless the caller sets
 /// another with [`Stacker::set_decode_memory`].
 const DECODE_MEMORY: usize = 1 << 30;
@@ -62,6 +86,101 @@ pub enum Mode {
     /// The frames are kept on disk (see [`Stacker::set_frame_dir`]), at most [`MAX_FRAMES`] of them,
     /// and the stack is finished at the end ([`Stacker::finish_step`]).
     Median,
+    /// Several exposures of the same view in one picture that shows both the bright and the dark parts
+    /// well (exposure fusion). Add the photo in the middle first ([`middle_exposure`]).
+    Hdr,
+}
+
+fn to_bytes<const N: usize, T: Copy>(values: &[T], bytes: impl Fn(T) -> [u8; N]) -> Vec<u8> {
+    values.iter().flat_map(|&v| bytes(v)).collect()
+}
+
+fn from_bytes<const N: usize, T>(bytes: &[u8], value: impl Fn([u8; N]) -> T) -> Vec<T> {
+    bytes.as_chunks::<N>().0.iter().map(|&b| value(b)).collect()
+}
+
+impl Aligner {
+    /// For photos to be lined up on `photo`; `hdr` to tell blurred ones too.
+    fn new(photo: &Rgb<u8>, guide: Option<Guide>, hdr: bool) -> Aligner {
+        let reference = Reference::new(guide.unwrap_or_else(|| Guide::new(photo)));
+        let detail = hdr.then(|| Detail::new(&reference, photo));
+        Aligner { reference, detail, near: None }
+    }
+
+    /// Lines up a photo, with its guide if that has been made already.
+    pub fn line_up(&mut self, photo: &Rgb<u8>, guide: Option<Guide>) -> Result<Lined, String> {
+        if !self.reference.sees_enough() {
+            return Ok(Lined { frame: None, inside: None, trust: None, fitted: Fitted::default() });
+        }
+        let fit = self.reference.line_up(&guide.unwrap_or_else(|| Guide::new(photo)), self.near.as_ref());
+        if fit.verdict == Verdict::No {
+            return Err(DOES_NOT_FIT.into());
+        }
+        let (mut frame, mut inside) = (None, None);
+        if !fit.still {
+            let mut out = Rgb::new(photo.width, photo.height);
+            inside = Some(warp_cubic(photo, &fit.transform, &mut out));
+            frame = Some(out);
+        }
+        let detail = self.detail.as_ref().and_then(|d| d.compare(frame.as_ref().unwrap_or(photo), &fit));
+        let trust = self.detail.is_some().then(|| trust(&fit, detail.unwrap_or(1.0)));
+        self.near = Some(fit.transform);
+        let fitted = Fitted { moved: fit.movement(photo.width, photo.height) as f32, alike: fit.alike, detail };
+        Ok(Lined { frame, inside, trust, fitted })
+    }
+
+    /// Everything it needs to line up photos somewhere else, or later.
+    pub fn to_bytes(&self) -> Vec<u8> {
+        let guide = self.reference.guide();
+        let detail = self.detail.as_ref().map(Detail::values);
+        let sizes = [guide.width as u32, guide.height as u32, detail.is_some() as u32];
+        [to_bytes(&sizes, u32::to_le_bytes), to_bytes(&guide.grey().data, u16::to_le_bytes), to_bytes(&detail.unwrap_or_default().concat(), f32::to_le_bytes)].concat()
+    }
+
+    pub fn from_bytes(bytes: &[u8]) -> Result<Aligner, String> {
+        let broken = || "what photos are lined up on is damaged".to_string();
+        let (sizes, rest) = bytes.split_at_checked(12).ok_or_else(broken)?;
+        let sizes = from_bytes(sizes, u32::from_le_bytes);
+        let (width, height) = (sizes[0] as usize, sizes[1] as usize);
+        if width == 0 || height == 0 || width.max(height) > 1 << 16 {
+            return Err(broken());
+        }
+        let (w, h) = Guide::grey_size(width, height);
+        let (grey, detail) = rest.split_at_checked(w * h * 2).ok_or_else(broken)?;
+        let grey = Plane { width: w, height: h, data: from_bytes(grey, u16::from_le_bytes) };
+        let detail = (sizes[2] != 0).then(|| Detail::from_values(&from_bytes(detail, f32::from_le_bytes)));
+        Ok(Aligner { reference: Reference::new(Guide::from_grey(width, height, grey)), detail, near: None })
+    }
+}
+
+impl Lined {
+    /// All but the frame, to hand it to another worker beside the frame's pixels.
+    pub fn to_bytes(&self) -> Vec<u8> {
+        let Fitted { moved, alike, detail } = self.fitted;
+        let (w, h, trust) = self.trust.as_ref().map_or((0, 0, &[][..]), |t| (t.width, t.height, &t.data));
+        let mut out = to_bytes(&[moved, alike, detail.unwrap_or(f32::NAN), w as f32, h as f32], f32::to_le_bytes);
+        out.extend(to_bytes(trust, f32::to_le_bytes));
+        out.extend(self.inside.iter().flatten().map(|&i| i as u8));
+        out
+    }
+
+    /// `frame` is where it was moved to, or the photo as it is.
+    pub fn from_bytes(frame: Rgb<u8>, bytes: &[u8]) -> Result<Lined, String> {
+        let broken = || "a lined-up photo is damaged".to_string();
+        let (numbers, rest) = bytes.split_at_checked(20).ok_or_else(broken)?;
+        let numbers = from_bytes(numbers, f32::from_le_bytes);
+        let (w, h) = (numbers[3] as usize, numbers[4] as usize);
+        let (trust, inside) = rest.split_at_checked(w * h * 4).ok_or_else(broken)?;
+        if !inside.is_empty() && inside.len() != frame.width * frame.height {
+            return Err(broken());
+        }
+        Ok(Lined {
+            inside: (!inside.is_empty()).then(|| inside.iter().map(|&i| i != 0).collect()),
+            trust: (w * h > 0).then(|| Plane { width: w, height: h, data: from_bytes(trust, f32::from_le_bytes) }),
+            fitted: Fitted { moved: numbers[0], alike: numbers[1], detail: Some(numbers[2]).filter(|d| !d.is_nan()) },
+            frame: Some(frame),
+        })
+    }
 }
 
 impl Mode {
@@ -73,7 +192,14 @@ impl Mode {
             Mode::Latest => "latest",
             Mode::Darken => "darken",
             Mode::Median => "median",
+            Mode::Hdr => "hdr",
         }
+    }
+
+    /// Whether photos can be lined up for this kind of stack. The others show how things moved from
+    /// photo to photo, so they are for a camera that stood still.
+    pub fn can_line_up(self) -> bool {
+        matches!(self, Mode::Mean | Mode::Median | Mode::Hdr)
     }
 
     /// The mode called `name`; `length` is only used for comet trails.
@@ -86,6 +212,7 @@ impl Mode {
             "latest" => Ok(Mode::Latest),
             "darken" => Ok(Mode::Darken),
             "median" => Ok(Mode::Median),
+            "hdr" => Ok(Mode::Hdr),
             _ => Err(format!("unknown stacking mode {name:?}")),
         }
     }
@@ -102,6 +229,40 @@ enum Acc {
     Sum(Vec<u32>),
     /// Median: every frame, on disk.
     Frames(Box<FrameStore>),
+    /// HDR: the exposures merged so far.
+    Merged(Box<Fusion>),
+}
+
+/// Lines photos up on the first one of a stack. A stacker has one of its own; other workers can do this
+/// part of its work with a copy ([`Stacker::aligner`], [`Stacker::add_lined`]).
+pub struct Aligner {
+    reference: Reference,
+    /// HDR: what tells a blurred photo.
+    detail: Option<Detail>,
+    /// The last photo's transform: the next one's is probably near it.
+    near: Option<Homography>,
+}
+
+/// A frame lined up on the first one.
+pub struct Lined {
+    /// The frame, moved into place; `None` to use it as it is.
+    pub frame: Option<Rgb<u8>>,
+    /// Which pixels it reaches; `None` for all of them.
+    pub inside: Option<Vec<bool>>,
+    /// HDR: how much it is to count, place by place, in small.
+    pub trust: Option<Plane<f32>>,
+    pub fitted: Fitted,
+}
+
+/// How a frame was lined up; all 0 if there was too little to line it up on.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Fitted {
+    /// The furthest any part of it moved, in pixels.
+    pub moved: f32,
+    /// How much of the picture matches the first frame, from 0 to 1.
+    pub alike: f32,
+    /// HDR: its fine detail beside the first frame's, if that can be told.
+    pub detail: Option<f32>,
 }
 
 pub struct Stacker {
@@ -115,6 +276,11 @@ pub struct Stacker {
     decode_memory: usize,
     /// Where [`Mode::Median`] keeps its frames.
     frame_dir: Option<PathBuf>,
+    line_up: bool,
+    /// Lines up the frames, once the first is in.
+    aligner: Option<Aligner>,
+    /// One per frame, if they are lined up.
+    fitted: Vec<Fitted>,
     /// The photos' colour profile (ICC), from the first one; `None` is sRGB. [`Stacker::add_jpegs`] sets
     /// it, and checkpoints keep it. The result is in the same colours, so save it with this profile.
     pub profile: Option<Vec<u8>>,
@@ -128,13 +294,56 @@ impl Stacker {
             Mode::Comet { length } => (COMET_FADE.powf(1.0 / length.max(1.0) as f64) * 65536.0).round().min(65535.0) as u32,
             _ => 0,
         };
-        Stacker { mode, decay, width: 0, height: 0, frames: 0, acc: Acc::Empty, decode_memory: DECODE_MEMORY, frame_dir: None, profile: None, note: Value::Null }
+        Stacker {
+            mode,
+            decay,
+            width: 0,
+            height: 0,
+            frames: 0,
+            acc: Acc::Empty,
+            decode_memory: DECODE_MEMORY,
+            frame_dir: None,
+            line_up: false,
+            aligner: None,
+            fitted: Vec::new(),
+            profile: None,
+            note: Value::Null,
+        }
     }
 
     /// Sets the memory decoded frames may use while they wait to be added (1 GB unless set). More lets
     /// more cores decode at once.
     pub fn set_decode_memory(&mut self, bytes: usize) {
         self.decode_memory = bytes;
+    }
+
+    /// Sets whether to line the frames up on the first one, before adding it; for the kinds of stack that
+    /// can ([`Mode::can_line_up`]). A frame that does not fit is then refused ([`DOES_NOT_FIT`]). Frames
+    /// from a camera that stood still are used exactly as they are, and so is everything if the first
+    /// frame shows too little to line others up on.
+    pub fn set_line_up(&mut self, on: bool) {
+        self.line_up = on && self.mode.can_line_up();
+    }
+
+    pub fn line_up(&self) -> bool {
+        self.line_up
+    }
+
+    /// What lines up the frames, once the first is in, if they are.
+    pub fn aligner(&self) -> Option<&Aligner> {
+        self.aligner.as_ref()
+    }
+
+    /// How each frame was lined up, in the order they were added; the first moved by nothing. Empty if
+    /// they were not.
+    pub fn fitted(&self) -> &[Fitted] {
+        &self.fitted
+    }
+
+    /// HDR: the frames (by number, from 0) blurred by camera shake, compared with the sharpest.
+    pub fn blurred(&self) -> Vec<usize> {
+        let best = self.fitted.iter().filter_map(|f| f.detail).fold(0.0, f32::max);
+        (0..self.fitted.len()).filter(|&i| self.fitted[i].detail.is_some_and(|d| d < BLURRED * best)).collect()
     }
 
     /// Sets the folder where a stack that removes passers-by keeps its frames (the system's
@@ -167,32 +376,85 @@ impl Stacker {
         (self.frames > 0).then_some((self.width, self.height))
     }
 
-    /// Adds the next frame. A frame of a different size from the first is refused and changes nothing.
+    /// Adds the next frame. A frame of a different size from the first is refused and changes nothing, and
+    /// so is one that cannot be lined up, if frames are.
     pub fn add(&mut self, frame: &Rgb<u8>) -> Result<(), String> {
+        self.add_guided(frame, None)
+    }
+
+    /// [`Stacker::add`], with the frame's guide if it has been made already ([`Stacker::guide`]).
+    fn add_guided(&mut self, frame: &Rgb<u8>, guide: Option<Guide>) -> Result<(), String> {
         if frame.data.len() != frame.width * frame.height * 3 {
             return Err(format!("{} samples for a {}x{} RGB frame", frame.data.len(), frame.width, frame.height));
         }
         if self.frames == 0 {
-            self.width = frame.width;
-            self.height = frame.height;
-            self.acc = match self.mode {
-                Mode::Lighten | Mode::Latest | Mode::Darken => Acc::Levels(frame.data.clone()),
-                Mode::Comet { .. } => Acc::Comet(frame.data.par_iter().map(|&v| (v as u16) << 8).collect()),
-                Mode::Mean => Acc::Sum(frame.data.par_iter().map(|&v| v as u32).collect()),
-                Mode::Median => {
-                    let dir = self.frame_dir.clone().unwrap_or_else(std::env::temp_dir);
-                    Acc::Frames(Box::new(FrameStore::new(&dir, frame)?))
-                }
-            };
+            self.start(frame)?;
+            if self.line_up {
+                self.aligner = Some(Aligner::new(frame, guide, self.mode == Mode::Hdr));
+                self.fitted.push(Fitted { moved: 0.0, alike: 1.0, detail: Some(1.0) });
+            }
             self.frames = 1;
             return Ok(());
         }
-        if (frame.width, frame.height) != (self.width, self.height) {
-            return Err(format!(
-                "{}x{} is not the size of the first frame ({}x{})",
-                frame.width, frame.height, self.width, self.height
-            ));
+        self.check_size(frame)?;
+        let Some(aligner) = &mut self.aligner else {
+            self.blend(frame, None, None)?;
+            self.frames += 1;
+            return Ok(());
+        };
+        let lined = aligner.line_up(frame, guide)?;
+        self.blend_lined(lined.frame.as_ref().unwrap_or(frame), &lined)
+    }
+
+    /// Adds a frame, not the first, that a copy of this stacker's [`Aligner`] has lined up.
+    pub fn add_lined(&mut self, lined: &Lined) -> Result<(), String> {
+        let frame = lined.frame.as_ref().ok_or("no frame")?;
+        if self.aligner.is_none() {
+            return Err("this stack does not line up its photos".into());
         }
+        self.check_size(frame)?;
+        self.blend_lined(frame, lined)
+    }
+
+    fn check_size(&self, frame: &Rgb<u8>) -> Result<(), String> {
+        if (frame.width, frame.height) == (self.width, self.height) {
+            return Ok(());
+        }
+        Err(format!("{}x{} is not the size of the first frame ({}x{})", frame.width, frame.height, self.width, self.height))
+    }
+
+    fn blend_lined(&mut self, frame: &Rgb<u8>, lined: &Lined) -> Result<(), String> {
+        self.blend(frame, lined.inside.as_deref(), lined.trust.as_ref())?;
+        self.fitted.push(lined.fitted);
+        self.frames += 1;
+        Ok(())
+    }
+
+    /// Makes the stack from its first frame.
+    fn start(&mut self, frame: &Rgb<u8>) -> Result<(), String> {
+        self.width = frame.width;
+        self.height = frame.height;
+        self.acc = match self.mode {
+            Mode::Lighten | Mode::Latest | Mode::Darken => Acc::Levels(frame.data.clone()),
+            Mode::Comet { .. } => Acc::Comet(frame.data.par_iter().map(|&v| (v as u16) << 8).collect()),
+            Mode::Mean => Acc::Sum(frame.data.par_iter().map(|&v| v as u32).collect()),
+            Mode::Median => {
+                let dir = self.frame_dir.clone().unwrap_or_else(std::env::temp_dir);
+                Acc::Frames(Box::new(FrameStore::new(&dir, frame)?))
+            }
+            Mode::Hdr => {
+                let mut merged = Fusion::new(frame.width, frame.height);
+                merged.add(frame, None, None);
+                Acc::Merged(Box::new(merged))
+            }
+        };
+        Ok(())
+    }
+
+    /// Adds a frame after the first to the stack. `inside` says where a lined-up frame reaches: elsewhere
+    /// it changes nothing. HDR: `trust` says how much it is to count, place by place.
+    fn blend(&mut self, frame: &Rgb<u8>, inside: Option<&[bool]>, trust: Option<&Plane<f32>>) -> Result<(), String> {
+        let n = self.frames as u32;
         match &mut self.acc {
             Acc::Levels(acc) if self.mode == Mode::Latest => {
                 acc.par_chunks_mut(CHUNK).zip(frame.data.par_chunks(CHUNK)).for_each(|(a, f)| a.copy_from_slice(f));
@@ -208,17 +470,34 @@ impl Stacker {
                     }
                 });
             }
-            Acc::Sum(acc) => blend::add_into(acc, &frame.data),
-            Acc::Frames(store) => store.add(frame)?,
+            Acc::Sum(acc) => match inside {
+                None => blend::add_into(acc, &frame.data),
+                // Where the frame does not reach, the mean of the others counts once more.
+                Some(inside) => acc.par_chunks_mut(CHUNK * 3).zip(frame.data.par_chunks(CHUNK * 3)).zip(inside.par_chunks(CHUNK)).for_each(|((a, f), i)| {
+                    for ((a, f), &inside) in a.chunks_exact_mut(3).zip(f.chunks_exact(3)).zip(i) {
+                        for (a, &f) in a.iter_mut().zip(f) {
+                            *a += if inside { f as u32 } else { (*a + n / 2) / n };
+                        }
+                    }
+                }),
+            },
+            Acc::Frames(store) => match inside {
+                None => store.add(frame)?,
+                Some(inside) => {
+                    let mut whole = frame.clone();
+                    store.fill_outside(&mut whole, inside);
+                    store.add(&whole)?;
+                }
+            },
+            Acc::Merged(merged) => merged.add(frame, inside, trust),
             Acc::Empty => unreachable!("frames > 0 but the stack is empty"),
         }
-        self.frames += 1;
         Ok(())
     }
 
     /// [`Stacker::add`] for a frame decoded from `jpeg`: the first one's colour profile is kept.
-    fn add_from(&mut self, frame: &Rgb<u8>, jpeg: &[u8]) -> Result<(), String> {
-        self.add(frame)?;
+    fn add_from(&mut self, (frame, guide): (&Rgb<u8>, Option<Guide>), jpeg: &[u8]) -> Result<(), String> {
+        self.add_guided(frame, guide)?;
         if self.frames == 1 {
             self.profile = photo_profile(jpeg);
         }
@@ -246,7 +525,7 @@ impl Stacker {
                 .iter()
                 .map(|bytes| {
                     decode_jpeg(bytes).and_then(|f| {
-                        self.add_from(&f, bytes)?;
+                        self.add_from((&f, None), bytes)?;
                         after_each(self, &f);
                         Ok(())
                     })
@@ -255,14 +534,17 @@ impl Stacker {
         }
         let slots = Slots::new(window);
         let next = AtomicUsize::new(0);
-        let (sender, decoded) = mpsc::channel::<(usize, Result<Rgb<u8>, String>)>();
+        let guided = self.line_up;
+        // The part of lining up that does not need the other frames is done beside decoding.
+        let prepare = |file: &[u8]| decode_jpeg(file).map(|f| (guided.then(|| Guide::new(&f)), f));
+        let (sender, decoded) = mpsc::channel::<(usize, Result<(Option<Guide>, Rgb<u8>), String>)>();
         std::thread::scope(|scope| {
             for _ in 0..decoders {
-                let (sender, slots, next) = (sender.clone(), &slots, &next);
+                let (sender, slots, next, prepare) = (sender.clone(), &slots, &next, &prepare);
                 scope.spawn(move || {
                     while slots.take() {
                         let i = next.fetch_add(1, Ordering::Relaxed);
-                        if i >= n || sender.send((i, decode_jpeg(&files[i]))).is_err() {
+                        if i >= n || sender.send((i, prepare(&files[i]))).is_err() {
                             break;
                         }
                     }
@@ -276,8 +558,8 @@ impl Stacker {
             for (i, frame) in decoded {
                 waiting.insert(i, frame);
                 while let Some(frame) = waiting.remove(&results.len()) {
-                    let added = frame.and_then(|f| {
-                        self.add_from(&f, &files[results.len()])?;
+                    let added = frame.and_then(|(guide, f)| {
+                        self.add_from((&f, guide), &files[results.len()])?;
                         after_each(self, &f);
                         Ok(())
                     });
@@ -295,7 +577,7 @@ impl Stacker {
         if self.frames == 0 {
             return 1;
         }
-        (self.decode_memory / (self.width * self.height * 3).max(1)).clamp(1, rayon::current_num_threads().max(1) + 1)
+        (self.decode_memory / (self.width * self.height * 3 + if self.line_up { GUIDE_MEMORY } else { 0 }).max(1)).clamp(1, rayon::current_num_threads().max(1) + 1)
     }
 
     /// How many files to hand [`Stacker::add_jpegs`] at once: twice the frames decoded at once, so the
@@ -352,6 +634,7 @@ impl Stacker {
             Acc::Comet(acc) => acc.par_iter().map(|&v| ((v as u32 + 128) >> 8).min(255) as u8).collect(),
             Acc::Sum(acc) => acc.par_iter().map(|&s| ((s as u64 + n / 2) / n) as u8).collect(),
             Acc::Frames(store) => store.with_result(self.decode_memory, |r| r.par_iter().map(|&v| ((v as u32 + 128) / 257) as u8).collect())?,
+            Acc::Merged(merged) => return Ok(merged.result_u8()),
         };
         Ok(Rgb { width: self.width, height: self.height, data })
     }
@@ -365,6 +648,7 @@ impl Stacker {
             Acc::Comet(acc) => acc.par_iter().map(|&v| ((v as u32 * 257 + 128) >> 8).min(65535) as u16).collect(),
             Acc::Sum(acc) => acc.par_iter().map(|&s| ((s as u64 * 257 + n / 2) / n) as u16).collect(),
             Acc::Frames(store) => store.with_result(self.decode_memory, |r| r.to_vec())?,
+            Acc::Merged(merged) => return Ok(merged.result_u16()),
         };
         Ok(Rgb { width: self.width, height: self.height, data })
     }
@@ -376,6 +660,10 @@ impl Stacker {
         if self.frames == 0 {
             return None;
         }
+        if let Acc::Merged(merged) = &self.acc {
+            let small = merged.small(max_side);
+            return Some(shrunk(small.width, small.height, max_side, |i| (small.data[i] as u64) << 8));
+        }
         let n = self.frames as u64;
         // Each sample in 1/256 steps of an 8-bit level.
         let sample = |i: usize| -> u64 {
@@ -384,31 +672,10 @@ impl Stacker {
                 Acc::Comet(acc) => acc[i] as u64,
                 Acc::Sum(acc) => ((acc[i] as u64) << 8) / n,
                 Acc::Frames(store) => store.sample_256(i),
-                Acc::Empty => 0,
+                Acc::Empty | Acc::Merged(_) => 0,
             }
         };
-        let factor = self.width.max(self.height).div_ceil(max_side.max(1)).max(1);
-        let (pw, ph) = ((self.width / factor).max(1), (self.height / factor).max(1));
-        let (bw, bh) = (factor.min(self.width), factor.min(self.height));
-        let divisor = (bw * bh) as u64 * 256;
-        let mut data = vec![0u8; pw * ph * 3];
-        data.par_chunks_mut(pw * 3).enumerate().for_each(|(py, out)| {
-            for px in 0..pw {
-                let mut sum = [0u64; 3];
-                for y in py * bh..py * bh + bh {
-                    let row = y * self.width * 3;
-                    for x in px * bw..px * bw + bw {
-                        for (c, s) in sum.iter_mut().enumerate() {
-                            *s += sample(row + x * 3 + c);
-                        }
-                    }
-                }
-                for c in 0..3 {
-                    out[px * 3 + c] = ((sum[c] + divisor / 2) / divisor).min(255) as u8;
-                }
-            }
-        });
-        Some(Rgb { width: pw, height: ph, data })
+        Some(shrunk(self.width, self.height, max_side, sample))
     }
 
     /// Saves the stack so far, to carry on later with [`Stacker::load`]. The file is written beside
@@ -428,6 +695,8 @@ impl Stacker {
                 "width": self.width,
                 "height": self.height,
                 "frames": self.frames,
+                "line_up": self.line_up,
+                "fitted": self.fitted.iter().map(|f| json!([f.moved, f.alike, f.detail])).collect::<Vec<_>>(),
                 "note": self.note,
                 "profile": self.profile.as_ref().map(|p| p.iter().map(|b| format!("{b:02x}")).collect::<String>()),
             });
@@ -454,6 +723,11 @@ impl Stacker {
                         w.write_all(&chunk.iter().flat_map(|v| v.to_le_bytes()).collect::<Vec<u8>>())?;
                     }
                 }
+                Acc::Merged(merged) => merged.write(&mut w)?,
+            }
+            // What later frames are lined up on, to the end of the file.
+            if let Some(aligner) = &self.aligner {
+                w.write_all(&aligner.to_bytes())?;
             }
             w.into_inner().map_err(|e| e.into_error())?.sync_all()
         };
@@ -510,12 +784,61 @@ impl Stacker {
                 let file = PathBuf::from(header["frame_file"].as_str().ok_or_else(|| bad("frame_file"))?);
                 Acc::Frames(Box::new(FrameStore::load(file, width, height, frames, field("rows_done")?, values)?))
             }
+            Mode::Hdr => Acc::Merged(Box::new(Fusion::read(width, height, &mut r).map_err(read_err)?)),
         };
+        // Checkpoints from before 1.1 have no lining up.
+        stacker.set_line_up(header["line_up"].as_bool().unwrap_or(false));
+        if stacker.line_up {
+            let mut bytes = Vec::new();
+            r.read_to_end(&mut bytes).map_err(read_err)?;
+            stacker.aligner = Some(Aligner::from_bytes(&bytes)?);
+            let number = |v: &Value| v.as_f64().map(|v| v as f32);
+            let fitted = header["fitted"].as_array().into_iter().flatten();
+            stacker.fitted = fitted.map(|f| Fitted { moved: number(&f[0]).unwrap_or(0.0), alike: number(&f[1]).unwrap_or(0.0), detail: number(&f[2]) }).collect();
+        }
         stacker.width = width;
         stacker.height = height;
         stacker.frames = frames;
         Ok(stacker)
     }
+}
+
+/// How much to trust a photo place by place, in small: hardly at all where it does not match the first one,
+/// and less everywhere if it is blurred (`detail`, compared with the first), so that it only counts where
+/// no other shows anything.
+fn trust(fit: &Match, detail: f32) -> Plane<f32> {
+    let sharp = detail.powi(4).clamp(0.05, 4.0);
+    let differs = Plane { width: fit.map.width, height: fit.map.height, data: fit.map.data.iter().map(|&m| (m == DIFFERENT) as u8 as f32).collect() };
+    let mut soft = crate::register::blur(&differs, 3.0);
+    soft.data.iter_mut().for_each(|v| *v = sharp * (1.0 - 2.0 * *v).clamp(LITTLE_TRUST, 1.0));
+    soft
+}
+
+/// A small copy, at most `max_side` pixels wide and high, of a picture whose samples `sample` gives, in 1/256
+/// steps of an 8-bit level. Each pixel is the average of a square block.
+fn shrunk(width: usize, height: usize, max_side: usize, sample: impl Fn(usize) -> u64 + Sync) -> Rgb<u8> {
+    let factor = width.max(height).div_ceil(max_side.max(1)).max(1);
+    let (pw, ph) = ((width / factor).max(1), (height / factor).max(1));
+    let (bw, bh) = (factor.min(width), factor.min(height));
+    let divisor = (bw * bh) as u64 * 256;
+    let mut data = vec![0u8; pw * ph * 3];
+    data.par_chunks_mut(pw * 3).enumerate().for_each(|(py, out)| {
+        for px in 0..pw {
+            let mut sum = [0u64; 3];
+            for y in py * bh..py * bh + bh {
+                let row = y * width * 3;
+                for x in px * bw..px * bw + bw {
+                    for (c, s) in sum.iter_mut().enumerate() {
+                        *s += sample(row + x * 3 + c);
+                    }
+                }
+            }
+            for c in 0..3 {
+                out[px * 3 + c] = ((sum[c] + divisor / 2) / divisor).min(255) as u8;
+            }
+        }
+    });
+    Rgb { width: pw, height: ph, data }
 }
 
 impl Levels for Stacker {
@@ -537,7 +860,8 @@ impl Levels for Stacker {
                 out.iter_mut().zip(&acc[range]).for_each(|(o, &v)| *o += w * v as f32);
             }
             Acc::Frames(store) => store.add_row_levels(y, x0, x1, weight, out),
-            Acc::Empty => {}
+            // Exposures being merged are not shown building up: there are only a few.
+            Acc::Empty | Acc::Merged(_) => {}
         }
     }
 }
@@ -970,5 +1294,155 @@ mod tests {
         assert!(s.preview(4).is_some());
         let r = s.result_u8().unwrap();
         assert!((r.data[0] as i32 - 128).abs() <= 1, "{:?}", r.data);
+    }
+
+    /// Lining up, with the register module's drawn photos.
+    mod lined_up {
+        use super::*;
+        use crate::register::tests::{H, W, moved, photo, scene};
+
+        fn stacked(mode: Mode, line_up: bool, frames: &[Rgb<u8>]) -> Stacker {
+            let mut s = Stacker::new(mode);
+            s.set_line_up(line_up);
+            for f in frames {
+                s.add(f).unwrap();
+            }
+            s
+        }
+
+        /// How far two pictures are apart, on average, away from the edges.
+        fn apart(a: &Rgb<u8>, b: &Rgb<u8>) -> f64 {
+            let rows = (60..H - 60).flat_map(|y| (y * W + 60) * 3..(y * W + W - 60) * 3);
+            rows.clone().map(|i| a.data[i].abs_diff(b.data[i]) as f64).sum::<f64>() / rows.count() as f64
+        }
+
+        /// Movements of a hand holding the camera.
+        fn hand(i: usize) -> Homography {
+            let t = i as f64;
+            Homography::similarity(1.0, 0.004 * (t * 1.7).sin(), 14.0 * (t * 2.3).sin(), 9.0 * (t * 1.1).sin())
+        }
+
+        #[test]
+        fn a_handheld_burst_makes_a_sharp_picture() {
+            let s = scene(21);
+            let frames: Vec<_> = (0..6).map(|i| photo(&s, &hand(i), 0.0, 8.0, 40 + i as u64)).collect();
+            let clean = photo(&s, &hand(0), 0.0, 0.0, 1);
+            for mode in [Mode::Mean, Mode::Median, Mode::Hdr] {
+                let mut plain = stacked(mode, false, &frames);
+                let mut lined = stacked(mode, true, &frames);
+                while let (true, Ok((a, b))) = (mode == Mode::Median, plain.finish_step()) {
+                    lined.finish_step().unwrap();
+                    if a == b {
+                        break;
+                    }
+                }
+                let (plain, sharp) = (apart(&plain.result_u8().unwrap(), &clean), apart(&lined.result_u8().unwrap(), &clean));
+                assert!(sharp < 3.5 && sharp < 0.4 * plain, "{}: {sharp} lined up, {plain} as they are", mode.name());
+                assert_eq!(lined.fitted().len(), 6);
+                assert!(lined.fitted()[1].moved > 5.0 && lined.fitted()[1].alike > 0.85);
+                // The edges, where some photos do not reach, are no darker.
+                let lined = lined.result_u8().unwrap();
+                let edge = |p: &Rgb<u8>| p.row(2)[..W * 3].iter().map(|&v| v as f64).sum::<f64>() / (W * 3) as f64;
+                assert!((edge(&lined) - edge(&clean)).abs() < 6.0, "{}: {} and {}", mode.name(), edge(&lined), edge(&clean));
+            }
+        }
+
+        #[test]
+        fn a_tripod_changes_nothing_and_strangers_are_refused() {
+            let s = scene(22);
+            let frames: Vec<_> = (0..4).map(|i| photo(&s, &Homography::identity(), 0.0, 5.0, 50 + i)).collect();
+            assert_eq!(stacked(Mode::Mean, true, &frames).result_u16().unwrap(), stacked(Mode::Mean, false, &frames).result_u16().unwrap());
+            let mut st = stacked(Mode::Mean, true, &frames[..2]);
+            let before = st.result_u16().unwrap();
+            assert_eq!(st.add(&photo(&scene(23), &Homography::identity(), 0.0, 5.0, 60)), Err(DOES_NOT_FIT.into()));
+            assert_eq!((st.frames(), st.result_u16().unwrap()), (2, before));
+            // Trails are for a tripod: lining up on stars would undo them.
+            let mut trails = Stacker::new(Mode::Lighten);
+            trails.set_line_up(true);
+            assert!(!trails.line_up());
+            // Nothing to line up on: the photos are used as they are.
+            let plain = frame(W, H, |_| 90);
+            let other = frame(W, H, |_| 110);
+            assert_eq!(stacked(Mode::Mean, true, &[plain, other]).result_u8().unwrap().data[0], 100);
+        }
+
+        /// As the web app does it: other workers line up the photos, one adds them.
+        #[test]
+        fn photos_can_be_lined_up_by_someone_else() {
+            let s = scene(27);
+            let mut frames: Vec<_> = (0..4).map(|i| photo(&s, &hand(i), i as f64 - 1.5, 3.0, 90 + i as u64)).collect();
+            // One from the tripod, to be used as it is.
+            frames.push(photo(&s, &hand(0), 1.0, 3.0, 99));
+            for mode in [Mode::Mean, Mode::Hdr] {
+                let whole = stacked(mode, true, &frames);
+                let mut st = stacked(mode, true, &frames[..1]);
+                let copy = st.aligner().unwrap().to_bytes();
+                for f in &frames[1..] {
+                    let mut lined = Aligner::from_bytes(&copy).unwrap().line_up(f, None).unwrap();
+                    let moved = lined.frame.take().unwrap_or_else(|| f.clone());
+                    st.add_lined(&Lined::from_bytes(moved, &lined.to_bytes()).unwrap()).unwrap();
+                }
+                assert_eq!((st.frames(), st.fitted().len()), (5, 5));
+                assert_eq!(st.fitted()[4].moved, 0.0);
+                assert!(apart(&st.result_u8().unwrap(), &whole.result_u8().unwrap()) < 0.2);
+                assert!(Aligner::from_bytes(&copy).unwrap().line_up(&photo(&scene(28), &hand(1), 0.0, 3.0, 98), None).is_err());
+                assert!(Aligner::from_bytes(&copy[..1000]).is_err());
+            }
+            assert!(Lined::from_bytes(frames[0].clone(), &[0; 30]).is_err());
+        }
+
+        #[test]
+        fn a_checkpoint_carries_on_lining_up() {
+            let s = scene(24);
+            let frames: Vec<_> = (0..4).map(|i| photo(&s, &hand(i), i as f64 - 1.5, 3.0, 70 + i as u64)).collect();
+            for mode in [Mode::Mean, Mode::Hdr] {
+                let path = temp_path(&format!("lined-{}", mode.name()));
+                stacked(mode, true, &frames[..2]).save(&path).unwrap();
+                let mut st = Stacker::load(&path).unwrap();
+                std::fs::remove_file(&path).unwrap();
+                assert!(st.line_up() && st.fitted().len() == 2);
+                st.add(&frames[2]).unwrap();
+                st.add(&frames[3]).unwrap();
+                let whole = stacked(mode, true, &frames);
+                assert_eq!(st.fitted()[3].detail.is_some(), mode == Mode::Hdr);
+                // The next photo's first guess is not kept, so the last digits may differ.
+                assert!(apart(&st.result_u8().unwrap(), &whole.result_u8().unwrap()) < 0.2);
+            }
+        }
+
+        #[test]
+        fn exposures_make_one_picture_and_ghosts_stay_out() {
+            let (s, other) = (scene(25), scene(26));
+            let normal = photo(&s, &Homography::identity(), 0.0, 1.0, 80);
+            let dark = photo(&s, &moved(), -2.0, 1.0, 81);
+            // In the bright one something else stands on the left.
+            let mut bright = photo(&s, &hand(2), 1.0, 1.0, 82);
+            let ghost = photo(&other, &Homography::identity(), 1.0, 1.0, 83);
+            for y in 200..600 {
+                bright.data[(y * W + 200) * 3..(y * W + 500) * 3].copy_from_slice(&ghost.data[(y * W + 200) * 3..(y * W + 500) * 3]);
+            }
+            let clean = stacked(Mode::Hdr, true, &[normal.clone(), dark.clone(), photo(&s, &hand(2), 1.0, 1.0, 82)]).result_u8().unwrap();
+            let merged = stacked(Mode::Hdr, true, &[normal, dark, bright]).result_u8().unwrap();
+            let inner = |p: &Rgb<u8>| (260..540).flat_map(|y| (y * W + 260) * 3..(y * W + 440) * 3).map(|i| p.data[i] as f64).collect::<Vec<_>>();
+            let (a, b) = (inner(&clean), inner(&merged));
+            // The place is a little darker without the bright photo, but its pattern is the same.
+            let (ma, mb) = (a.iter().sum::<f64>() / a.len() as f64, b.iter().sum::<f64>() / b.len() as f64);
+            let (mut ab, mut aa, mut bb) = (0.0, 0.0, 0.0);
+            for (x, y) in a.iter().zip(&b) {
+                ab += (x - ma) * (y - mb);
+                aa += (x - ma).powi(2);
+                bb += (y - mb).powi(2);
+            }
+            assert!(ab / (aa * bb).sqrt() > 0.95, "{}", ab / (aa * bb).sqrt());
+        }
+    }
+
+    #[test]
+    fn the_middle_exposure_comes_first() {
+        assert_eq!(middle_exposure(&[Some(0.0), Some(-1.7), Some(1.7), Some(-3.3), Some(3.3)]), 0);
+        assert_eq!(middle_exposure(&[Some(-2.0), Some(0.0), Some(2.0)]), 1);
+        assert_eq!(middle_exposure(&[Some(-2.0), Some(2.0)]), 1);
+        assert_eq!(middle_exposure(&[Some(-2.0), None, Some(2.0)]), 0);
+        assert_eq!(middle_exposure(&[]), 0);
     }
 }

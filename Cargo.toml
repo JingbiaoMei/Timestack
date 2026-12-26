@@ -1,9 +1,9 @@
 [workspace]
 resolver = "3"
-members = ["core", "android/native", "web/engine"]
+members = ["core", "android/native", "web/engine", "desktop/engine"]
 
 [workspace.package]
-version = "1.0.2"
+version = "1.1.0"
 edition = "2024"
 license = "MIT"
 repository = "https://github.com/JingbiaoMei/Timestack"
