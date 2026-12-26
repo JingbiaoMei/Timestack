@@ -318,11 +318,11 @@ const PHOTO_TAGS: [u16; 11] = [0x829A, 0x829D, 0x8827, 0x9003, 0x9011, 0x9291, 0
 /// Version, latitude, longitude and altitude, with their references.
 const GPS_TAGS: [u16; 7] = [0, 1, 2, 3, 4, 5, 6];
 
-/// The EXIF block for a picture made from photos of which `jpeg` is the first: that photo's camera,
+/// The EXIF block for a picture made from photos of which `source` is the first: that photo's camera,
 /// lens, settings, time, place and orientation, with `description` and `software` (ASCII). Nothing else
 /// is carried over, such as the thumbnail, which no longer fits, or the maker's own notes.
-pub fn stack_exif(jpeg: &[u8], description: &str, software: &str) -> Vec<u8> {
-    details(Exif::of(jpeg).as_ref(), &[(0x010E, description), (0x0131, software)])
+pub fn stack_exif(source: &[u8], description: &str, software: &str) -> Vec<u8> {
+    details(Exif::of(source).or_else(|| Exif::block(source)).as_ref(), &[(0x010E, description), (0x0131, software)])
 }
 
 /// An EXIF block with what is carried over from `source`, and these `texts` in its main directory.
