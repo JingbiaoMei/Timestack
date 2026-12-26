@@ -44,7 +44,7 @@ pub(super) fn settings(height: usize) -> Settings {
     let mut s = Settings::default();
     // Retain faint stars for the mask even where all the brightest stars
     // are in another part of the picture. Alignment still uses its usual cap.
-    s.stars.max_stars = 30_000;
+    s.stars.max_stars = usize::MAX;
     // A tile spanning much of a small sky measures cloud gradients as noise.
     s.stars.tile = s.stars.tile.min((height / s.bin / 16).max(16));
     s

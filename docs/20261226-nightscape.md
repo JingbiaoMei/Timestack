@@ -36,9 +36,11 @@ stayed dark. The snow test showed why that rule needed to change.
 ## Mask and join
 
 The stationary clipped mean gives the edge detail. On up to six small copies we compare each
-place with the middle frame, both as taken and moved by the matching stars. The 500 brightest
-detections still determine the transforms. We then search up to 30,000
-detections per frame for tracks, because the brightest stars can cluster in part of the frame.
+place with the middle frame, both as taken and moved by the matching stars. We subtract the
+mean three bins away in four directions to remove gradual changes in light, then average
+the votes. A one-bin radius missed the surface texture of all four development cliffs.
+The 500 brightest detections still determine the transforms. We search the full list of
+detections for tracks, because the brightest stars can cluster in part of the frame.
 A track supports sky in its column and nearby columns. Stationary lights and accidental
 matches along rough edges need to be distinguished from actual motion.
 
@@ -48,10 +50,16 @@ reverses may be a twig, so we compare the regions farther away too. A tall verti
 more wherever the image has no corresponding edge. This removed the wall on the real frames.
 The path can reach the top or bottom. A reflection can briefly follow a star near the horizon.
 We reduce the cost of crossing such a track at a strong stationary boundary. A street lamp
-can be as small as a star. Its core stays bright in the same place across the sampled frames. A full-size pass searches for the local edge, separates
-dark twigs from the gaps between them and protects matched centres. Uncertain borders keep both
-layers and the brush. The result says “Check the border between sky and ground.” when track
-coverage is sparse, there is a conflict, or a substantial part of the cut or view lacks support.
+can be as small as a star. Its core stays bright in the same place across the sampled frames.
+
+The path can bridge a narrow gap between foreground objects. If the sky colour and light
+continue through thin obstructions, follow them down to the next stationary edge. Stop at
+a continuous change in either direction. A neighbouring column must support the new cut.
+Without that check a mixed pixel beside the hut opened a slit through 42 pixels of snow.
+A full-size pass searches for the local edge,
+separates dark twigs from the gaps between them and protects matched centres. Uncertain
+borders keep both layers and the brush. When track coverage is sparse, the evidence conflicts
+or a substantial area lacks support, the result says “Check the border between sky and ground.”
 
 The second pass over the files rejects a warped sample if its cubic footprint
 or a one-pixel margin touches ground. The reference needs no interpolation and can be the only
@@ -107,7 +115,16 @@ On retesting after the change, the lake had 40 wrong pixels (99.98%). A few fals
 remain on the water. The lamps in 4027 look round, although the gap between a tree and a
 building is still cut off. These retests do not count towards the independent score.
 
-Each block of twelve contains clear foreground-free sky, a corner, a cliff, a lake with mirrored star motion, snow,
+On `8cb87d5`, seeds 7200–7247 missed the target by one scene. **43 of 48** reached 99%.
+The median was 99.71%. Eight carried the warning. None fell below 95%. The five lowest
+scores were 7210 (sand, 96.84%), 7226 (cliff, 98.61%), 7223 and 7247 (town, 98.68% and
+98.69%) and 7232 (forest, 98.90%). All five error maps showed sky cut off between adjacent
+objects. Only 7226 had a warning. This led to the gap check above. These scenes became
+development data too. Retesting gave 46 of 48. A smaller area between branches in 7210
+and a strip beside a roof in 7247 still fell short, at 98.16% and 98.88%. Neither showed
+the warning. The next independent range was reserved as **9600–9671**.
+
+Each block of twelve contains sky alone, a corner, a cliff, a lake with mirrored star motion, snow,
 rock, grass, a town, a group of trees, ground matching the sky in green at the ridge, sand and
 lit buildings. The equal-level case retains a colour difference. The generator varies the
 ridge, tree sizes, lights, sky glow, haze, clouds, moonlight, lens, count and camera orientation.
@@ -117,7 +134,7 @@ fixed scenes above also test hot pixels and trails from a satellite and a plane.
 
 ```bash
 mkdir -p output/drawn
-NIGHTSCAPE_FIRST=7200 NIGHTSCAPE_COUNT=48 NIGHTSCAPE_DRAWINGS="$PWD/output/drawn" \
+NIGHTSCAPE_FIRST=9600 NIGHTSCAPE_COUNT=72 NIGHTSCAPE_DRAWINGS="$PWD/output/drawn" \
   cargo test --release --locked -p timestack-core --lib nightscape::varied -- --nocapture
 ```
 
@@ -186,6 +203,13 @@ cargo run --release --locked -p timestack-core --example nightscape -- --check-j
 
 ### Three real star frames
 
+The three-input check passed before the twenty-input check did. Repeating the three inputs
+exposed a second wall with 91.03% sky and a change of 6,311 rows. The last two of 24 equal
+vertical strips had no supporting tracks in the limited list. In one of those strips only
+11 bins had a strong fixed edge. The comparison of absolute brightness was nevertheless
+voting for ground across most of it. One of 12,842 matches from the unlimited check was
+outside the mask. This led to the detail comparison and removal of the detection limit.
+
 Both JPEGs used the middle frame’s colour conversion, the same exposure gain, and quality
 95. I inverted the sRGB curve on green, binned 2 × 2 and ran the same star detector with its
 usual five-sigma threshold and no count limit. Detections can include false positives. Reducing
@@ -247,11 +271,11 @@ the layers is timed separately. The test repeats the input list and does no dedu
 
 ## Checks
 
-- `cargo test --workspace --release --locked` passed 140 tests across the core (129), Studio
+- `cargo test --workspace --release --locked` passed 149 tests across the core (138), Studio
   engine (2), JNI (3) and web bindings (6). The drawn tests also check the ground fallback and
   the visibility of stars when correcting a gap in the skyline.
 - `scripts/build_android.sh debug` built an arm64 debug APK. `python3 scripts/check_strings.py`
-  passed for all ten languages (216 entries each), as did the check with `web/res` (26 each)
+  passed for all ten languages (217 entries each), as did the check with `web/res` (26 each)
   and `python3 scripts/licenses.py --check`.
 - `scripts/build_web.sh` and `scripts/test_web.sh` with the web environment passed all 49 checks.
   Nightscape is available for JPEGs in the two native apps. The web build has no Nightscape UI.
@@ -259,7 +283,7 @@ the layers is timed separately. The test repeats the input list and does no dedu
   passed checks for progress, cancellation during integration, removal of input files before editing,
   both brush colours, undo and TIFF output.
 - In `desktop/`, build with `python scripts/build_engine.py`. The offscreen suite
-  (`QT_QPA_PLATFORM=offscreen REQUIRE_ENGINE=1 python -m pytest -q`) passed all 100 tests,
+  (`QT_QPA_PLATFORM=offscreen REQUIRE_ENGINE=1 python -m pytest -q`) passed all 101 tests,
   including the brush, saving an edited copy from the Stack window, and rejoining with the
   source files removed. `ruff check .` passed. A separate `--stack nightscape --tiff` run on
   ten drawn JPEGs produced a TIFF with 16 bits per channel and a Nightscape description.

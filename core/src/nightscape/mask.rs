@@ -62,26 +62,37 @@ impl Samples {
         });
     }
 
-    // Positive where the sky fit wins. Compare like sampling footprints (on the
-    // grid, rounded to the closest bin) so smooth noisy ground doesn't vote sky.
+    // Positive where the sky fit wins. Compare detail, because even a smooth
+    // glow or falloff at the edge of a lens stays fixed as the sky rotates.
+    // Use the nearest bin for both fits so the moving one gets no smoothing.
     fn motion(&self, transforms: &[Option<Homography>]) -> Plane<f32> {
         let reference = &self.pictures.iter().find(|p| p.0 == transforms.len() / 2).unwrap().1;
         let (w, h) = (reference.width, reference.height);
         let mut votes = Plane::new(w, h);
         let b = self.bin as f64;
+        // A one-bin difference loses coarse ground texture in the noise.
+        let detail = |p: &Plane<f32>, x: usize, y: usize| {
+            p.at(x, y) - 0.25 * (p.at(x.saturating_sub(3), y) + p.at((x + 3).min(w - 1), y)
+                + p.at(x, y.saturating_sub(3)) + p.at(x, (y + 3).min(h - 1)))
+        };
         votes.data.par_chunks_mut(w).enumerate().for_each(|(y, row)| {
             for (x, v) in row.iter_mut().enumerate() {
-                let a = reference.at(x, y);
+                let a = detail(reference, x, y);
+                let noise = 0.12 * reference.at(x, y) + 8.0;
+                let mut count = 0;
                 for (i, other) in &self.pictures {
+                    if *i == transforms.len() / 2 { continue; }
                     let Some(t) = transforms[*i] else { continue };
                     let (u, r) = t.apply(((x as f64 + 0.5) * b - 0.5, (y as f64 + 0.5) * b - 0.5));
                     let (u, r) = ((u + 0.5) / b, (r + 0.5) / b);
                     if u >= 0.0 && u < w as f64 && r >= 0.0 && r < h as f64 {
-                        let still = (a - other.at(x, y)).abs();
-                        let moving = (a - other.at(u as usize, r as usize)).abs();
-                        *v += (still - moving) / (still + moving + 0.12 * a + 8.0);
+                        let still = (a - detail(other, x, y)).abs();
+                        let moving = (a - detail(other, u as usize, r as usize)).abs();
+                        *v += (still - moving) / (still + moving + noise);
+                        count += 1;
                     }
                 }
+                *v *= 2.0 / count.max(2) as f32;
             }
         });
         votes
@@ -163,7 +174,7 @@ impl Samples {
 
     /// Edge strength in the stationary stack, discounted if individual photos
     /// disagree about the sign or size. A passing star makes a poor boundary.
-    fn stationary(&self, guide: &Plane<f32>, view: View, ground: &Rgb<u16>) -> Plane<f32> {
+    fn stationary(&self, guide: &Plane<f32>, view: View, ground: &Rgb<u16>) -> (Plane<f32>, Plane<f32>) {
         let (w, h) = (view.w, view.h);
         // The sky can meet a surface at the same luminance. Compare colour
         // on the stationary stack, averaging over a bin before taking a ratio.
@@ -217,7 +228,7 @@ impl Samples {
                 }
             }
         });
-        edges
+        (edges, hue)
     }
 
     pub fn find(&self, ground: &Rgb<u16>, transforms: &[Option<Homography>], stars: &[Star], turn: u16) -> (Plane<u8>, bool) {
@@ -231,7 +242,7 @@ impl Samples {
             let i = (x / self.bin).min(small.w - 1);
             depth[i] = depth[i].max(y / self.bin + 1);
         }
-        let edges = self.stationary(&guide, small, ground);
+        let (edges, hue) = self.stationary(&guide, small, ground);
         let coarse = horizon(small, &guide, &edges, &motion, &depth);
         // A trunk can look like a vertical wall. Leave narrow spires to the
         // full-size pass, which also sees the sky on either side of the trunk.
@@ -241,6 +252,16 @@ impl Samples {
             let mid = around.len() / 2;
             let nearby = *around.select_nth_unstable(mid).1;
             if coarse[x] + r * 2 < nearby { nearby } else { coarse[x] }
+        }).collect();
+        let lower: Vec<_> = (0..small.w).map(|x| {
+            below_twigs(small, x, path[x], &guide, &hue, &edges)
+        }).collect();
+        // A bin straddling a wall mixes two materials and can resemble
+        // sky. Only extend a gap if another column sees its lower edge.
+        let path: Vec<_> = (0..small.w).map(|x| {
+            let supported = (x.saturating_sub(2)..=(x + 2).min(small.w - 1))
+                .any(|k| k != x && lower[k].abs_diff(lower[x]) <= 4);
+            if supported { lower[x] } else { path[x] }
         }).collect();
         let mut sky = self.refine(ground, view, &guide, small, &path);
         // A matched star can fall in a slit narrower than a bin.
@@ -364,6 +385,45 @@ impl Samples {
     }
 }
 
+/// Two trunks or walls can enclose a gap too narrow to justify both jumps
+/// in the path. Follow the same sky through thin obstructions to a lower
+/// stationary edge. Stop as soon as a continuous strip changes appearance.
+fn below_twigs(view: View, x: usize, cut: usize, guide: &Plane<f32>, hue: &Plane<f32>, edges: &Plane<f32>) -> usize {
+    if cut < 8 || cut + 6 >= view.h { return cut; }
+    let median = |plane: &Plane<f32>| {
+        let mut values = Vec::with_capacity(65);
+        for i in x.saturating_sub(2)..=(x + 2).min(view.w - 1) {
+            for j in cut.saturating_sub(15)..cut - 2 {
+                values.push(plane.data[view.index(i, j)]);
+            }
+        }
+        let mid = values.len() / 2;
+        *values.select_nth_unstable_by(mid, f32::total_cmp).1
+    };
+    let sky = median(guide);
+    let colour = median(hue);
+    let mut last = cut;
+    let mut same = 0;
+    let mut boundary = cut;
+    for y in cut..view.h {
+        if y > last + 5 { break; }
+        if same >= 5 && 2 * same > y - cut && edges.at(x, y) > 0.45 {
+            boundary = y;
+        }
+        let matches = |k| {
+            let i = view.index(k, y);
+            let value = guide.data[i];
+            (value - sky).abs() < 0.18 * (value + sky) && (hue.data[i] - colour).abs() < 0.095
+        };
+        // A slanting branch can cover a whole bin in this column.
+        if matches(x) || (x > 0 && x + 1 < view.w && matches(x - 1) && matches(x + 1)) {
+            last = y;
+            same += 1;
+        }
+    }
+    boundary
+}
+
 /// Look for broad regions with no proof. A track supports the sky above it
 /// and a persistent edge supports the ground below it. An apparently empty
 /// sky can also be a foreground matching the sky in colour and brightness.
@@ -452,6 +512,46 @@ fn horizon(view: View, guide: &Plane<f32>, edges: &Plane<f32>, motion: &Plane<f3
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_fixed_gradient_is_not_stationary_detail() {
+        let mut sample = Samples::new(240, 160);
+        for i in 0..5 {
+            let mut plane = Plane::new(120, 80);
+            for (p, value) in plane.data.iter_mut().enumerate() {
+                *value = 40. * (p % 120) as f32;
+            }
+            plane.data[20 * 120 + 50] += 3000.;
+            plane.data[40 * 120 + 60 + i * 5] += 3000.;
+            sample.pictures.push((i, plane));
+        }
+        let transforms = [-20., -10., 0., 10., 20.].map(|x| Some(Homography::similarity(1., 0., x, 0.)));
+        let motion = sample.motion(&transforms);
+        assert_eq!(motion.at(60, 60), 0.);
+        assert!(motion.at(50, 20) < -0.5);
+        assert!(motion.at(70, 40) > 0.5);
+    }
+
+    #[test]
+    fn a_gap_reaches_the_lower_edge_only_if_the_sky_continues() {
+        let view = View::new(8, 40, 1);
+        let mut edges = Plane::new(8, 40);
+        edges.data[view.index(3, 30)] = 1.0;
+        let mut hue = Plane::new(8, 40);
+        let mut guide = Plane::new(8, 40);
+        guide.data.fill(1000.);
+        for surface in [200., 2500.] {
+            guide.data[8 * 30..].fill(surface);
+            guide.data[8 * 18..8 * 30].fill(1000.);
+            guide.data[8 * 18..8 * 20].fill(100.);
+            assert_eq!(below_twigs(view, 3, 18, &guide, &hue, &edges), 30);
+            guide.data[8 * 18..8 * 30].fill(surface);
+            assert_eq!(below_twigs(view, 3, 18, &guide, &hue, &edges), 18);
+        }
+        guide.data.fill(1000.);
+        hue.data[8 * 18..].fill(-0.2);
+        assert_eq!(below_twigs(view, 3, 18, &guide, &hue, &edges), 18);
+    }
 
     #[test]
     fn tracks_keep_faint_stars_but_not_stationary_lights() {

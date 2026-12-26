@@ -67,6 +67,8 @@ fn check(files: &[PathBuf], dir: &Path, work: &Path) -> Result<(), String> {
         }
     }
     count("Finished", &read(&out)?)?;
+    println!("Raw detections per file {} to {}", detections.iter().map(Vec::len).min().unwrap(),
+        detections.iter().map(Vec::len).max().unwrap());
     let params = align::Params::default();
     let lists: Vec<_> = detections.iter().map(|stars| stars.iter().copied().take(stars::Params::default().max_stars).collect()).collect();
     let transforms = align::align_sequence(&lists, n / 2, &params).into_iter().collect::<Result<Vec<_>, _>>()?;
