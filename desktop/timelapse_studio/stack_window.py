@@ -430,7 +430,7 @@ class StackWindow(QMainWindow):
     def _update_go(self):
         jobs = self.chosen()
         n = len(jobs[0][1]) if len(jobs) == 1 else 0
-        too_many = self.mode == "median" and n > S.MAX_MEDIAN
+        too_many = self.mode in ("median", "nightscape") and n > S.MAX_MEDIAN
         self.btn_go.setText(f"Up to {S.MAX_MEDIAN} photos for this" if too_many else f"Stack {n} photos" if n else
                             f"Make {len(jobs)} pictures" if jobs else "Choose at least 2 photos")
         self.btn_go.setEnabled(bool(jobs) and not too_many and not self._task and not self.missing_engine())

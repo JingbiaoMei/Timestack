@@ -50,6 +50,11 @@ def test_raw_pair_selection_and_ground_warning(tmp_path):
     assert result.path.is_file() and result.layers is None and "Too few photos" in result.notes()[0]
 
 
+def test_too_many_photos_before_reading_any_files(tmp_path):
+    with pytest.raises(RuntimeError, match="Nightscape takes up to 256"):
+        S.stack([tmp_path / "unused.dng"] * 257, "nightscape", tmp_path / "result.tif")
+
+
 def test_paint_sky_and_ground_then_undo(tmp_path):
     pytest.importorskip("PySide6.QtWidgets")
     from PySide6.QtCore import QPoint, Qt

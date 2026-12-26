@@ -21,7 +21,7 @@ from pathlib import Path
 from .engine import VERSION, Cancelled, natural_key
 
 JPEG_EXTS = {".jpg", ".jpeg"}
-# Raw files built like a TIFF, of which the JPEG the camera put inside is used.
+# Raw files built like TIFF. Nightscape develops these. Other kinds use the embedded JPEG.
 RAW_EXTS = {".arw", ".sr2", ".nef", ".nrw", ".cr2", ".dng", ".pef", ".srw", ".3fr", ".erf", ".iiq"}
 
 
@@ -129,7 +129,8 @@ def engine_version() -> str:
 
 def find_photos(paths, *, nightscape=False) -> list[Path]:
     """The JPEGs and raw files among `paths` and directly inside the folders among them, in name order. Of a photo
-    saved both ways, the JPEG is taken. Stacks made earlier are left out of a folder."""
+    saved both ways, the JPEG is taken. Nightscape chooses raw files when present.
+    Stacks made earlier are left out of a folder."""
     found: dict[Path, None] = {}
     for p in map(Path, paths):
         for f in (p.iterdir() if p.is_dir() else [p]):
@@ -203,12 +204,13 @@ def stack(photos: list[Path], mode: str, out: Path, *, line_up: bool = True, com
     RuntimeError with the reason."""
     if len(photos) < 2:
         raise RuntimeError("A stack takes at least 2 photos.")
+    if mode == "nightscape" and len(photos) > MAX_MEDIAN:
+        raise RuntimeError(f"Nightscape takes up to {MAX_MEDIAN} photos. Choose fewer photos.")
     if mode == "median" and len(photos) > MAX_MEDIAN:
         raise RuntimeError(f"{KINDS[mode].title} takes up to {MAX_MEDIAN} photos; {len(photos)} were chosen.")
     out = Path(out)
     out.parent.mkdir(parents=True, exist_ok=True)
-    # Removing passers-by keeps every photo while it works, uncompressed: beside the result, where there is
-    # room for photos, rather than on a small system disk.
+    # Keep uncompressed frames beside the result, where there is room for photos.
     needs_room = mode in ("median", "nightscape")
     work = tempfile.mkdtemp(prefix=".stacking-", dir=out.parent) if needs_room else None
     keep = False
