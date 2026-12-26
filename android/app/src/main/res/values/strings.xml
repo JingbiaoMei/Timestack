@@ -331,4 +331,11 @@
     <string name="could_not_open">It could not be opened.</string>
     <!-- %s is Android's own message. -->
     <string name="service_refused">Android would not start stacking in the background: %s</string>
+    <string name="hdr_raw_files">For HDR, you can also choose ARW or DNG files.</string>
+    <string name="hdr_mixed">Choose either raw files or JPEGs for HDR. You can’t mix them.</string>
+    <string name="hdr_file_types">Choose JPEG, ARW or DNG files.</string>
+    <string name="hdr_dng">Linear DNG</string>
+    <string name="hdr_dng_text">Develop the merged picture in a raw editor. Large file.</string>
+    <string name="hdr_save_dng">%1$s, %2$s, saved as a DNG in Pictures/Timestack.</string>
+    <string name="hdr_dng_preview">This is a preview. Open the DNG in a raw editor.</string>
 </resources>

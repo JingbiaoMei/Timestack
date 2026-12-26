@@ -302,4 +302,11 @@
     <string name="could_not_open">開けませんでした。</string>
     <!-- %s is Android's own message. -->
     <string name="service_refused">Androidがバックグラウンドで合成を開始しませんでした：%s</string>
+    <string name="hdr_raw_files">HDR では ARW または DNG ファイルも選べます。</string>
+    <string name="hdr_mixed">HDR では RAW ファイルと JPEG を混ぜず、どちらか一方を選んでください。</string>
+    <string name="hdr_file_types">JPEG、ARW、DNG のいずれかを選んでください。</string>
+    <string name="hdr_dng">リニア DNG</string>
+    <string name="hdr_dng_text">合成した写真を RAW 現像ソフトで調整できます。ファイルは大きくなります。</string>
+    <string name="hdr_save_dng">%1$s、%2$s を DNG として Pictures/Timestack に保存します。</string>
+    <string name="hdr_dng_preview">プレビューを表示しています。DNG は RAW 現像ソフトで開いてください。</string>
 </resources>

@@ -283,4 +283,11 @@
     <string name="gallery_refused_video">La galería no aceptó el video.</string>
     <string name="could_not_open">No se pudo abrir.</string>
     <string name="service_refused">Android no permitió apilar en segundo plano: %s</string>
+    <string name="hdr_raw_files">Para HDR también puedes elegir archivos ARW o DNG.</string>
+    <string name="hdr_mixed">Para HDR elige solo archivos RAW o solo JPEG. No se pueden mezclar.</string>
+    <string name="hdr_file_types">Elige archivos JPEG, ARW o DNG.</string>
+    <string name="hdr_dng">DNG lineal</string>
+    <string name="hdr_dng_text">Revela la foto combinada en un editor RAW. El archivo es grande.</string>
+    <string name="hdr_save_dng">%1$s, %2$s, se guardará como DNG en Pictures/Timestack.</string>
+    <string name="hdr_dng_preview">Esta es una vista previa. Abre el DNG en un editor RAW.</string>
 </resources>

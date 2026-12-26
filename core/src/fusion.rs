@@ -312,7 +312,7 @@ impl Fusion {
         out
     }
 
-    fn picture<T: Copy + Default + Send>(&self, to: usize, value: impl Fn(f32) -> T + Sync) -> Rgb<T> {
+    pub(crate) fn picture<T: Copy + Default + Send>(&self, to: usize, value: impl Fn(f32) -> T + Sync) -> Rgb<T> {
         let mut below = Vec::new();
         for i in (to + 1..self.levels.len()).rev() {
             below = self.build(i, &below, whole);

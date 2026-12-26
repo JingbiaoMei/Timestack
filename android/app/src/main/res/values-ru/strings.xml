@@ -302,4 +302,11 @@
     <string name="gallery_refused_video">Галерея не приняла видео.</string>
     <string name="could_not_open">Не удалось открыть.</string>
     <string name="service_refused">Android не разрешил начать сложение в фоновом режиме: %s</string>
+    <string name="hdr_raw_files">Для HDR также можно выбрать файлы ARW или DNG.</string>
+    <string name="hdr_mixed">Для HDR выберите только файлы RAW или только JPEG. Смешивать их нельзя.</string>
+    <string name="hdr_file_types">Выберите файлы JPEG, ARW или DNG.</string>
+    <string name="hdr_dng">Линейный DNG</string>
+    <string name="hdr_dng_text">Обработайте готовый снимок в редакторе RAW. Файл большого размера.</string>
+    <string name="hdr_save_dng">%1$s, %2$s, сохранено в формате DNG в Pictures/Timestack.</string>
+    <string name="hdr_dng_preview">Это предварительный просмотр. Откройте DNG в редакторе RAW.</string>
 </resources>

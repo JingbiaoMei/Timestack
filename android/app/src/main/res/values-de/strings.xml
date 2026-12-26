@@ -318,4 +318,11 @@
     <string name="could_not_open">Es konnte nicht geöffnet werden.</string>
     <!-- %s is Android's own message. -->
     <string name="service_refused">Android hat das Stapeln im Hintergrund nicht gestartet: %s</string>
+    <string name="hdr_raw_files">Für HDR kannst du auch ARW- oder DNG-Dateien wählen.</string>
+    <string name="hdr_mixed">Wähle für HDR nur RAW-Dateien oder nur JPEGs. Beide zusammen sind nicht möglich.</string>
+    <string name="hdr_file_types">Wähle JPEG-, ARW- oder DNG-Dateien.</string>
+    <string name="hdr_dng">Lineares DNG</string>
+    <string name="hdr_dng_text">Entwickle das zusammengefügte Bild in einem RAW-Konverter. Große Datei.</string>
+    <string name="hdr_save_dng">%1$s, %2$s, als DNG in Pictures/Timestack gespeichert.</string>
+    <string name="hdr_dng_preview">Dies ist eine Vorschau. Öffne das DNG in einem RAW-Konverter.</string>
 </resources>
