@@ -9,7 +9,34 @@ export IPHONEOS_DEPLOYMENT_TARGET=17.0
 build=(cargo build --release --locked -p timestack-ios)
 
 case "${1:---libraries}" in
+    --simulator-build|--simulator-test)
+        action=$1
+        shift
+        options=(-project ios/Timestack.xcodeproj -scheme Timestack -configuration Debug
+                 -destination "platform=iOS Simulator,name=${DEVICE:-iPhone 17},OS=latest"
+                 -derivedDataPath "$PWD/ios/DerivedData" CODE_SIGNING_ALLOWED=NO)
+        if [[ "$action" == --simulator-build ]]; then
+            xcodebuild "${options[@]}" build-for-testing
+        else
+            xcodebuild "${options[@]}" -parallel-testing-enabled NO \
+                -resultBundlePath "${RESULTS:-Phone}.xcresult" "$@" test-without-building
+        fi
+        ;;
     --words|--check)
+        if [[ "$1" == --check ]]; then
+            # The web and iOS libraries use the same subset of core. Keep using
+            # the same notices only as long as all shipped crates agree.
+            shipped_crates() {
+                cargo tree --locked -p "$1" --target "$2" -e normal,no-proc-macro \
+                    --prefix none --format '{p}' | tail -n +2 | cut -d' ' -f1,2 | sort -u
+            }
+            web=$(shipped_crates timestack-web wasm32-unknown-unknown)
+            ios=$(shipped_crates timestack-ios aarch64-apple-ios)
+            if [[ "$web" != "$ios" ]]; then
+                echo "iOS dependencies differ from web/licenses.txt. Review the notices." >&2
+                exit 1
+            fi
+        fi
         python3 - "$1" <<'PY'
 import csv
 import json
@@ -108,7 +135,11 @@ PY
         trap 'rm -rf "$IOS_REFERENCE"' EXIT
         "$CARGO_TARGET_DIR/release/examples/ios_reference" "$IOS_REFERENCE"
         swift test --package-path ios -j 3 -Xlinker "-L$CARGO_TARGET_DIR/release"
-        find ios -name .build -prune -o -name '*.swift' -print0 | xargs -0 -n 1 swiftc -frontend -parse
+        swiftc -frontend -parse ios/Package.swift
+        for file in ios/{App,Sources/*,Tests/*,UITests}/*.swift; do
+            swiftc -frontend -parse -target arm64-apple-ios17.0 "$file"
+            swiftc -frontend -parse -target arm64-apple-ios17.0-simulator -D DEBUG "$file"
+        done
         ;;
-    *) echo "Usage: scripts/build_ios.sh [--libraries | --test | --words | --check | --engine]" >&2; exit 2 ;;
+    *) echo "Usage: scripts/build_ios.sh [--libraries | --test | --words | --check | --simulator-build | --simulator-test | --engine]" >&2; exit 2 ;;
 esac

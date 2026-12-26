@@ -1,0 +1,88 @@
+name: iPhone and iPad
+
+on:
+  push:
+    paths: ["ios/**", "core/**", "Cargo.*", ".github/workflows/ios.yml"]
+  pull_request:
+    paths: ["ios/**", "core/**", "Cargo.*", ".github/workflows/ios.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  simulator:
+    runs-on: macos-26
+    timeout-minutes: 50
+    env:
+      CARGO_BUILD_JOBS: "3"
+      RAYON_NUM_THREADS: "3"
+      DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Check tools and install Rust targets
+        run: |
+          {
+            xcodebuild -version
+            xcrun simctl list devices available
+            xcrun xcresulttool help export attachments
+            swift --version
+            rustup target add aarch64-apple-ios aarch64-apple-ios-sim
+          } 2>&1 | tee tools.log
+
+      - name: Catalogs, notices, native library and Swift package
+        run: |
+          {
+            python3 scripts/check_strings.py
+            scripts/build_ios.sh --check
+            scripts/build_ios.sh --test
+          } 2>&1 | tee package.log
+
+      - name: Build without signing
+        id: build
+        run: |
+          scripts/build_ios.sh --simulator-build 2>&1 | tee build.log
+
+      - name: Make each picture and video and capture the screens
+        run: |
+          scripts/build_ios.sh --simulator-test 2>&1 | tee phone.log
+
+      - name: Check the iPad layout
+        if: always() && steps.build.outcome == 'success'
+        run: |
+          DEVICE='iPad (A16)' RESULTS=Tablet scripts/build_ios.sh --simulator-test \
+            -only-testing:TimestackUITests/Pictures/testLightEnglish 2>&1 | tee tablet.log
+
+      - name: Export screenshots
+        if: always()
+        run: |
+          mkdir -p screens
+          for name in Phone Tablet; do
+            if [[ -d "$name.xcresult" ]]; then
+              xcrun xcresulttool export attachments --path "$name.xcresult" --output-path "screens/$name" 2>&1 | tee -a export.log
+              find "screens/$name" -type f \( -iname '*.png' -o -iname '*.jpg' -o -iname '*.heic' \) | grep .
+            fi
+          done
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: simulator-screens-and-logs
+          path: |
+            screens/
+            *.log
+            *.xcresult/
+          retention-days: 7
+
+      - name: First errors
+        if: failure()
+        run: |
+          for log in tools package build phone tablet export; do
+            if [[ -f "$log.log" ]]; then
+              echo "=== $log ==="
+              grep -im 12 -A 3 -E 'error:|error\[|fatal|failed|XCTAssert|could not|missing|exception|denied' "$log.log" || tail -8 "$log.log"
+            fi
+          done
