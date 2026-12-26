@@ -4,8 +4,9 @@
 
 **No real nightscape has been tried.** The three available raw files show stars
 and allow checks of sky coverage, star alignment, speed and memory. We need consecutive tripod exposures with
-ground, unchanged framing and exposure, ideally 10–30 each at 14 and 35 mm. Please include a dark
-ridge, a tree against the sky, windows, haze, moonlight and some low stars passing behind the ridge.
+ground, unchanged framing and exposure, ideally 10–30 each at 14 and 35 mm. Please include dark
+ridges, snow or pale rock, trees, windows, a lake, haze, moonlight and low stars passing behind
+the ridge. An upright shot with a cliff against one side would also be useful.
 
 Android and Timelapse Studio share the implementation in `core/src/nightscape/`. The apps read
 one raw file at a time. Two finished layers and a mask allow quick corrections. The web app is
@@ -75,8 +76,8 @@ Run `cargo test --release --locked -p timestack-core --lib nightscape::scenes --
 Set NIGHTSCAPE_DRAWINGS to an existing directory to inspect the drawn pictures and error maps.
 Each has 408,000 pixels, including 1,383 branch pixels. Every frame matched. The masks agreed
 with at least 99.97% of the pixels, and every error was within three pixels of the boundary.
-The bands are the five pixels on each side including
-the branches. Bias is the signed difference of total white-balanced linear light against the
+The bands are the five pixels on each side including the branches.
+Bias is the signed difference of total white-balanced linear light against the
 noise-free middle image through the same Bayer filters and demosaic. Noise is green RMS error
 against that image in two patches relative to one exposure. Width is the star detector's median
 FWHM in the upper sky, in pixels. The populations of detected stars can differ.
@@ -137,6 +138,41 @@ mkdir -p output/drawn
 NIGHTSCAPE_FIRST=9600 NIGHTSCAPE_COUNT=72 NIGHTSCAPE_DRAWINGS="$PWD/output/drawn" \
   cargo test --release --locked -p timestack-core --lib nightscape::varied -- --nocapture
 ```
+
+### Independent evaluation
+
+The mask and generator were frozen at `0caf471` before running 9600–9671. **72 of 72
+reached 99%**. The median was 99.713%, the mean 99.723% and the lowest 99.114%.
+The scenes spanned 14–50 mm and 5–30 exposures. All 1,212 frames aligned and none
+of the scenes fell back to the ground stack. All six sky-only pictures had zero errors.
+The worst corner had 88 errors, the worst cliff 1,012 and the worst lake 19, each out
+of 194,400 pixels. Eleven pictures carried the border warning. All scored above 99%,
+so this run shows that the warning can be conservative. It had no case below 95% to
+test sensitivity. The earlier failed lake did trigger it.
+
+The scenes are new draws from one generator. They share the same kinds of geometry and
+sensor noise. They cannot establish a success rate for real photos. The join brightness,
+width and noise tests use the separate eight fixed scenes above.
+
+I inspected the drawings and their error maps. In 9602 the cliff retains the same texture
+up to the top, and in 9604 the pale strip of snow has a single edge against the sky. In
+9608 I can see stars through the branches, with flecks of colour on the thinnest twigs.
+The lake in 9603 has only faint traces of the reflections. The stationary stack suppresses
+moving points on water. It does not reconstruct the reflections as sharp stars.
+
+### Five lowest scores
+
+Green marks correctly assigned sky and black marks correctly assigned ground. Pink marks
+sky lost to the ground, orange marks ground used as sky. The error maps are JPEGs for
+display. Counts come from the full binary mask before encoding.
+
+| Drawn result | Error map | What I see |
+|---|---|---|
+| ![Town and trees](20261226-nightscape/seed-9671.jpg) | ![Gaps beside the lamps](20261226-nightscape/seed-9671-errors.jpg) | **9671 · 99.114%** · 1,722 wrong. The lamp beside the fourth house almost touches the wall. The mask closes that narrow gap and cuts across a few branches. |
+| ![Houses on rough slopes](20261226-nightscape/seed-9659.jpg) | ![Errors along walls](20261226-nightscape/seed-9659-errors.jpg) | **9659 · 99.252%** · 1,454 wrong. The edges of the bright buildings extend into the sky by a few pixels. Small dips in the rough ridge are filled in. The warning appeared here. |
+| ![Town on a low ridge](20261226-nightscape/seed-9647.jpg) | ![Thin strips around houses](20261226-nightscape/seed-9647-errors.jpg) | **9647 · 99.317%** · 1,327 wrong. Thin strips of sky beside vertical walls disappear, especially on the left. The lamps remain round and the windows stay separate. |
+| ![Pale sand under stars](20261226-nightscape/seed-9610.jpg) | ![Errors on a jagged skyline](20261226-nightscape/seed-9610-errors.jpg) | **9610 · 99.344%** · 1,275 wrong. The cut misses small teeth and notches in the uneven sand ridge. Both kinds of error are scattered along its length. |
+| ![Moonlit rock](20261226-nightscape/seed-9653.jpg) | ![Errors along two peaks](20261226-nightscape/seed-9653-errors.jpg) | **9653 · 99.380%** · 1,205 wrong. The rock texture stays sharp. The cut smooths over fine dips on both hills, leaving tiny coloured fringes. |
 
 ## Rendering and Studio
 
@@ -217,13 +253,28 @@ noise also changes the threshold, so this is not a census of physical stars.
 
 | Image | Left third | Centre | Right third | Whole picture | Median width |
 |---|---:|---:|---:|---:|---:|
-| Middle exposure | 5,784 | 10,126 | 3,520 | 19,430 | 4.281 px |
-| Finished JPEG | 6,906 | 14,285 | 5,465 | 26,656 | 4.242 px |
+| Middle exposure of 3 | 5,784 | 10,126 | 3,520 | 19,430 | 4.281 px |
+| Finished JPEG, 3 | 6,906 | 14,285 | 5,465 | 26,656 | 4.242 px |
+| Middle exposure of 20 | 5,784 | 10,043 | 3,536 | 19,363 | 4.295 px |
+| Finished JPEG, 20 | 7,193 | 14,854 | 6,570 | 28,617 | 4.282 px |
 
 The new mask covers **99.7649%**. The largest change in sky coverage from one column to
 the next is 244 rows. The wall is gone. Of the 234 bright stars matched within two pixels in
 all three inputs, all were sky. Repeating the check with the same transforms and **no limit**
 on the number of raw detections found 13,372 matches in every frame, all inside the mask.
+With the same three files repeated in order to 20, **99.7636%** was sky and the largest
+change was 245 rows. All 215 bright matches and all 12,842 unlimited matches were inside.
+The middle exposure is the same input but the hot pixel search samples a different set.
+Neither run triggered the border warning. These checks used the release profile with link-time
+optimisation off. The Studio timings below use the ordinary release build.
+
+To check the finished picture for the wall, I split it into 24 equal vertical strips.
+I took the 100 brightest unsaturated local maxima in each strip of the same single exposure
+and measured their contrast in both results. Across the two strips on either side of the
+reported wall, the median fractions of the original contrast were 1.26 and 0.08 before the
+fix, 1.25 and 1.24 with three inputs now, and 1.32 and 1.24 with 20 inputs. The largest
+drop between any two strips went from 1.18 to 0.14 and 0.20 respectively. A fraction above
+one means a peak stood out more against its local background.
 
 I also checked the reported upper-right problem area numerically in a window 4% of the
 picture width and height around it. Of the ten brightest unsaturated local maxima in the
