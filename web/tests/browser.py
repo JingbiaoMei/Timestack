@@ -78,7 +78,8 @@ def main():
             page.problems = []
             page.said = []
             page.on("console", lambda m: page.said.append(m.text))
-            page.on("console", lambda m: m.type in ("error", "warning") and page.problems.append(m.text))
+            # Playwright's WebKit lacks some icons of its own video controls, and says so.
+            page.on("console", lambda m: m.type in ("error", "warning") and "iconName = " not in m.text and page.problems.append(m.text))
             page.on("pageerror", lambda e: page.problems.append(str(e)))
             page.add_init_script(f"localStorage.setItem('choices', {json.dumps(json.dumps(choices))})")
             if route:
