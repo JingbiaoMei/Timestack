@@ -283,4 +283,26 @@
     <string name="gallery_refused_video">La galería no aceptó el video.</string>
     <string name="could_not_open">No se pudo abrir.</string>
     <string name="service_refused">Android no permitió apilar en segundo plano: %s</string>
+
+    <string name="raw_files">Para HDR y Paisaje nocturno también puedes elegir archivos RAW, como ARW o DNG.</string>
+    <string name="file_types">Elige solo archivos RAW o solo fotos JPEG.</string>
+    <string name="hdr_dng">DNG lineal</string>
+    <string name="hdr_dng_text">Revela la foto combinada en un editor RAW. El archivo es grande.</string>
+    <string name="hdr_save_dng">%1$s, %2$s, se guardará como DNG en Pictures/Timestack.</string>
+    <string name="hdr_dng_preview">Esta es una vista previa. Abre el DNG en un editor RAW.</string>
+
+    <string name="kind_nightscape">Paisaje nocturno</string>
+    <string name="kind_nightscape_text">Estrellas y suelo nítidos. Usa de 10 a 30 fotos RAW o JPEG tomadas con trípode y la misma exposición.</string>
+    <string name="night_check_border">Revisa el límite entre el cielo y el suelo.</string>
+    <string name="night_edit">Corregir el cielo</string>
+    <string name="night_hint">El azul marca el cielo. Pinta sobre los errores.</string>
+    <string name="night_sky">Cielo</string>
+    <string name="night_ground">Suelo</string>
+    <string name="night_brush">Tamaño del pincel</string>
+    <string name="night_undo">Deshacer</string>
+    <string name="night_save">Guardar una copia</string>
+    <string name="night_few">Faltan fotos. Solo se apiló el suelo.</string>
+    <string name="night_stars">Se ven muy pocas estrellas. Solo se apiló el suelo.</string>
+    <string name="night_clouds">Quizá las nubes taparon las estrellas. Solo se apiló el suelo.</string>
+    <string name="night_moved">La cámara se movió. Solo se apiló el suelo.</string>
 </resources>

@@ -32,6 +32,8 @@ pub mod metadata;
 pub mod nightscape;
 pub mod output;
 pub mod profile;
+#[cfg(feature = "raw")]
+pub mod raw_hdr;
 pub mod register;
 pub mod stack;
 pub mod stars;

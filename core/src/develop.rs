@@ -338,6 +338,15 @@ pub struct HotPixelSearch {
 }
 
 impl HotPixelSearch {
+    /// Reads one raw at a time so the hot pixel search need not keep several large files in memory.
+    /// Returns false for a sensor with no Bayer mosaic.
+    pub fn add_raw(&mut self, bytes: &[u8]) -> Result<bool, String> {
+        let raw = decode(bytes)?;
+        let Some(mosaic) = Mosaic::of(&raw) else { return Ok(false) };
+        self.add(&mosaic)?;
+        Ok(true)
+    }
+
     /// Adds a frame, the same size as those before it.
     pub fn add(&mut self, m: &Mosaic) -> Result<(), String> {
         let data = &m.data[..m.width * m.height];

@@ -289,4 +289,26 @@
     <string name="gallery_refused_video">La galerie a refusé la vidéo.</string>
     <string name="could_not_open">Impossible de l\'ouvrir.</string>
     <string name="service_refused">Android a refusé de lancer l\'empilement en arrière-plan : %s</string>
+
+    <string name="raw_files">Pour le HDR et le Paysage nocturne, vous pouvez aussi choisir des fichiers RAW, comme ARW ou DNG.</string>
+    <string name="file_types">Choisissez uniquement des fichiers RAW ou uniquement des photos JPEG.</string>
+    <string name="hdr_dng">DNG linéaire</string>
+    <string name="hdr_dng_text">Développez la photo fusionnée dans un éditeur RAW. Fichier volumineux.</string>
+    <string name="hdr_save_dng">%1$s, %2$s, enregistrée au format DNG dans Pictures/Timestack.</string>
+    <string name="hdr_dng_preview">Ceci est un aperçu. Ouvrez le DNG dans un éditeur RAW.</string>
+
+    <string name="kind_nightscape">Paysage nocturne</string>
+    <string name="kind_nightscape_text">Étoiles et sol nets. Utilisez 10 à 30 photos RAW ou JPEG prises sur trépied avec la même exposition.</string>
+    <string name="night_check_border">Vérifiez la limite entre le ciel et le sol.</string>
+    <string name="night_edit">Corriger le ciel</string>
+    <string name="night_hint">Le bleu indique le ciel. Peignez sur les erreurs.</string>
+    <string name="night_sky">Ciel</string>
+    <string name="night_ground">Sol</string>
+    <string name="night_brush">Taille du pinceau</string>
+    <string name="night_undo">Annuler le trait</string>
+    <string name="night_save">Enregistrer une copie</string>
+    <string name="night_few">Trop peu de photos. Seul le sol a été empilé.</string>
+    <string name="night_stars">Trop peu d’étoiles visibles. Seul le sol a été empilé.</string>
+    <string name="night_clouds">Les nuages ont pu cacher les étoiles. Seul le sol a été empilé.</string>
+    <string name="night_moved">L’appareil a bougé. Seul le sol a été empilé.</string>
 </resources>

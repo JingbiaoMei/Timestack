@@ -189,3 +189,31 @@ def test_window_can_be_stopped(window, brackets):
     assert w.wait(lambda: not w._task)
     assert w.status_lbl.text() == "Cancelled." and not list(brackets.glob("*_clean_*"))
     assert not list(brackets.glob(".stacking-*")) and w.btn_go.isEnabled()
+
+
+def test_window_offers_dng_for_raw_hdr(window, tmp_path):
+    from tests.test_raw_hdr import write_dng
+
+    w = window
+    assert w.fast_hdr.isHidden() and w.format.findData("dng") < 0
+    photos = tmp_path / "raw"
+    photos.mkdir()
+    for n in (1, 2, 4):
+        write_dng(photos / f"{n}.dng", n)
+        Image.new("RGB", (128, 96)).save(photos / f"{n}.jpg")
+    w.open_paths([photos])
+    assert w.wait(lambda: not w._task)
+    assert not w.fast_hdr.isHidden() and not w.fast_hdr.isChecked()
+    assert len(w.photos) == 3 and all(p.suffix == ".dng" for p in w.photos)
+    w.fast_hdr.setChecked(True)
+    assert w.format.findData("dng") < 0
+    w.fast_hdr.setChecked(False)
+    w.format.setCurrentIndex(w.format.findData("dng"))
+    assert w.format.currentData() == "dng"
+    w.start()
+    assert w.wait(lambda: not w._task)
+    assert w.groups[0].result.path == photos / "1_hdr_3.dng"
+    assert w.groups[0].result.path.is_file() and not w.said
+    w.kinds.buttons()[1].setChecked(True)
+    assert w.fast_hdr.isHidden() and w.format.findData("dng") < 0
+    assert len(w.photos) == 3 and all(p.suffix == ".jpg" for p in w.photos)

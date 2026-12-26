@@ -318,4 +318,26 @@
     <string name="could_not_open">Es konnte nicht geöffnet werden.</string>
     <!-- %s is Android's own message. -->
     <string name="service_refused">Android hat das Stapeln im Hintergrund nicht gestartet: %s</string>
+
+    <string name="raw_files">Für HDR und Nachtlandschaft kannst du auch RAW-Dateien wie ARW oder DNG wählen.</string>
+    <string name="file_types">Wähle nur RAW-Dateien oder nur JPEG-Fotos.</string>
+    <string name="hdr_dng">Lineares DNG</string>
+    <string name="hdr_dng_text">Entwickle das zusammengefügte Bild in einem RAW-Konverter. Große Datei.</string>
+    <string name="hdr_save_dng">%1$s, %2$s, als DNG in Pictures/Timestack gespeichert.</string>
+    <string name="hdr_dng_preview">Dies ist eine Vorschau. Öffne das DNG in einem RAW-Konverter.</string>
+
+    <string name="kind_nightscape">Nachtlandschaft</string>
+    <string name="kind_nightscape_text">Scharfe Sterne und scharfer Vordergrund. Wähle 10 bis 30 RAW- oder JPEG-Fotos vom Stativ mit gleicher Belichtung.</string>
+    <string name="night_check_border">Prüfe die Grenze zwischen Himmel und Boden.</string>
+    <string name="night_edit">Himmel korrigieren</string>
+    <string name="night_hint">Blau markiert den Himmel. Übermale die Fehler.</string>
+    <string name="night_sky">Himmel</string>
+    <string name="night_ground">Boden</string>
+    <string name="night_brush">Pinselgröße</string>
+    <string name="night_undo">Rückgängig</string>
+    <string name="night_save">Kopie speichern</string>
+    <string name="night_few">Zu wenige Fotos. Nur der Vordergrund wurde gestapelt.</string>
+    <string name="night_stars">Zu wenige Sterne sichtbar. Nur der Vordergrund wurde gestapelt.</string>
+    <string name="night_clouds">Wolken haben vielleicht die Sterne verdeckt. Nur der Vordergrund wurde gestapelt.</string>
+    <string name="night_moved">Die Kamera hat sich bewegt. Nur der Vordergrund wurde gestapelt.</string>
 </resources>

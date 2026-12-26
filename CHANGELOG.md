@@ -1,5 +1,16 @@
 # Changelog
 
+## Next version
+
+For Android; not released yet.
+
+- **HDR from raw files.** Choose the raw files of one bracket (ARW, DNG and others) instead of its JPEGs. The
+  picture follows the camera's colours and keeps the sun white. Save it as a JPEG, a 16-bit TIFF, or a **linear
+  DNG** to develop in a raw editor.
+- **Nightscape** (experimental): a new kind of stack with sharp stars and sharp ground, from 10 to 30 raw files or
+  JPEGs taken on a tripod at one exposure. The app finds the sky by itself, says when to check the border, and
+  **Correct the sky** paints over mistakes without stacking again.
+
 ## 1.1.0 - 2026-12-26
 
 For Android, and in the browser at the same time.

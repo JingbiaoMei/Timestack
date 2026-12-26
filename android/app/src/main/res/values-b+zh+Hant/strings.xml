@@ -260,4 +260,26 @@
     <string name="gallery_refused_video">相簿拒絕接收這段影片。</string>
     <string name="could_not_open">無法開啟。</string>
     <string name="service_refused">Android 不允許在背景開始疊圖：%s</string>
+
+    <string name="raw_files">合成 HDR 或星野時，也可以選擇 ARW、DNG 等 RAW 檔案。</string>
+    <string name="file_types">請只選 RAW 檔案或只選 JPEG 相片。</string>
+    <string name="hdr_dng">線性 DNG</string>
+    <string name="hdr_dng_text">可在 RAW 編輯軟體中調整合成的相片。檔案較大。</string>
+    <string name="hdr_save_dng">%1$s，%2$s，已以 DNG 格式儲存到 Pictures/Timestack。</string>
+    <string name="hdr_dng_preview">這裡顯示的是預覽圖。請用 RAW 編輯軟體開啟 DNG。</string>
+
+    <string name="kind_nightscape">星野</string>
+    <string name="kind_nightscape_text">星點和地景都清晰。用腳架以相同曝光拍攝 10 到 30 張 RAW 或 JPEG 相片。</string>
+    <string name="night_check_border">請檢查天空與地景的交界處。</string>
+    <string name="night_edit">修正天空</string>
+    <string name="night_hint">藍色表示天空。塗抹需要修正的區域。</string>
+    <string name="night_sky">天空</string>
+    <string name="night_ground">地景</string>
+    <string name="night_brush">筆刷大小</string>
+    <string name="night_undo">復原</string>
+    <string name="night_save">儲存副本</string>
+    <string name="night_few">相片太少，只疊合了地景。</string>
+    <string name="night_stars">可見的星星太少，只疊合了地景。</string>
+    <string name="night_clouds">雲層可能遮住了星星，只疊合了地景。</string>
+    <string name="night_moved">相機移動了，只疊合了地景。</string>
 </resources>

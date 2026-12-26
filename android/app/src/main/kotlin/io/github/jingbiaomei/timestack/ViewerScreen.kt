@@ -145,6 +145,7 @@ fun ViewerScreen(nav: Navigator, id: String) {
                 ) {
                     Column(Modifier.navigationBarsPadding().padding(20.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(summary(entry), style = MaterialTheme.typography.titleSmall)
+                        if (entry.mode == NIGHT) NightControls(nav, entry)
                         entry.picture?.let {
                             Text(it.location, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
@@ -163,9 +164,9 @@ fun ViewerScreen(nav: Navigator, id: String) {
                                 color = MaterialTheme.colorScheme.tertiary,
                             )
                         }
-                        if (entry.isTiff) {
+                        if (entry.isTiff || entry.picture?.mime == "image/x-adobe-dng") {
                             Text(
-                                stringResource(R.string.tiff_preview),
+                                stringResource(if (entry.isTiff) R.string.tiff_preview else R.string.hdr_dng_preview),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )

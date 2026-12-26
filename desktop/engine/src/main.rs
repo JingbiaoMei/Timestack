@@ -13,8 +13,10 @@
 //! The last event is `failed`, with the `reason`, if something went wrong. Stopping the program part way
 //! leaves no result; the app deletes its working folder.
 //!
-//! Photos are JPEGs, or raw files built like a TIFF (ARW, NEF, CR2, DNG, ...), of which the JPEG the
-//! camera put inside is used.
+//! Photos are JPEGs, or raw files built like a TIFF (ARW, NEF, CR2, DNG, ...), with the JPEG inside
+//! used for previews, stacks other than HDR and the faster HDR option.
+
+mod raw;
 
 use std::fs::File;
 use std::io::{Read, Write};
@@ -26,6 +28,8 @@ use timestack_core::decode::decode_jpeg;
 use timestack_core::metadata::{self, Shot};
 use timestack_core::output::{encode_jpeg, write_jpeg, write_tiff16};
 use timestack_core::stack::{Mode, Stacker, middle_exposure};
+
+mod nightscape;
 
 const PREVIEW_SIDE: usize = 1600;
 /// The last one, and a photo looked at: sharp in a window that fills a 4K screen.
@@ -58,12 +62,26 @@ fn answer(request: &str, tell: &mut impl FnMut(Value)) -> Result<(), String> {
         Some("sets") => tell(json!({ "event": "sets", "sets": sets(&files()) })),
         Some("look") => {
             let path = |k: &str| request[k].as_str().map(PathBuf::from).ok_or(format!("no {k}"));
-            let jpeg = read(&path("file")?)?;
-            let mut one = Stacker::new(Mode::Latest);
-            one.add(&decode_jpeg(&jpeg)?)?;
-            write_jpeg(&one.preview(SHARP_SIDE).ok_or("an empty photo")?, &path("out")?, 88, metadata::photo_profile(&jpeg).as_deref())?;
-            tell(json!({ "event": "look", "orientation": metadata::orientation(&jpeg) }));
+            let file = path("file")?;
+            let out = path("out")?;
+            let orientation = match read(&file) {
+                Ok(jpeg) => {
+                    let mut one = Stacker::new(Mode::Latest);
+                    one.add(&decode_jpeg(&jpeg)?)?;
+                    write_jpeg(&one.preview(SHARP_SIDE).ok_or("an empty photo")?, &out, 88, metadata::photo_profile(&jpeg).as_deref())?;
+                    metadata::orientation(&jpeg)
+                }
+                Err(reason) => {
+                    let bytes = std::fs::read(file).map_err(|_| reason)?;
+                    let (p, orientation) = timestack_core::raw_hdr::preview_file(&bytes, SHARP_SIDE)?;
+                    write_jpeg(&p, &out, 88, None)?;
+                    orientation
+                }
+            };
+            tell(json!({ "event": "look", "orientation": orientation }));
         }
+        Some("rejoin") => nightscape::run(&request, &[], tell)?,
+        Some("stack") if request["mode"] == "nightscape" => nightscape::run(&request, &files(), tell)?,
         Some("stack") => stack(&Order::from(&request, files())?, tell)?,
         other => return Err(format!("unknown request {other:?}")),
     }
@@ -75,7 +93,8 @@ struct Order {
     files: Vec<PathBuf>,
     mode: Mode,
     line_up: bool,
-    /// The result: a 16-bit TIFF if it ends in .tif or .tiff, otherwise a JPEG.
+    fast: bool,
+    /// The extension selects a 16-bit TIFF, linear DNG or JPEG.
     out: PathBuf,
     quality: u8,
     /// Where to keep a small JPEG of the stack so far, for the app to show.
@@ -99,6 +118,7 @@ impl Order {
         Ok(Order {
             files,
             mode,
+            fast: v["fast"].as_bool().unwrap_or(false),
             line_up: v["line_up"].as_bool().unwrap_or(false),
             out: text("out").ok_or("no place for the result")?.into(),
             quality: v["quality"].as_u64().unwrap_or(95).clamp(1, 100) as u8,
@@ -150,6 +170,16 @@ fn stack(order: &Order, tell: &mut impl FnMut(Value)) -> Result<(), String> {
         // The others are lined up on the exposure in the middle, so it goes first.
         let exposures: Vec<Option<f64>> = files.iter().map(|f| shot(f).exposure).collect();
         files[..=middle_exposure(&exposures)].rotate_right(1);
+        let jpeg = files.iter().filter(|p| p.extension().is_some_and(|e| e.eq_ignore_ascii_case("jpg") || e.eq_ignore_ascii_case("jpeg"))).count();
+        if !order.fast && jpeg == 0 {
+            return raw::stack(order, &files, tell, started);
+        }
+        if !order.fast && jpeg < files.len() {
+            return Err("Choose raw files or JPEGs together, or use the JPEGs inside the raw files.".into());
+        }
+    }
+    if order.out.extension().is_some_and(|e| e.eq_ignore_ascii_case("dng")) {
+        return Err("A linear DNG needs HDR from raw files.".into());
     }
     let total = files.len();
     let mut stacker = Stacker::new(order.mode);

@@ -302,4 +302,26 @@
     <string name="could_not_open">開けませんでした。</string>
     <!-- %s is Android's own message. -->
     <string name="service_refused">Androidがバックグラウンドで合成を開始しませんでした：%s</string>
+
+    <string name="raw_files">HDR と星景では、ARW や DNG などの RAW ファイルも選べます。</string>
+    <string name="file_types">RAW ファイルか JPEG 写真のどちらか一方を選んでください。</string>
+    <string name="hdr_dng">リニア DNG</string>
+    <string name="hdr_dng_text">合成した写真を RAW 現像ソフトで調整できます。ファイルは大きくなります。</string>
+    <string name="hdr_save_dng">%1$s、%2$s を DNG として Pictures/Timestack に保存します。</string>
+    <string name="hdr_dng_preview">プレビューを表示しています。DNG は RAW 現像ソフトで開いてください。</string>
+
+    <string name="kind_nightscape">星景</string>
+    <string name="kind_nightscape_text">星も地上もくっきり。三脚を使い、同じ露出で撮った RAW または JPEG 写真を 10～30 枚選びます。</string>
+    <string name="night_check_border">空と地上の境界を確認してください。</string>
+    <string name="night_edit">空を修正</string>
+    <string name="night_hint">青い部分が空です。間違っている部分を塗ってください。</string>
+    <string name="night_sky">空</string>
+    <string name="night_ground">地上</string>
+    <string name="night_brush">ブラシの大きさ</string>
+    <string name="night_undo">元に戻す</string>
+    <string name="night_save">コピーを保存</string>
+    <string name="night_few">写真が足りません。地上だけを合成しました。</string>
+    <string name="night_stars">見える星が少なすぎます。地上だけを合成しました。</string>
+    <string name="night_clouds">雲で星が隠れたようです。地上だけを合成しました。</string>
+    <string name="night_moved">カメラが動きました。地上だけを合成しました。</string>
 </resources>

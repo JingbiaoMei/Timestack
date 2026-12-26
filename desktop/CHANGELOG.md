@@ -3,6 +3,20 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/),
 and versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+- **HDR from raw files.** Raw files are developed and merged from the sensor's data instead of the JPEGs inside
+  them, in the camera's own colours, with less noise and more detail near the sun. The result can also be a **linear
+  DNG** to develop in Lightroom or another raw editor. **Use the JPEGs inside raw files (faster)** keeps the
+  old way. From the command line: `--stack hdr`, with `--dng` or `--fast-hdr`.
+- **Nightscape** (experimental): sharp stars and sharp ground from 10 to 30 raw files or JPEGs taken on a tripod
+  at one exposure. **Correct the sky** paints over mistakes along the border without stacking again. From
+  the command line: `--stack nightscape`.
+
+### Changed
+- In a folder with both, HDR and Nightscape take the raw files. The other kinds still take the JPEGs.
+
 ## [0.3.0] - 2026-12-26
 
 ### Added

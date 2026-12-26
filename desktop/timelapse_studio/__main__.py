@@ -151,9 +151,9 @@ def main(argv=None) -> int:
     ap.add_argument("folders", nargs="*", help="image-sequence folder(s)")
     ap.add_argument("--version", action="version", version=f"Timelapse Studio {__version__}")
     ap.add_argument("--batch", action="store_true", help="process the folders without the GUI")
-    ap.add_argument("--stack", choices=["hdr", "mean", "median", "lighten", "comet", "darken"], metavar="KIND",
+    ap.add_argument("--stack", choices=["hdr", "mean", "median", "lighten", "comet", "darken", "nightscape"], metavar="KIND",
                     help="stack the photos of each folder (or the files given) into one picture without the GUI: hdr, "
-                         "mean (average), median (without passers-by), lighten (trails), comet or darken (darkest)")
+                         "mean (average), median (without passers-by), lighten (trails), comet, darken (darkest) or nightscape")
     ap.add_argument("--self-test", action="store_true",
                     help="render a small synthetic sequence with every codec and check the result")
     ap.add_argument("--keep", metavar="DIR", help=argparse.SUPPRESS)          # self-test: keep files in DIR
@@ -164,7 +164,10 @@ def main(argv=None) -> int:
     g = ap.add_argument_group("stacking")
     g.add_argument("--no-line-up", action="store_true",
                    help="use the photos as they are; hdr, mean and median line up photos taken by hand")
-    g.add_argument("--tiff", action="store_true", help="save a 16-bit TIFF instead of a JPEG")
+    fmt = g.add_mutually_exclusive_group()
+    fmt.add_argument("--dng", action="store_true", help="save a linear DNG for HDR from raw files")
+    g.add_argument("--fast-hdr", action="store_true", help="use the JPEGs inside raw files for faster HDR")
+    fmt.add_argument("--tiff", action="store_true", help="save a 16-bit TIFF instead of a JPEG")
     g.add_argument("--comet-length", type=float, default=30, help="photos a comet trail takes to fade (default 30)")
     g = ap.add_argument_group("curve")
     g.add_argument("--smooth", type=float, help="smoothness window in frames (default 120)")
@@ -194,9 +197,14 @@ def main(argv=None) -> int:
         if args.stack:
             if not args.folders:
                 ap.error("--stack needs at least one folder, or the photos")
+            if (args.dng or args.fast_hdr) and args.stack != "hdr":
+                ap.error("--dng and --fast-hdr are for HDR only")
+            if args.dng and args.fast_hdr:
+                ap.error("A linear DNG needs HDR from raw files.")
             from . import stacking
             return stacking.main(args.folders, args.stack, line_up=not args.no_line_up, comet_length=args.comet_length,
-                                 fmt="tiff" if args.tiff else "jpeg", out_dir=args.out_dir)
+                                 fmt="dng" if args.dng else "tiff" if args.tiff else "jpeg",
+                                 out_dir=args.out_dir, fast=args.fast_hdr)
         if args.batch:
             if not args.folders:
                 ap.error("--batch needs at least one folder")

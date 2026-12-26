@@ -66,7 +66,7 @@ pub fn warp_bilinear(src: &Rgb<u16>, t: &Affine, out: &mut Rgb<u16>) {
 }
 
 /// Weights of the four samples around a position `f` (0 to 1) past the second (Catmull and Rom's cubic).
-fn cubic(f: f32) -> [f32; 4] {
+pub(crate) fn cubic(f: f32) -> [f32; 4] {
     let (f2, f3) = (f * f, f * f * f);
     [(-f3 + 2.0 * f2 - f) / 2.0, (3.0 * f3 - 5.0 * f2 + 2.0) / 2.0, (-3.0 * f3 + 4.0 * f2 + f) / 2.0, (f3 - f2) / 2.0]
 }
@@ -75,10 +75,17 @@ fn cubic(f: f32) -> [f32; 4] {
 /// fine detail that [`warp_bilinear`] softens. Positions outside the source show its nearest pixel;
 /// returns which output pixels are inside.
 pub fn warp_cubic(src: &Rgb<u8>, t: &Homography, out: &mut Rgb<u8>) -> Vec<bool> {
+    cubic_rgb(src, t, out, |v| v.clamp(0.0, 255.0) as u8)
+}
+
+/// The same interpolation for camera RGB. Clip only after adding all sixteen taps.
+pub(crate) fn cubic_rgb<T: Copy + Into<f32> + Default + Send + Sync>(
+    src: &Rgb<T>, t: &Homography, out: &mut Rgb<T>, sample: impl Fn(f32) -> T + Sync,
+) -> Vec<bool> {
     let (sw, sh, ow) = (src.width, src.height, out.width);
     let mut inside = vec![false; ow * out.height];
     if inside.is_empty() || sw == 0 || sh == 0 {
-        out.data.fill(0);
+        out.data.fill(T::default());
         return inside;
     }
     let (max_x, max_y) = ((sw - 1) as f64, (sh - 1) as f64);
@@ -97,12 +104,12 @@ pub fn warp_cubic(src: &Rgb<u8>, t: &Homography, out: &mut Rgb<u8>) -> Vec<bool>
                 for (&xx, &wx) in xs.iter().zip(&wx) {
                     let s = &src.data[(yy * sw + xx) * 3..][..3];
                     for c in 0..3 {
-                        sum[c] += s[c] as f32 * wx * wy;
+                        sum[c] += s[c].into() * wx * wy;
                     }
                 }
             }
             for c in 0..3 {
-                px[c] = (sum[c] + 0.5).clamp(0.0, 255.0) as u8;
+                px[c] = sample(sum[c] + 0.5);
             }
         }
     });

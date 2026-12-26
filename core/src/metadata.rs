@@ -318,16 +318,36 @@ const PHOTO_TAGS: [u16; 11] = [0x829A, 0x829D, 0x8827, 0x9003, 0x9011, 0x9291, 0
 /// Version, latitude, longitude and altitude, with their references.
 const GPS_TAGS: [u16; 7] = [0, 1, 2, 3, 4, 5, 6];
 
-/// The EXIF block for a picture made from photos of which `jpeg` is the first: that photo's camera,
+/// The EXIF block for a picture made from photos of which `source` is the first: that photo's camera,
 /// lens, settings, time, place and orientation, with `description` and `software` (ASCII). Nothing else
 /// is carried over, such as the thumbnail, which no longer fits, or the maker's own notes.
-pub fn stack_exif(jpeg: &[u8], description: &str, software: &str) -> Vec<u8> {
-    details(Exif::of(jpeg).as_ref(), &[(0x010E, description), (0x0131, software)])
+pub fn stack_exif(source: &[u8], description: &str, software: &str) -> Vec<u8> {
+    details(Exif::of(source).or_else(|| Exif::block(source)).as_ref(), &[(0x010E, description), (0x0131, software)])
 }
 
 /// An EXIF block with what is carried over from `source`, and these `texts` in its main directory.
 fn details(source: Option<&Exif>, texts: &[(u16, &str)]) -> Vec<u8> {
-    let big = source.is_some_and(|s| s.big);
+    write_details(source, texts, None)
+}
+
+/// Details for a picture developed to sRGB from a raw file, even when that has no embedded JPEG.
+/// Little-endian, so that the same block can head a TIFF without changing offsets.
+#[cfg(feature = "raw")]
+pub(crate) fn developed_exif(file: &[u8], description: &str, orientation: u16) -> Vec<u8> {
+    let source = Exif::block(file).or_else(|| Exif::of(file));
+    write_details(source.as_ref(), &[(0x010E, description), (0x0131, "Timestack")], Some(orientation))
+}
+
+/// The same from the details kept of a raw merge's reference, with its orientation.
+#[cfg(feature = "raw")]
+pub(crate) fn rendered_exif(kept: &[u8], description: &str, software: &str) -> Vec<u8> {
+    let source = Exif::block(kept);
+    let orientation = source.as_ref().map_or(1, |s| s.orientation());
+    write_details(source.as_ref(), &[(0x010E, description), (0x0131, software)], Some(orientation))
+}
+
+fn write_details(source: Option<&Exif>, texts: &[(u16, &str)], developed: Option<u16>) -> Vec<u8> {
+    let big = developed.is_none() && source.is_some_and(|s| s.big);
     let short = |v: u16| if big { v.to_be_bytes() } else { v.to_le_bytes() };
     let long = |v: u32| if big { v.to_be_bytes() } else { v.to_le_bytes() };
     let text = |tag: u16, s: &str| {
@@ -345,8 +365,19 @@ fn details(source: Option<&Exif>, texts: &[(u16, &str)]) -> Vec<u8> {
         gps = pick(s.sub(&entries, 0x8825), &GPS_TAGS);
         main = pick(entries, &MAIN_TAGS);
     }
+    if developed.is_some() {
+        if source.is_some_and(|s| s.big) {
+            for (_, kind, _, value) in main.iter_mut().chain(&mut photo).chain(&mut gps) {
+                // A rational is two longs, each swapped separately.
+                let unit = match *kind { 3 | 8 => 2, 4 | 5 | 9 | 10 | 11 => 4, 12 => 8, _ => continue };
+                value.chunks_exact_mut(unit).for_each(|n| n.reverse());
+            }
+        }
+        photo.retain(|e| e.0 != 0xA001);
+        photo.push((0xA001, 3, 1, short(1).to_vec()));
+    }
     main.extend(texts.iter().map(|&(tag, s)| text(tag, s)));
-    main.push((0x0112, 3, 1, short(source.map_or(1, |s| s.orientation())).to_vec()));
+    main.push((0x0112, 3, 1, short(developed.unwrap_or_else(|| source.map_or(1, |s| s.orientation()))).to_vec()));
     photo.push((0x9000, 7, 4, b"0232".to_vec()));
     // The directories' places are filled in below.
     main.push((0x8769, 4, 1, vec![0; 4]));
