@@ -72,12 +72,7 @@ pub fn prepare(raw: &[u8], cache: &Path, s: &Settings, hot: &HotPixels) -> Resul
 /// As [`prepare`], for a frame already developed.
 pub fn prepare_developed(dev: Developed, cache: &Path, s: &Settings) -> Result<Prepared, String> {
     let lum = stars::luminance(&dev.image, s.bin);
-    // A tile spanning much of a small sky measures cloud gradients as noise.
-    let mut params = s.stars.clone();
-    if params.tile == stars::Params::default().tile {
-        params.tile = params.tile.min((lum.height / 16).max(16));
-    }
-    let found = stars::detect(&lum, &params).iter().map(|st| stars::unbin(st, s.bin)).collect();
+    let found = stars::detect(&lum, &s.stars).iter().map(|st| stars::unbin(st, s.bin)).collect();
     drop(lum);
     write_cache(&dev.image, cache)?;
     Ok(Prepared {
@@ -115,15 +110,20 @@ fn write_cache(img: &Rgb<u16>, path: &Path) -> Result<(), String> {
 
 /// Rows `y0..y1` of a cached frame `width` pixels wide.
 fn read_rows(file: &mut File, width: usize, y0: usize, y1: usize) -> Result<Vec<u16>, String> {
-    let row_bytes = width * 3 * 2;
     let mut data = vec![0u16; (y1 - y0) * width * 3];
+    read_into(file, width, y0, &mut data)?;
+    Ok(data)
+}
+
+fn read_into(file: &mut File, width: usize, y0: usize, data: &mut [u16]) -> Result<(), String> {
+    let row_bytes = width * 3 * 2;
     // SAFETY: as above. Every pair of bytes represents a valid u16.
     let (_, bytes, _) = unsafe { data.align_to_mut::<u8>() };
     file.seek(SeekFrom::Start((y0 * row_bytes) as u64)).map_err(|e| e.to_string())?;
     file.read_exact(bytes).map_err(|e| format!("reading the cache: {e}"))?;
     #[cfg(target_endian = "big")]
-    for v in &mut data { *v = u16::from_le(*v); }
-    Ok(data)
+    for v in data { *v = u16::from_le(*v); }
+    Ok(())
 }
 
 /// The sky and ground stacks, in the frames' linear camera RGB (no white balance).

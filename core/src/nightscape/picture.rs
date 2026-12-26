@@ -40,6 +40,13 @@ fn jpeg(bytes: &[u8]) -> Result<Developed, String> {
     })
 }
 
+pub(super) fn settings(height: usize) -> Settings {
+    let mut s = Settings::default();
+    // A tile spanning much of a small sky measures cloud gradients as noise.
+    s.stars.tile = s.stars.tile.min((height / s.bin / 16).max(16));
+    s
+}
+
 /// The caller owns a dedicated scratch directory and removes it on cancellation
 /// or failure. After success it can keep it for edits until the picture is closed.
 pub fn make(files: &[PathBuf], dir: &Path, mut progress: impl FnMut(Progress) -> bool) -> Result<Value, String> {
@@ -58,7 +65,6 @@ pub fn make(files: &[PathBuf], dir: &Path, mut progress: impl FnMut(Progress) ->
     let hot = search.finish();
     let mut frames = Vec::new();
     let mut is_jpeg = false;
-    let settings = Settings::default();
     for (i, path) in files.iter().enumerate() {
         let bytes = fs::read(path).map_err(storage)?;
         let compressed = detect(&bytes) == Kind::Jpeg;
@@ -72,7 +78,8 @@ pub fn make(files: &[PathBuf], dir: &Path, mut progress: impl FnMut(Progress) ->
             fs::write(dir.join("details"), details).map_err(storage)?;
         }
         drop(bytes);
-        frames.push(prepare_developed(dev, &dir.join(format!("frame-{i}")), &settings)?);
+        let s = settings(dev.image.height);
+        frames.push(prepare_developed(dev, &dir.join(format!("frame-{i}")), &s)?);
         if !progress(Progress::Reading(i + 1, n)) { return Err("Cancelled".into()); }
     }
     let layers = integrate(&frames, |a, b| progress(Progress::Stacking(a, b)))?;

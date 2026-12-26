@@ -89,7 +89,7 @@ fn run(mm: usize, cloud: bool, moon: bool, n: usize) {
         let image = demosaic(&sensor(raw), AREA, WB, &hot);
         if i == mid { single = image.clone(); }
         let dev = Developed { image, white_balance: WB, xyz_to_camera: None, orientation: 1, make: "Test".into(), model: "Bayer".into() };
-        prepare_developed(dev, &scratch.0.join(format!("{i}")), &Settings::default()).unwrap()
+        prepare_developed(dev, &scratch.0.join(format!("{i}")), &picture::settings(H)).unwrap()
     }).collect();
     let layers = integrate(&frames, |_, _| true).unwrap();
     assert_eq!(layers.warning, None, "{label}");
@@ -171,3 +171,31 @@ fn wide_moon() { run(14, false, true, 16); }
 fn normal_haze() { run(35, true, false, 12); }
 #[test]
 fn normal_moon() { run(35, false, true, 16); }
+
+#[test]
+fn a_bump_or_unrelated_points_leave_a_ground_picture() {
+    let scratch = Scratch::new("bump");
+    let mut rng = Rng(118);
+    for moved in [true, false] {
+        let frames: Vec<_> = (0..5).map(|i| {
+            let mut image = Rgb::new(320, 220);
+            for (p, rgb) in image.data.chunks_exact_mut(3).enumerate() {
+                let (x, y) = (p % 320, p / 320);
+                let shift = if moved && i == 0 { 4 } else { 0 };
+                rgb.fill(if y < 160 { 1500 } else if (x + shift) % 18 < 8 { 450 } else { 100 });
+            }
+            let dev = Developed { image, white_balance: [1.0; 3], xyz_to_camera: None, orientation: 1, make: String::new(), model: String::new() };
+            let mut frame = prepare_developed(dev, &scratch.0.join(format!("{i}")), &picture::settings(220)).unwrap();
+            // The same number of peaks, but none belong to the same star field.
+            frame.stars = (0..25).map(|_| Star {
+                x: rng.next() * 320.0, y: rng.next() * 140.0, peak: 100.0,
+                flux: 300.0, fwhm: 3.0, elongation: 1.0,
+            }).collect();
+            frame
+        }).collect();
+        let layers = integrate(&frames, |_, _| true).unwrap();
+        assert_eq!(layers.warning, Some(if moved { "moved" } else { "clouds" }));
+        assert_eq!(layers.ground.data[0], 1500);
+        assert!(layers.mask.data.iter().all(|&m| m == 0));
+    }
+}

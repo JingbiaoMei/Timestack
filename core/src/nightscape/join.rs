@@ -37,10 +37,14 @@ pub fn integrate(frames: &[Prepared], mut progress: impl FnMut(usize, usize) -> 
     let mut files = frames.iter().map(|f| File::open(&f.cache)).collect::<Result<Vec<_>, _>>().map_err(|e| e.to_string())?;
     let mut ground = Rgb::new(w, h);
     let mut samples = Samples::new(w, h);
-    let rows = strip(w, n, samples.bin);
+    let rows = strip(w, n, samples.bin).min(h);
+    let mut parts = vec![vec![0u16; rows * w * 3]; n];
     for y in (0..h).step_by(rows) {
         let end = (y + rows).min(h);
-        let parts = files.par_iter_mut().map(|f| read_rows(f, w, y, end)).collect::<Result<Vec<_>, _>>()?;
+        parts.par_iter_mut().zip(files.par_iter_mut()).try_for_each(|(part, f)| {
+            part.truncate((end - y) * w * 3);
+            read_into(f, w, y, part)
+        })?;
         samples.collect(&parts, y, w, h);
         let refs: Vec<_> = parts.iter().map(|p| (p.as_slice(), None)).collect();
         combine(&refs, 3.0, &mut ground.data[y * w * 3..end * w * 3], None);
@@ -68,34 +72,48 @@ pub fn integrate(frames: &[Prepared], mut progress: impl FnMut(usize, usize) -> 
     let mask = samples.find(&ground, &transforms, first.orientation);
     let clear = footprint(&mask);
     let mut sky = Rgb::new(w, h);
+    // Reuse the strip buffers and a fixed pool of source bands. Allocating a
+    // different length for each slightly different rotation can leave hundreds
+    // of MB stranded in the workers' allocators.
+    for p in &mut parts { p.resize(rows * w * 3, 0); }
+    let mut have = vec![vec![false; rows * w]; n];
+    let largest = (0..h).step_by(rows).map(|y| {
+        transforms.iter().map(|t| {
+            let (lo, hi) = source(t.as_ref(), y, (y + rows).min(h), w, h);
+            hi - lo
+        }).max().unwrap()
+    }).max().unwrap();
+    let batch = ((128 << 20) / (largest * w * 6)).clamp(1, n);
+    let mut buffers = vec![vec![0u16; largest * w * 3]; batch];
     for y in (0..h).step_by(rows) {
         let end = (y + rows).min(h);
-        let bands: Vec<_> = transforms.iter().map(|t| source(t.as_ref(), y, end, w, h)).collect();
-        let largest = bands.iter().map(|&(a, b)| b - a).max().unwrap().max(1);
-        // Up to 128 MiB of source rows, or one band for a very large rotation.
-        let batch = ((256 << 20) / (largest * w * 12)).clamp(1, n);
-        let mut parts = Vec::with_capacity(n);
-        for (k, group) in files.chunks_mut(batch).enumerate() {
-            let group = group.par_iter_mut().enumerate().map(|(j, file)| {
+        let pixels = (end - y) * w;
+        for (k, ((group, dest), flags)) in files.chunks_mut(batch).zip(parts.chunks_mut(batch)).zip(have.chunks_mut(batch)).enumerate() {
+            group.par_iter_mut().zip(dest).zip(flags).zip(&mut buffers).enumerate().try_for_each(|(j, (((file, values), ok), buf))| {
                 let i = k * batch + j;
-                let (lo, hi) = bands[i];
-                let data = read_rows(file, w, lo, hi)?;
+                let Some(t) = &transforms[i] else { return Ok::<(), String>(()) };
+                let (lo, hi) = source(Some(t), y, end, w, h);
+                let values = &mut values[..pixels * 3];
+                let ok = &mut ok[..pixels];
                 if i == mid {
                     // In a narrow slit between branches the reference may be the
                     // only view. Its pixels need no interpolation.
-                    return Ok((data, vec![true; w * (end - y)]));
+                    read_into(file, w, y, values)?;
+                    ok.fill(true);
+                } else {
+                    let data = &mut buf[..(hi - lo) * w * 3];
+                    read_into(file, w, lo, data)?;
+                    resample(data, lo, t, y, &mask, &clear, values, ok);
                 }
-                Ok(match transforms[i] {
-                    Some(t) => resample(&data, lo, &t, y, end, &mask, &clear),
-                    None => (Vec::new(), Vec::new()),
-                })
-            }).collect::<Result<Vec<_>, String>>()?;
-            parts.extend(group);
+                Ok(())
+            })?;
         }
-        let refs: Vec<_> = parts.iter().filter(|p| !p.0.is_empty()).map(|p| (p.0.as_slice(), Some(p.1.as_slice()))).collect();
+        let refs: Vec<_> = parts.iter().zip(&have).zip(&transforms).filter(|(_, t)| t.is_some())
+            .map(|((v, ok), _)| (v.as_slice(), Some(ok.as_slice()))).collect();
         combine(&refs, 3.0, &mut sky.data[y * w * 3..end * w * 3], None);
         if !progress(h + end, 2 * h) { return Err("Cancelled".into()); }
     }
+    drop((parts, have, buffers));
     samples.restore_glow(&mut sky, &mask, mid);
     Ok(Layers { sky, ground, mask, warning, aligned })
 }
@@ -131,11 +149,10 @@ fn footprint(mask: &Plane<u8>) -> Vec<bool> {
     clear
 }
 
-fn resample(data: &[u16], lo: usize, t: &Homography, start: usize, end: usize, mask: &Plane<u8>, clear: &[bool]) -> (Vec<u16>, Vec<bool>) {
+fn resample(data: &[u16], lo: usize, t: &Homography, start: usize, mask: &Plane<u8>, clear: &[bool], values: &mut [u16], have: &mut [bool]) {
     let (w, h) = (mask.width, mask.height);
     let hi = lo + data.len() / (w * 3);
-    let mut values = vec![0; (end - start) * w * 3];
-    let mut have = vec![false; (end - start) * w];
+    have.fill(false);
     values.par_chunks_mut(w * 3).zip(have.par_chunks_mut(w)).enumerate().for_each(|(r, (row, valid))| {
         let y = start + r;
         for (x, (px, ok)) in row.chunks_exact_mut(3).zip(valid).enumerate() {
@@ -167,7 +184,6 @@ fn resample(data: &[u16], lo: usize, t: &Homography, start: usize, end: usize, m
             *ok = true;
         }
     });
-    (values, have)
 }
 
 #[cfg(test)]
@@ -186,10 +202,14 @@ mod tests {
         let mut mask = Plane { width: w, height: h, data: vec![255; w * h] };
         let p = 15 * w + 15;
         let linear = warp_rows(&samples, 0, w, h, &t, 0, h).0[3 * p];
-        let cubic = resample(&samples, 0, &t, 0, h, &mask, &footprint(&mask)).0[3 * p];
+        let mut values = vec![0; samples.len()];
+        let mut ok = vec![false; w * h];
+        resample(&samples, 0, &t, 0, &mask, &footprint(&mask), &mut values, &mut ok);
+        let cubic = values[3 * p];
         eprintln!("half-pixel star peak 30000, bilinear {linear}, cubic {cubic}");
         assert!(cubic > linear + 2000 && cubic <= 30000);
         mask.data[p + 2] = 0;
-        assert!(!resample(&samples, 0, &t, 0, h, &mask, &footprint(&mask)).1[p]);
+        resample(&samples, 0, &t, 0, &mask, &footprint(&mask), &mut values, &mut ok);
+        assert!(!ok[p]);
     }
 }
