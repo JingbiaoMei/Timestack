@@ -71,7 +71,9 @@ final class Pictures: XCTestCase {
         require(app, "notices")
         capture(prefix + "licences")
         back(app)
+        require(app, "licences")
         back(app)
+        require(app, "settings")
 
         choose(app, make: "both", mode: "lighten", prefix: prefix)
         tap(app, "make")
@@ -94,13 +96,16 @@ final class Pictures: XCTestCase {
         require(resumed, "close-player")
         capture(prefix + "player")
         tap(resumed, "close-player")
+        waitForDismissal(resumed, "close-player")
         tap(resumed, "export")
-        require(resumed, language == "en" ? "Save to Files" : "存储到“文件”")
+        let files = language == "en" ? "Save to Files" : "存储到“文件”"
+        require(resumed, files)
         capture(prefix + "export")
         resumed.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2)).tap()
+        waitForDismissal(resumed, files)
         back(resumed)
-        require(resumed, "recent", scroll: true)
-        capture(prefix + "history")
+        let history = require(resumed, "recent", scroll: true)
+        capture(prefix + "history", ready: history)
         resumed.swipeDown()
 
         for make in ["stack", "timeLapse"] {
@@ -147,6 +152,16 @@ final class Pictures: XCTestCase {
             XCTAssertEqual(name, "Night_00_\(kinds[movie] ?? movie)_12.mp4")
         }
         tap(app, "close-details")
+        waitForDismissal(app, "close-details")
+    }
+
+    @MainActor private func waitForDismissal(_ app: XCUIApplication, _ id: String) {
+        let target = app.descendants(matching: .any)[id].firstMatch
+        for _ in 0..<30 {
+            if !target.exists { return }
+            Thread.sleep(forTimeInterval: 0.1)
+        }
+        XCTFail("Still showing \(id)")
     }
 
     @MainActor
@@ -172,14 +187,16 @@ final class Pictures: XCTestCase {
             capture(prefix + make + "-input")
         }
         tap(app, "sample", aboveBar: true)
-        if let prefix {
-            require(app, "photos-ready")
-            capture(prefix + make + "-photos")
-        }
+        let photos = require(app, "photos-ready")
+        if let prefix { capture(prefix + make + "-photos", ready: photos) }
         tap(app, "advance")
         let kind = "mode-" + mode
         tap(app, kind, aboveBar: true)
         let card = require(app, kind)
+        for _ in 0..<20 {
+            if card.isSelected { break }
+            Thread.sleep(forTimeInterval: 0.1)
+        }
         XCTAssertTrue(card.isSelected, "Did not select \(kind)")
         if let prefix { capture(prefix + make + "-kind") }
         tap(app, "advance")
@@ -208,7 +225,8 @@ final class Pictures: XCTestCase {
                 let bottom = require(app, "steps").frame.minY - 16
                 let box = target.frame
                 let visible = min(bottom, box.maxY) - max(top, box.minY)
-                if visible >= min(box.height, bottom - top) - 2, visible > 0, target.isHittable {
+                let clear = box.maxY <= bottom + 2 || box.height > bottom - top
+                if clear, visible >= min(64, box.height) - 2, visible > 0, target.isHittable {
                     let center = max(top, box.minY) + visible / 2
                     app.coordinate(withNormalizedOffset: .zero)
                         .withOffset(CGVector(dx: box.midX, dy: center)).tap()
@@ -216,7 +234,7 @@ final class Pictures: XCTestCase {
                 }
                 // Short drags avoid jumping over tall cards with accessibility text.
                 let middle = (top + bottom) / 2
-                let delta = min(110, (bottom - top) / 5) * (box.midY < middle ? -1 : 1)
+                let delta = min(110, (bottom - top) / 5) * (box.midY < middle && !box.isEmpty ? -1 : 1)
                 let origin = app.coordinate(withNormalizedOffset: .zero)
                 origin.withOffset(CGVector(dx: app.frame.midX, dy: middle + delta))
                     .press(forDuration: 0.05, thenDragTo: origin.withOffset(CGVector(dx: app.frame.midX, dy: middle - delta)))
@@ -246,9 +264,14 @@ final class Pictures: XCTestCase {
     }
 
     @MainActor
-    private func capture(_ name: String) {
+    private func capture(_ name: String, ready: XCUIElement? = nil) {
         // The accessibility tree can switch before the push, sheet or zoom finishes.
         Thread.sleep(forTimeInterval: 0.6)
+        // The lazy grid can start another row during the transition.
+        if let ready, !ready.exists {
+            XCTAssertTrue(ready.waitForExistence(timeout: 10), "Thumbnails missing in \(name)")
+            Thread.sleep(forTimeInterval: 0.1)
+        }
         let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
         shot.name = name
         shot.lifetime = .keepAlways

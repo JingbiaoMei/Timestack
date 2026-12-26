@@ -27,7 +27,10 @@ jobs:
         run: |
           {
             xcodebuild -version
-            xcrun simctl list devices available
+            xcrun simctl list devices available | tee devices.log
+            # Start the newest phone while the host package and app build.
+            phone=$(awk -F '[()]' '/^    iPhone 17 \(/ { id=$2; state=$4 } END { if (state=="Shutdown") print id }' devices.log)
+            if [[ -n "$phone" ]]; then xcrun simctl boot "$phone"; fi
             xcrun xcresulttool help export attachments
             swift --version
             rustup target add aarch64-apple-ios aarch64-apple-ios-sim
