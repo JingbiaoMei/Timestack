@@ -155,7 +155,9 @@ public struct Library: Sendable {
         try files.createDirectory(at: dir, withIntermediateDirectories: true)
     }
 
-    func publish(_ entry: Entry) throws {
+    func publish(_ entry: Entry, automatic: Bool) throws {
+        // A crash cannot leave a published result without its pending Photos request.
+        if automatic { try record(.pending, in: output) }
         try JSONEncoder().encode(entry).write(to: output.appendingPathComponent("entry.json"), options: .atomic)
         try files.createDirectory(at: results, withIntermediateDirectories: true)
         // The rename publishes the picture, video, preview and history together.

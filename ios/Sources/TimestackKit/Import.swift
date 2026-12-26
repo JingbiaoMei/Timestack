@@ -64,10 +64,6 @@ public extension Selection {
 }
 
 public extension Entry {
-    func files(in library: Library) -> [URL] {
-        [picture, movie].compactMap { $0 }.map { library.folder(id).appendingPathComponent($0) }
-    }
-
     func saveToPhotos(in library: Library) async throws {
         guard await PHPhotoLibrary.requestAuthorization(for: .addOnly) == .authorized else {
             throw Problem.photosDenied

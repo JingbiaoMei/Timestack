@@ -188,7 +188,9 @@ final class EngineTests: XCTestCase {
         XCTAssertTrue(movie.cancelled)
         XCTAssertEqual(movie.frames, 2)
         let second = TestMovie()
-        let done = try Job(library: library, plan: plan, device: TestDevice(movie: second), control: Control()) { _ in }.run()
+        let done = try Job(library: library, plan: plan, device: TestDevice(movie: second),
+                           control: Control(), automatic: { true }) { _ in }.run()
+        XCTAssertEqual(library.photoState(done), .pending)
         XCTAssertEqual(second.frames, 64)
         XCTAssertEqual(done.movie, "0_trails_4.mp4")
         let next = try prepare(choices)

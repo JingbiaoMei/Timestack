@@ -69,6 +69,7 @@ struct Job {
     let plan: Plan
     let device: any Device
     let control: Control
+    var automatic: @Sendable () -> Bool = { false }
     var update: (Update) -> Void
     private var choices: Choices { plan.choices }
     private var memory: Int { min(256 << 20, max(0, device.available / 6)) }
@@ -284,7 +285,7 @@ struct Job {
                           orientation: Engine.orientation(source), picture: pictureName, movie: videoName,
                           videoSize: encoded, requestedSize: requested, videoError: videoError,
                           skipped: cursor.skipped, blurred: blurred, seconds: Date().timeIntervalSince(started))
-        try library.publish(entry)
+        try library.publish(entry, automatic: automatic())
         return entry
     }
 }
