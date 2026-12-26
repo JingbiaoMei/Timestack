@@ -41,14 +41,13 @@ nav a:hover, footer a:hover { text-decoration: underline; text-underline-offset:
 .button.filled, .button:hover { background: var(--accent); color: var(--on-accent); }
 .button.filled:hover { background: var(--ink); border-color: var(--ink); }
 
-/* Night: the stack grows as photos are added, and the second line stretches with it. */
+/* Night: the stack grows as photos are added. */
 #night { position: relative; min-height: 100svh; padding: 0 0 clamp(32px, 5vw, 64px); display: grid; align-items: end; overflow: clip; }
 #sky, .sky { position: absolute; inset: 0 0 auto; width: 100%; height: 74svh; object-fit: cover; mask-image: linear-gradient(#000 48%, #000a 72%, transparent); }
 #night > .wide { position: relative; padding-top: 41svh; }
-h1 { font-weight: 700; font-size: clamp(3.3rem, 7.4vw, 6.2rem); line-height: 0.98; letter-spacing: -0.01em; }
+h1 { font-weight: 660; font-stretch: 75%; font-size: clamp(3.3rem, 7.4vw, 6.2rem); line-height: 0.98; letter-spacing: -0.005em; word-spacing: 0.06em; }
 h1 span { display: block; white-space: nowrap; }
-.many { font-stretch: 52%; font-weight: 620; word-spacing: 0.1em; letter-spacing: 0.006em; }
-.one { font-stretch: var(--stretch, 50%); color: var(--headlight); }
+.one { color: var(--headlight); }
 .stacker { margin-top: clamp(18px, 2.4vw, 30px); }
 .readout { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; }
 .readout output, figcaption output { font-family: Anybody, sans-serif; font-weight: 650; font-size: 1.15rem; font-variant-numeric: tabular-nums; min-width: 6.4em; }

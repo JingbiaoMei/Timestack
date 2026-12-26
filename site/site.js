@@ -14,7 +14,6 @@ const FADE = 0.16; // of comet trails, with each photo
 function night() {
   const canvas = $('sky');
   const slider = $('count');
-  const one = document.querySelector('.one');
   const c = canvas.getContext('2d');
   const small = Math.max(innerWidth, innerHeight * 1.2) * Math.min(devicePixelRatio, 2) < 1300;
   const [width, height] = small ? [960, 540] : [1600, 900];
@@ -65,20 +64,7 @@ function night() {
     $('count-text').value = `${done} of ${PHOTOS}`;
     const share = (done - 1) / (PHOTOS - 1);
     slider.style.setProperty('--at', `${share * 100}%`);
-    one.style.setProperty('--stretch', `${50 + share * (widest - 50)}%`);
     if (playing || slider !== document.activeElement) slider.value = done;
-  }
-
-  // As wide as the second line can stretch in this window.
-  let widest = 150;
-  function measure() {
-    const room = one.parentElement.clientWidth;
-    one.style.display = 'inline-block';
-    for (widest = 150; widest > 50; widest -= 5) {
-      one.style.setProperty('--stretch', `${widest}%`);
-      if (one.offsetWidth <= room) break;
-    }
-    one.style.display = '';
   }
 
   function step(now) {
@@ -105,7 +91,8 @@ function night() {
     for (let attempt = 0; attempt < 3 && !photos[i]; attempt++) {
       const image = new Image();
       image.src = attempt ? `${address}?${attempt}` : address;
-      photos[i] = await image.decode().then(() => image, () => null);
+      // Chrome refuses to decode ahead when many are waiting: one that has loaded is decoded when drawn.
+      photos[i] = await image.decode().then(() => image, () => (image.naturalWidth ? image : null));
     }
     // One that cannot be had is left out, so that the rest still stack.
     photos[i] ??= surface().canvas;
@@ -127,8 +114,7 @@ function night() {
       run();
     });
   }
-  document.fonts.ready.then(() => { measure(); draw(); });
-  new ResizeObserver(() => { measure(); draw(); }).observe(canvas);
+  new ResizeObserver(draw).observe(canvas);
 
   (async () => {
     await load(0);

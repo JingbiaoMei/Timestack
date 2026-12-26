@@ -10,7 +10,8 @@ with you: there is no account, no upload and no server.
 
 ![Star trails building up photo by photo over a road with car lights](docs/images/trails-building-up.gif)
 
-**[Open in your browser](https://jingbiaomei.github.io/Timestack/)** ·
+**[Website](https://timestack-app.github.io/)** ·
+**[Open in your browser](https://timestack-app.github.io/app/)** ·
 **[Download for Android](https://github.com/JingbiaoMei/Timestack/releases/latest)** ·
 **[Timelapse Studio for computers](desktop/README.md)** ·
 [Guide](docs/20261224-guide.md) · [What's new](CHANGELOG.md)
@@ -72,7 +73,7 @@ video can be made at once, from the same photos.
 
 ## In your browser
 
-**<https://jingbiaomei.github.io/Timestack/>** makes the same pictures and videos on any computer or phone
+**<https://timestack-app.github.io/app/>** makes the same pictures and videos on any computer or phone
 with a recent browser; there is nothing to install. The photos are read and stacked by the page itself (the
 same Rust engine, as WebAssembly) and never uploaded: the page is not even allowed to contact another
 server. No photos at hand? It has three samples to try.
