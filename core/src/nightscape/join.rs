@@ -159,8 +159,9 @@ fn resample(data: &[u16], lo: usize, t: &Homography, start: usize, mask: &Plane<
             let (u, v) = t.apply((x as f64, y as f64));
             if !(u >= 0.0 && u <= (w - 1) as f64 && v >= lo as f64 && v < hi as f64 && v <= (h - 1) as f64) { continue; }
             let (a, b) = (u as usize, v as usize);
-            // Keep the alternate layer below the estimated horizon for corrections.
-            if mask.data[y * w + x] != 0 && !clear[b * w + a] { continue; }
+            // A brush stroke can reveal sky anywhere. Even below the estimated
+            // horizon use only clear source views, or the reference alone.
+            if !clear[b * w + a] { continue; }
             let (wx, wy) = (cubic((u - a as f64) as f32), cubic((v - b as f64) as f32));
             let xs = [a.saturating_sub(1), a, (a + 1).min(w - 1), (a + 2).min(w - 1)];
             let mut sum = [0.0; 3];
@@ -189,6 +190,27 @@ fn resample(data: &[u16], lo: usize, t: &Homography, start: usize, mask: &Plane<
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn painting_sky_cannot_reveal_a_second_ridge() {
+        let (w, h) = (32, 32);
+        let mut mask = Plane { width: w, height: h, data: vec![255; w * h] };
+        mask.data[16 * w..].fill(0);
+        let clear = footprint(&mask);
+        let mut samples = vec![1200; 3 * w * h];
+        samples[16 * w * 3..].fill(10);
+        let mut values = vec![0; samples.len()];
+        let mut ok = vec![false; w * h];
+        // A missed gap at row 16. The same star is clear in one frame,
+        // partly hidden in another, and behind the ridge in the last.
+        let p = 16 * w + 8;
+        for (dy, visible) in [(-6.5, true), (-0.5, false), (3.0, false)] {
+            let t = Homography::similarity(1.0, 0.0, 0.0, dy);
+            resample(&samples, 0, &t, 0, &mask, &clear, &mut values, &mut ok);
+            assert_eq!(ok[p], visible);
+            if visible { assert_eq!(values[3 * p], 1200); }
+        }
+    }
 
     #[test]
     fn a_half_pixel_star_keeps_more_of_its_peak() {

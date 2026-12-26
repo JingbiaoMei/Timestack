@@ -32,7 +32,7 @@ pub(super) struct Samples {
 
 impl Samples {
     pub fn new(w: usize, h: usize) -> Self {
-        Self { bin: w.max(h).div_ceil(1400).max(2), pictures: Vec::new() }
+        Self { bin: w.max(h).div_ceil(1400).clamp(2, w.min(h)), pictures: Vec::new() }
     }
 
     pub fn collect(&mut self, frames: &[Vec<u16>], y0: usize, w: usize, h: usize) {
