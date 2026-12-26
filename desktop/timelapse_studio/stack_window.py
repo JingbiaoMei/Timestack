@@ -116,6 +116,7 @@ class StackWindow(QMainWindow):
         self.setMinimumSize(860, 560)
         self.qs = QSettings(str(user_data_dir() / "settings.ini"), QSettings.Format.IniFormat)
         self.photos: list[Path] = []
+        self._hdr_photos = self._other_photos = []
         self.groups: list[Group] = []
         self._sets: list[list[Path]] | None = None          # found for these photos; None if not looked yet
         self._task = None
@@ -221,6 +222,9 @@ class StackWindow(QMainWindow):
         kl.addWidget(self.line_up)
         kl.addWidget(self.line_up_text)
         kl.addWidget(self.length)
+        self.fast_hdr = QCheckBox("Use the JPEGs inside raw files (faster)")
+        self.fast_hdr.toggled.connect(self._update_go)
+        kl.addWidget(self.fast_hdr)
 
         # --- how to save it
         self.save_group = QGroupBox("Save")
@@ -327,7 +331,9 @@ class StackWindow(QMainWindow):
 
     def open_paths(self, paths):
         try:
-            photos = S.find_photos(paths)
+            ordinary = S.find_photos(paths)
+            hdr = S.find_photos(paths, prefer_raw=True)
+            photos = hdr if self.mode == "hdr" else ordinary
         except OSError as e:
             QMessageBox.warning(self, APP, f"The photos could not be read:\n{e}")
             return
@@ -336,6 +342,7 @@ class StackWindow(QMainWindow):
             return
         first = Path(paths[0])
         self.qs.setValue("stack/last_folder", str(first if first.is_dir() else first.parent))
+        self._hdr_photos, self._other_photos = hdr, ordinary
         self.photos, self._sets = photos, None
         self.view.show_image(None)
         self.caption.setText("")
@@ -347,6 +354,7 @@ class StackWindow(QMainWindow):
         for w in (self.line_up, self.line_up_text):
             w.setVisible(kind.can_line_up)
         self.length.setVisible(self.mode == "comet")
+        self.photos = self._hdr_photos if self.mode == "hdr" else self._other_photos
         self._regroup()
 
     def _regroup(self):
@@ -417,6 +425,15 @@ class StackWindow(QMainWindow):
 
     def _update_go(self):
         jobs = self.chosen()
+        raw = self.mode == "hdr" and any(p.suffix.lower() in S.RAW_EXTS for p in self.photos)
+        self.fast_hdr.setVisible(raw)
+        linear = raw and not self.fast_hdr.isChecked() and all(
+            p.suffix.lower() in S.RAW_EXTS for _, photos in jobs for p in photos)
+        dng = self.format.findData("dng")
+        if linear and dng < 0:
+            self.format.addItem("Linear DNG, to develop as raw", "dng")
+        elif not linear and dng >= 0:
+            self.format.removeItem(dng)
         n = len(jobs[0][1]) if len(jobs) == 1 else 0
         too_many = self.mode == "median" and n > S.MAX_MEDIAN
         self.btn_go.setText(f"Up to {S.MAX_MEDIAN} photos for this" if too_many else f"Stack {n} photos" if n else
@@ -506,6 +523,7 @@ class StackWindow(QMainWindow):
             return
         mode, fmt, folder = self.mode, self.format.currentData(), self.out_edit.text().strip().strip('"')
         line_up, length = self.line_up.isChecked(), self.length.value()
+        fast = mode == "hdr" and self.fast_hdr.isChecked()
         for key, value in (("kind", mode), ("format", fmt), ("out", folder), ("comet_length", length),
                            ("line_up", "true" if line_up else "false")):
             self.qs.setValue(f"stack/{key}", value)
@@ -538,7 +556,7 @@ class StackWindow(QMainWindow):
                 progress(before, total, (name, None, None, g))
                 try:
                     r = S.stack(photos, mode, S.result_path(photos, mode, fmt, folder or None), line_up=line_up,
-                                comet_length=length, preview=small, on_event=tell, cancel=cancel)
+                                comet_length=length, preview=small, on_event=tell, cancel=cancel, fast=fast)
                     progress(-1, 0, ("made", r, (small, turned[0]), g))
                 except E.Cancelled:
                     raise
