@@ -63,7 +63,7 @@ video plain_time_lapse plain_only size size_4k size_hd frames_per_second fps cho
 video_so_far stack_so_far reading_first_photos saving_result percent skipped stop_time_lapse
 stop_stacking stop_text stop keep_going cannot_show play delete photos_skipped
 summary_time_lapse_fps summary_video_fps made_in appearance theme_system theme_light theme_dark theme_text
-language language_text where_saved privacy privacy_text about about_version about_source
+language language_text where_saved privacy about about_version about_source
 licenses notify_done_of no_room video_failed no_video does_not_fit blurred_photos
 none_stacked_because cannot_encode video_smaller could_not_open
 """.split())

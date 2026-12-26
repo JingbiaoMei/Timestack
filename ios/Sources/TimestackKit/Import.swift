@@ -63,14 +63,27 @@ public extension Selection {
     }
 }
 
-public extension Entry {
-    func saveToPhotos(in library: Library) async throws {
-        guard await PHPhotoLibrary.requestAuthorization(for: .addOnly) == .authorized else {
-            throw Problem.photosDenied
-        }
-        let urls = files(in: library)
+public extension PhotoSaver {
+    convenience init(library: Library) {
+        self.init(library: library, destination: ApplePhotos())
+    }
+
+    nonisolated static var automatic: Bool {
+        let defaults = UserDefaults.standard
+        return defaults.object(forKey: "automatic") == nil || defaults.bool(forKey: "automatic")
+    }
+}
+
+private struct ApplePhotos: PhotoDestination {
+    func allowed() async -> Bool {
+        let status = PHPhotoLibrary.authorizationStatus(for: .addOnly)
+        if status != .notDetermined { return status == .authorized }
+        return await PHPhotoLibrary.requestAuthorization(for: .addOnly) == .authorized
+    }
+
+    nonisolated func add(_ files: [URL]) async throws {
         try await PHPhotoLibrary.shared().performChanges {
-            for url in urls {
+            for url in files {
                 let kind: PHAssetResourceType = url.pathExtension == "mp4" ? .video : .photo
                 PHAssetCreationRequest.forAsset().addResource(with: kind, fileURL: url, options: nil)
             }

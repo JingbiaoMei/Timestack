@@ -6,6 +6,7 @@ import TimestackKit
 
 struct Setup: View {
     let flow: Workshop
+    @AppStorage("automatic") private var automatic = true
     @State private var choices: Choices
     @State private var step = 0
     @State private var selection: Selection?
@@ -262,7 +263,7 @@ struct Setup: View {
             }
             Section(choices.title) {
                 Text(choices.summary(count))
-                Text(word("local_results")).font(.footnote)
+                Text(word(automatic ? "automatic_results" : "local_results")).font(.footnote)
                 Text(word("stay_open")).font(.footnote)
             }
         }

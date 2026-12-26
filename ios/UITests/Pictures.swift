@@ -65,7 +65,7 @@ final class Pictures: XCTestCase {
         require(app, "settings")
         capture(prefix + "home")
         tap(app, "settings")
-        require(app, "licences", scroll: true)
+        require(app, "automatic", scroll: true)
         capture(prefix + "settings")
         tap(app, "licences")
         require(app, "notices")
@@ -153,7 +153,9 @@ final class Pictures: XCTestCase {
     private func launch(_ lang: String = "en", _ theme: String = "light", _ large: Bool = false,
                         capture: Bool = false, fresh: Bool = true) -> XCUIApplication {
         let app = XCUIApplication()
-        app.launchArguments = ["-Samples", "-AppleLanguages", "(\(lang))", "-AppleLocale",
+        // Keep the simulator library untouched. Photo authorization and crash
+        // recovery use an injected destination in the package tests.
+        app.launchArguments = ["-Samples", "-automatic", "NO", "-AppleLanguages", "(\(lang))", "-AppleLocale",
                                lang == "en" ? "en_US" : "zh_CN", "-appearance", theme]
         if fresh { app.launchArguments.append("-Fresh") }
         if capture { app.launchArguments.append("-Capture") }

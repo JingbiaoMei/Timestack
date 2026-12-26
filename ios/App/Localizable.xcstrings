@@ -456,6 +456,136 @@
         }
       }
     },
+    "automatic": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Automatically save to Photos"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自动存储到“照片”"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自動儲存到「照片」"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "「写真」に自動保存"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "사진에 자동 저장"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Guardar en Fotos automáticamente"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Salvar automaticamente em Fotos"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enregistrer automatiquement dans Photos"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Automatisch in „Fotos“ sichern"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Автосохранение в «Фото»"
+          }
+        }
+      }
+    },
+    "automatic_results": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Results stay in Timestack. With your permission, new pictures and videos are also saved to Photos."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "结果保留在 Timestack 中。允许后，新制作的图片和视频也会自动存储到“照片”。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "作品會保留在 Timestack 中。允許後，新製作的圖片和影片也會自動儲存到「照片」。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "作品は Timestack に残ります。許可すると、新しい画像やビデオは「写真」にも自動で保存されます。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "결과는 Timestack에 남습니다. 허용하면 새 사진과 비디오가 사진 앱에도 자동으로 저장됩니다."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Los resultados se quedan en Timestack. Si lo permites, las nuevas imágenes y vídeos también se guardan en Fotos."
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Os resultados ficam no Timestack. Com sua permissão, as novas imagens e os novos vídeos também são salvos em Fotos."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les résultats restent dans Timestack. Avec votre accord, les nouvelles images et vidéos sont aussi enregistrées dans Photos."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Ergebnisse bleiben in Timestack. Mit deiner Erlaubnis werden neue Bilder und Videos auch in „Fotos“ gesichert."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Работы остаются в Timestack. С вашего разрешения новые снимки и видео также сохраняются в «Фото»."
+          }
+        }
+      }
+    },
     "back": {
       "extractionState": "manual",
       "localizations": {
@@ -907,6 +1037,71 @@
           "stringUnit": {
             "state": "translated",
             "value": "Продолжить"
+          }
+        }
+      }
+    },
+    "check_photos": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saved in Timestack. Check Photos for a copy."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "结果已保存在 Timestack 中。请到“照片”查看是否有副本。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "作品已儲存在 Timestack 中。請到「照片」查看是否有副本。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Timestack に保存しました。「写真」にもコピーがあるか確認してください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Timestack에 저장했습니다. 사진 앱에도 사본이 있는지 확인하세요."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Guardado en Timestack. Comprueba si hay una copia en Fotos."
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Salvo no Timestack. Confira se há uma cópia em Fotos."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enregistré dans Timestack. Vérifiez si une copie figure dans Photos."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In Timestack gesichert. Prüfe, ob es in „Fotos“ eine Kopie gibt."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Работа сохранена в Timestack. Проверьте, есть ли копия в «Фото»."
           }
         }
       }
@@ -1372,61 +1567,61 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Delete from Timestack? Originals and exported copies are kept."
+            "value": "Delete from Timestack? Originals and any copies in Photos or Files will stay."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "从 Timestack 删除？原片和已导出的副本会保留。"
+            "value": "从 Timestack 删除？原片以及“照片”和“文件”中的副本会保留。"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "從 Timestack 刪除？原始照片和已輸出的副本會保留。"
+            "value": "從 Timestack 刪除？原始照片以及「照片」和「檔案」中的副本會保留。"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Timestack から削除しますか？ 元の写真と書き出したコピーは残ります。"
+            "value": "Timestack から削除しますか？ 元の写真と「写真」や「ファイル」に保存したコピーは残ります。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Timestack에서 삭제할까요? 원본과 내보낸 복사본은 유지됩니다."
+            "value": "Timestack에서 삭제할까요? 원본과 사진 또는 파일 앱에 저장한 사본은 유지됩니다."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "¿Eliminar de Timestack? Se conservan los originales y las copias exportadas."
+            "value": "¿Eliminar de Timestack? Se conservarán los originales y las copias de Fotos o Archivos."
           }
         },
         "pt": {
           "stringUnit": {
             "state": "translated",
-            "value": "Apagar do Timestack? Os originais e as cópias exportadas serão mantidos."
+            "value": "Apagar do Timestack? Os originais e as cópias em Fotos ou Arquivos serão mantidos."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Supprimer de Timestack ? Les originaux et les copies exportées sont conservés."
+            "value": "Supprimer de Timestack ? Les originaux et les copies dans Photos ou Fichiers seront conservés."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Aus Timestack löschen? Originale und exportierte Kopien bleiben erhalten."
+            "value": "Aus Timestack löschen? Originale und Kopien in „Fotos“ oder „Dateien“ bleiben erhalten."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Удалить из Timestack? Оригиналы и сохранённые копии останутся."
+            "value": "Удалить из Timestack? Оригиналы и копии в «Фото» и «Файлах» останутся."
           }
         }
       }
@@ -3052,6 +3247,71 @@
           "stringUnit": {
             "state": "translated",
             "value": "Оставить это фото"
+          }
+        }
+      }
+    },
+    "kept_here": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saved in Timestack only. Nothing was added to Photos."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "结果仅保存在 Timestack 中，未添加到“照片”。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "作品只儲存在 Timestack 中，未加入「照片」。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Timestack にのみ保存しました。「写真」には追加されていません。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Timestack에만 저장했습니다. 사진 앱에는 추가되지 않았습니다."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Solo se ha guardado en Timestack. No se ha añadido nada a Fotos."
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Salvo apenas no Timestack. Nada foi adicionado a Fotos."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enregistré uniquement dans Timestack. Aucun ajout à Photos."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nur in Timestack gesichert. Zu „Fotos“ wurde nichts hinzugefügt."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Работа сохранена только в Timestack. В «Фото» ничего не добавлено."
           }
         }
       }
@@ -6682,61 +6942,61 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Everything stays on this phone. Timestack has no internet access and keeps no account."
+            "value": "Timestack works offline without an account. Photos and Files may sync with iCloud."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "所有内容都保留在这部手机上。Timestack 没有网络访问权限，也不使用账号。"
+            "value": "Timestack 离线处理，无需账户。“照片”和“文件”可能会与 iCloud 同步。"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "所有資料都只留在這支手機上。Timestack 沒有網路存取權，也不建立任何帳號。"
+            "value": "Timestack 離線處理，不需帳號。「照片」和「檔案」可能會與 iCloud 同步。"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "すべてこのスマートフォンの中にとどまります。Timestackはインターネットに接続せず、アカウントも使いません。"
+            "value": "Timestack はアカウントなしでオフラインで使えます。「写真」や「ファイル」は iCloud と同期する場合があります。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "모든 것이 이 휴대폰에만 남아요. Timestack은 인터넷에 접속하지 않으며 계정도 사용하지 않아요."
+            "value": "Timestack은 계정 없이 오프라인으로 작동합니다. 사진 및 파일 앱은 iCloud와 동기화될 수 있습니다."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Todo se queda en este teléfono. Timestack no tiene acceso a internet y no usa cuentas."
+            "value": "Timestack funciona sin conexión ni cuenta. Fotos y Archivos pueden sincronizarse con iCloud."
           }
         },
         "pt": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tudo fica neste celular. O Timestack não tem acesso à internet e não usa nenhuma conta."
+            "value": "O Timestack funciona offline e sem conta. Fotos e Arquivos podem sincronizar com o iCloud."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tout reste sur ce téléphone. Timestack n'a pas accès à Internet et n'utilise aucun compte."
+            "value": "Timestack fonctionne hors ligne, sans compte. Photos et Fichiers peuvent se synchroniser avec iCloud."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Alles bleibt auf diesem Handy. Timestack hat keinen Internetzugriff und kein Konto."
+            "value": "Timestack funktioniert offline und ohne Konto. „Fotos“ und „Dateien“ können sich mit iCloud synchronisieren."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Всё остаётся на этом телефоне. У Timestack нет доступа к интернету и нет учётных записей."
+            "value": "Timestack работает без интернета и учётной записи. «Фото» и «Файлы» могут синхронизироваться с iCloud."
           }
         }
       }

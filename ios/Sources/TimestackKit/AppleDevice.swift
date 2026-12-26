@@ -112,7 +112,8 @@ public extension Library {
         try await withCheckedThrowingContinuation { continuation in
             // AVAssetWriter waits for space on this queue, off the cooperative thread pool.
             DispatchQueue.global(qos: .userInitiated).async {
-                let job = Job(library: self, plan: plan, device: AppleDevice(), control: control, update: report)
+                let job = Job(library: self, plan: plan, device: AppleDevice(), control: control,
+                              automatic: { PhotoSaver.automatic }, update: report)
                 continuation.resume(with: Result { try job.run() })
             }
         }

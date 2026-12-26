@@ -9,6 +9,7 @@ enum Screen: Hashable {
 @MainActor @Observable
 final class Workshop {
     let library: Library
+    let photos: PhotoSaver
     let time = BackgroundTime()
     var path: [Screen] = []
     var entries: [Entry] = []
@@ -36,6 +37,7 @@ final class Workshop {
         #else
         library = .local
         #endif
+        photos = PhotoSaver(library: library)
         do { try library.setUp() } catch { message = explain(error) }
         refresh()
     }
@@ -43,6 +45,12 @@ final class Workshop {
     func refresh() {
         entries = library.history()
         pending = library.unfinished
+    }
+
+    func savePending() {
+        guard UIApplication.shared.applicationState == .active else { return }
+        let results = entries
+        Task { await photos.process(results, automatic: PhotoSaver.automatic) }
     }
 
     func discard() {
@@ -68,6 +76,7 @@ final class Workshop {
                 control = nil
                 preview = nil
                 refresh()
+                if success { savePending() }
             }
             do {
                 let entry = try await library.run(plan, control: ticket) { [weak self] value in
@@ -127,7 +136,8 @@ struct TimestackApp: App {
             .onReceive(NotificationCenter.default.publisher(for: UIApplication.didReceiveMemoryWarningNotification)) { _ in
                 flow.control?.memoryWarning()
             }
-            .onChange(of: phase) { _, value in
+            .onChange(of: phase, initial: true) { _, value in
+                if value == .active { flow.savePending() }
                 if value == .background { flow.control?.checkpoint() }
             }
             .alert("Timestack", isPresented: Binding(get: { flow.message != nil },
@@ -204,6 +214,7 @@ struct Home: View {
 }
 
 struct SettingsView: View {
+    @AppStorage("automatic") private var automatic = true
     @AppStorage("appearance") private var theme = "system"
     var body: some View {
         Form {
@@ -217,7 +228,11 @@ struct SettingsView: View {
                     if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
                 }
             } footer: { Text(word("language_text")) }
-            Section(word("where_saved")) { Text(word("local_results")) }
+            Section(word("where_saved")) {
+                Toggle(word("automatic"), isOn: $automatic)
+                    .accessibilityIdentifier("automatic")
+                Text(word(automatic ? "automatic_results" : "local_results")).font(.footnote)
+            }
             Section(word("privacy")) { Text(word("privacy_text")) }
             Section(word("about")) {
                 Text(word("about_version", Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? ""))

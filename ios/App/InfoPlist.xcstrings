@@ -7,61 +7,61 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Save the pictures and videos you choose to Photos."
+            "value": "Let Timestack add finished pictures and videos to Photos."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "将你选择的图片和视频存储到“照片”。"
+            "value": "允许 Timestack 将制作好的图片和视频添加到“照片”。"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "將你選擇的圖片和影片儲存到「照片」。"
+            "value": "允許 Timestack 將製作好的圖片和影片加入「照片」。"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "選んだ画像やビデオを写真に保存します。"
+            "value": "完成した画像やビデオを「写真」に追加します。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "선택한 사진과 비디오를 사진 앱에 저장합니다."
+            "value": "완성된 사진과 비디오를 사진 앱에 추가합니다."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Guarda las imágenes y los vídeos que elijas en Fotos."
+            "value": "Permite que Timestack añada las imágenes y los vídeos terminados a Fotos."
           }
         },
         "pt": {
           "stringUnit": {
             "state": "translated",
-            "value": "Salve as imagens e os vídeos que escolher em Fotos."
+            "value": "Permita que o Timestack adicione as imagens e os vídeos prontos ao app Fotos."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Enregistrez les images et vidéos de votre choix dans Photos."
+            "value": "Autorisez Timestack à ajouter les images et vidéos créées dans Photos."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ausgewählte Bilder und Videos in „Fotos“ sichern."
+            "value": "Timestack darf fertige Bilder und Videos zu „Fotos“ hinzufügen."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Сохраняйте выбранные снимки и видео в Фото."
+            "value": "Разрешите Timestack добавлять готовые снимки и видео в «Фото»."
           }
         }
       }

@@ -55,7 +55,8 @@ struct ResultView: View {
     @State private var playing = false
     @State private var details = false
     @State private var deleting = false
-    @State private var saving = false
+    @State private var denied = false
+    private var photoState: PhotoState { flow.photos.state(entry) }
     @State private var preview: UIImage?
     private var folder: URL { flow.library.folder(entry.id) }
     private var urls: [URL] { entry.files(in: flow.library) }
@@ -78,6 +79,10 @@ struct ResultView: View {
             preview = UIImage(contentsOfFile: folder.appendingPathComponent("preview.jpg").path)
             if preview == nil { flow.message = word("cannot_show") }
         }
+        .onChange(of: photoState, initial: true) {
+            if photoState == .denied { denied = flow.photos.takeDenial(entry) }
+            else { denied = false }
+        }
         .navigationTitle(entry.choices.title)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(hidden ? .hidden : .visible, for: .navigationBar)
@@ -91,6 +96,7 @@ struct ResultView: View {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button(role: .destructive) { deleting = true } label: { Label(word("delete"), systemImage: "trash") }
                         .accessibilityIdentifier("delete")
+                        .disabled(flow.photos.busy(entry))
                         .confirmationDialog(word("delete_copy"), isPresented: $deleting, titleVisibility: .visible) {
                             Button(word("delete"), role: .destructive) {
                                 do {
@@ -107,6 +113,11 @@ struct ResultView: View {
             if !hidden {
                 VStack(spacing: 12) {
                     Text(entry.choices.summary(entry.frames)).font(.subheadline).foregroundStyle(.white)
+                    if denied || photoState == .failed {
+                        Text(word("kept_here")).font(.footnote).foregroundStyle(.white)
+                    } else if photoState == .sending {
+                        Text(word("check_photos")).font(.footnote).foregroundStyle(.white)
+                    }
                     if entry.videoError != nil || entry.videoSize != entry.requestedSize || !entry.skipped.isEmpty || !entry.blurred.isEmpty {
                         Button { details = true } label: {
                             Label(entry.skipped.isEmpty ? word("about") : countWord("photos_skipped", entry.skipped.count),
@@ -114,7 +125,7 @@ struct ResultView: View {
                         }.foregroundStyle(.orange)
                     }
                     actions
-                }.padding().background(.black).disabled(saving)
+                }.padding().background(.black)
             }
         }
         .environment(\.colorScheme, .dark)
@@ -132,13 +143,16 @@ struct ResultView: View {
                     .accessibilityIdentifier("play")
             }
             Menu {
-                Button(word("save_photos")) {
-                    saving = true
-                    Task {
-                        defer { saving = false }
-                        do { try await entry.saveToPhotos(in: flow.library); flow.message = word("saved") }
-                        catch { flow.message = explain(error) }
+                if photoState == .saved {
+                    Label(word("saved"), systemImage: "checkmark")
+                } else if photoState != .sending {
+                    Button(word("save_photos")) {
+                        Task {
+                            do { try await flow.photos.save(entry) }
+                            catch { flow.message = explain(error) }
+                        }
                     }
+                    .disabled(photoState == .pending)
                 }
                 Button(word("save_files")) { exporting = true }
             } label: { Label(word("step_save"), systemImage: "square.and.arrow.down").foregroundStyle(.white) }
