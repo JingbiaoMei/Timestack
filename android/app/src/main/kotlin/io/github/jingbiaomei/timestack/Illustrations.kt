@@ -37,6 +37,12 @@ internal fun KindIllustration(mode: String, modifier: Modifier = Modifier) {
                 "median" -> square()
                 "darken" -> dusk()
                 "hdr" -> valley()
+                NIGHT -> {
+                    drawRect(Brush.verticalGradient(listOf(Color(0xFF080B24), Color(0xFF393E78), Color(0xFFFFB170)), endY = size.height * 0.84f))
+                    stars()
+                    ground()
+                    cabin()
+                }
                 else -> {
                     drawRect(Brush.verticalGradient(listOf(Color(0xFF03050F), Color(0xFF0E1838), Color(0xFF1B2A55))))
                     when (mode) {

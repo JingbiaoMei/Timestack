@@ -638,7 +638,7 @@ private fun KindStep(vm: NewStackViewModel) {
                             Text(kindDescription(kind), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
-                    if (kind.mode == "median" && vm.kept.size > StackJob.MAX_MEDIAN_PHOTOS) {
+                    if ((kind.mode == "median" || kind.mode == NIGHT) && vm.kept.size > StackJob.MAX_MEDIAN_PHOTOS) {
                         Spacer(Modifier.height(8.dp))
                         Text(
                             pluralStringResource(R.plurals.median_too_many, vm.kept.size, vm.kept.size),
