@@ -76,3 +76,41 @@ def test_paint_sky_and_ground_then_undo(tmp_path):
     assert len(canvas.strokes) == 1
     assert canvas.strokes[0]["points"][-1][0] == pytest.approx(140 / canvas.width())
     dialog.close()
+
+
+def test_studio_correction_saves_a_second_picture(tmp_path, monkeypatch):
+    pytest.importorskip("PySide6.QtWidgets")
+    from PySide6.QtWidgets import QApplication, QMessageBox
+
+    from tests.conftest import wait_until
+    from timelapse_studio.sky_mask import SkyMask
+    from timelapse_studio.stack_window import StackWindow
+
+    app = QApplication.instance() or QApplication([])
+    errors = []
+    monkeypatch.setattr(QMessageBox, "critical", staticmethod(lambda *a: errors.append(a[2])))
+    window = StackWindow()
+    window.show()
+    try:
+        next(b for b in window.kinds.buttons() if b.property("mode") == "nightscape").setChecked(True)
+        window.open_paths(star_photos(tmp_path))
+        window.start()
+        assert wait_until(lambda: not window._task, 60, pump=app.processEvents)
+        assert not errors and window.btn_mask.isVisible()
+        original = window.groups[0].result.path
+
+        def paint(dialog):
+            dialog.canvas.strokes.append({"sky": False, "radius": 0.1, "points": [[0.4, 0.2]]})
+            return True
+
+        monkeypatch.setattr(SkyMask, "exec", paint)
+        window.btn_mask.click()
+        assert wait_until(lambda: not window._task, 60, pump=app.processEvents)
+        edited = window.groups[0].result
+        assert not errors and edited.strokes[0]["sky"] is False
+        assert edited.path != original and original.read_bytes() != edited.path.read_bytes()
+        assert window.view.has_image()
+        layers = edited.layers
+    finally:
+        window.close()
+    assert not layers.exists()
