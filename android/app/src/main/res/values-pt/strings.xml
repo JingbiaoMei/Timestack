@@ -331,4 +331,11 @@
     <string name="could_not_open">Não foi possível abrir.</string>
     <!-- %s is Android's own message. -->
     <string name="service_refused">O Android não permitiu iniciar o empilhamento em segundo plano: %s</string>
+    <string name="hdr_raw_files">Para HDR, você também pode escolher arquivos ARW ou DNG.</string>
+    <string name="hdr_mixed">Para HDR, escolha só arquivos RAW ou só JPEG. Não misture os dois.</string>
+    <string name="hdr_file_types">Escolha arquivos JPEG, ARW ou DNG.</string>
+    <string name="hdr_dng">DNG linear</string>
+    <string name="hdr_dng_text">Revele a foto combinada em um editor RAW. O arquivo é grande.</string>
+    <string name="hdr_save_dng">%1$s, %2$s, será salva como DNG em Pictures/Timestack.</string>
+    <string name="hdr_dng_preview">Esta é uma prévia. Abra o DNG em um editor RAW.</string>
 </resources>

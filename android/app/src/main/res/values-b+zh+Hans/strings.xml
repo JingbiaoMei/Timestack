@@ -297,4 +297,11 @@
     <string name="could_not_open">无法打开。</string>
     <!-- %s is Android's own message. -->
     <string name="service_refused">Android 拒绝在后台开始堆栈：%s</string>
+    <string name="hdr_raw_files">合成 HDR 时也可以选择 ARW 或 DNG 文件。</string>
+    <string name="hdr_mixed">合成 HDR 时，请只选 RAW 文件或只选 JPEG，不能混用。</string>
+    <string name="hdr_file_types">请选择 JPEG、ARW 或 DNG 文件。</string>
+    <string name="hdr_dng">线性 DNG</string>
+    <string name="hdr_dng_text">可在 RAW 编辑软件中调整合成的照片。文件较大。</string>
+    <string name="hdr_save_dng">%1$s，%2$s，已作为 DNG 保存到 Pictures/Timestack。</string>
+    <string name="hdr_dng_preview">这里显示的是预览图。请用 RAW 编辑软件打开 DNG。</string>
 </resources>

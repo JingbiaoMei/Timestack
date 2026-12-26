@@ -260,4 +260,11 @@
     <string name="gallery_refused_video">相簿拒絕接收這段影片。</string>
     <string name="could_not_open">無法開啟。</string>
     <string name="service_refused">Android 不允許在背景開始疊圖：%s</string>
+    <string name="hdr_raw_files">合成 HDR 時也可以選取 ARW 或 DNG 檔案。</string>
+    <string name="hdr_mixed">合成 HDR 時，請只選取 RAW 檔或只選取 JPEG，不能混用。</string>
+    <string name="hdr_file_types">請選取 JPEG、ARW 或 DNG 檔案。</string>
+    <string name="hdr_dng">線性 DNG</string>
+    <string name="hdr_dng_text">可在 RAW 編輯軟體中調整合成的相片。檔案較大。</string>
+    <string name="hdr_save_dng">%1$s，%2$s，已以 DNG 格式儲存到 Pictures/Timestack。</string>
+    <string name="hdr_dng_preview">這裡顯示的是預覽圖。請用 RAW 編輯軟體開啟 DNG。</string>
 </resources>

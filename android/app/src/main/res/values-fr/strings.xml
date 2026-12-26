@@ -289,4 +289,11 @@
     <string name="gallery_refused_video">La galerie a refusé la vidéo.</string>
     <string name="could_not_open">Impossible de l\'ouvrir.</string>
     <string name="service_refused">Android a refusé de lancer l\'empilement en arrière-plan : %s</string>
+    <string name="hdr_raw_files">Pour le HDR, vous pouvez aussi choisir des fichiers ARW ou DNG.</string>
+    <string name="hdr_mixed">Pour le HDR, choisissez uniquement des fichiers RAW ou uniquement des JPEG. Ne les mélangez pas.</string>
+    <string name="hdr_file_types">Choisissez des fichiers JPEG, ARW ou DNG.</string>
+    <string name="hdr_dng">DNG linéaire</string>
+    <string name="hdr_dng_text">Développez la photo fusionnée dans un éditeur RAW. Fichier volumineux.</string>
+    <string name="hdr_save_dng">%1$s, %2$s, enregistrée au format DNG dans Pictures/Timestack.</string>
+    <string name="hdr_dng_preview">Ceci est un aperçu. Ouvrez le DNG dans un éditeur RAW.</string>
 </resources>
