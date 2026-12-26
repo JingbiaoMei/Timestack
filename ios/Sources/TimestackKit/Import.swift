@@ -1,4 +1,5 @@
 #if os(iOS)
+import Photos
 import PhotosUI
 import UniformTypeIdentifiers
 

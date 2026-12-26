@@ -5,6 +5,8 @@ import XCTest
 private struct TestDevice: Device {
     var available = 2 << 30
     var movie: TestMovie?
+    var space: Int64 = 10_000_000_000
+    func diskSpace(at url: URL) throws -> Int64 { space }
     func dimensions(_ url: URL) throws -> Dimensions { Dimensions(531, 517) }
     func heicHeader(_ url: URL) throws -> Data { throw Problem.unreadable }
     func pixels(_ url: URL) throws -> Pixels { throw Problem.unreadable }
@@ -170,6 +172,56 @@ final class EngineTests: XCTestCase {
         XCTAssertNotNil(picture.videoError)
         XCTAssertEqual(picture.picture, "0_trails_4.jpg")
         XCTAssertEqual(library.history().map(\.id), [next.id, plan.id])
+    }
+
+    func testDiskRefusalKeepsInputs() throws {
+        let plan = try prepare(Choices(.stack, mode: .median))
+        let job = Job(library: library, plan: plan, device: TestDevice(space: 123), control: Control()) { _ in }
+        XCTAssertThrowsError(try job.run()) {
+            XCTAssertEqual($0 as? Problem, .noRoom(531 * 517 * 3 * 4 + (256 << 20), 123))
+        }
+        XCTAssertNotNil(library.unfinished)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: library.output.path))
+    }
+
+    func testCornerOfSixtyMegapixelFile() throws {
+        let size = Dimensions(10_000, 6_000)
+        let source = TileSource(size: size, folder: root)
+        let url = root.appendingPathComponent("tiles.rgb")
+        try Data().write(to: url)
+        let file = try FileHandle(forWritingTo: url)
+        let bytes = size.width * size.height * 3
+        try file.seek(toOffset: UInt64(bytes - 3))
+        try file.write(contentsOf: Data([31, 12, 67]))
+        try file.close()
+        let bottom = try source.read(x: 9728, y: 5632)
+        XCTAssertEqual(bottom.count, 272 * 368 * 3)
+        XCTAssertEqual(bottom.suffix(3), Data([31, 12, 67]))
+        XCTAssertEqual(try source.read(x: 512, y: 512).count, 512 * 512 * 3)
+        XCTAssertThrowsError(try source.read(x: 1, y: 512))
+        XCTAssertThrowsError(try source.read(x: 10240, y: 0))
+    }
+
+    func testPhotoCheckpointAndDamagedCheckpoint() throws {
+        var resumed: Data?
+        for damage in [false, true] {
+            let plan = try prepare(Choices(.stack, mode: .comet))
+            let control = Control()
+            let job = Job(library: library, plan: plan, device: TestDevice(), control: control) {
+                if $0.done == 2 { control.pause() }
+            }
+            XCTAssertThrowsError(try job.run()) { XCTAssertEqual($0 as? Problem, .paused) }
+            if damage { try Data([1]).write(to: library.engine.appendingPathComponent("stack.checkpoint")) }
+            var first: Int?
+            let result = try Job(library: library, plan: plan, device: TestDevice(), control: Control()) {
+                if first == nil { first = $0.done }
+            }.run()
+            XCTAssertEqual(first, damage ? 0 : 2)
+            XCTAssertEqual(result.frames, 4)
+            let tiles = try Data(contentsOf: library.folder(result.id).appendingPathComponent("tiles.rgb"))
+            if damage { XCTAssertEqual(tiles, try XCTUnwrap(resumed)) }
+            else { resumed = tiles }
+        }
     }
 
     func testMemoryRefusalAndCancellation() throws {

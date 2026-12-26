@@ -89,11 +89,10 @@ public struct Choices: Codable, Equatable, Sendable {
     }
 
     public func filename(first: String, frames: Int, movie: Bool) -> String {
-        var stem = (first as NSString).lastPathComponent as NSString
-        stem = stem.deletingPathExtension as NSString
+        let stem = (first as NSString).lastPathComponent as NSString
         let kind = movie && plainVideo ? "timelapse" : mode.suffix
         let ext = movie ? "mp4" : tiff ? "tif" : "jpg"
-        var base = stem as String
+        var base = stem.deletingPathExtension
         while base.utf8.count > 220 { base.removeLast() }
         return "\(base)_\(kind)_\(frames).\(ext)"
     }

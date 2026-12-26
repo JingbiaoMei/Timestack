@@ -37,10 +37,19 @@ protocol Movie: AnyObject {
 
 protocol Device {
     var available: Int { get }
+    func diskSpace(at url: URL) throws -> Int64
     func dimensions(_ url: URL) throws -> Dimensions
     func heicHeader(_ url: URL) throws -> Data
     func pixels(_ url: URL) throws -> Pixels
     func writer(_ url: URL, size: Dimensions, fps: Int, orientation: Int) throws -> any Movie
+}
+
+extension Device {
+    func diskSpace(at url: URL) throws -> Int64 {
+        let volume = try FileManager.default.attributesOfFileSystem(forPath: url.path)
+        guard let bytes = volume[.systemFreeSize] as? NSNumber else { throw Problem.unreadable }
+        return bytes.int64Value
+    }
 }
 
 struct Cursor: Codable {
@@ -93,11 +102,16 @@ struct Job {
 
     private func open() throws -> (Engine, Cursor) {
         let dir = library.engine
-        if !choices.video, FileManager.default.fileExists(atPath: dir.appendingPathComponent("stack.checkpoint").path),
-           let saved = try? Engine(choices, at: dir, memory: memory, resume: true),
-           let cursor: Cursor = try? saved.note(), cursor.done <= plan.photos.count,
-           cursor.done == saved.frames + cursor.skipped.count {
-            return (saved, cursor)
+        let checkpoint = dir.appendingPathComponent("stack.checkpoint")
+        if !choices.video, let bytes = try? checkpoint.resourceValues(forKeys: [.fileSizeKey]).fileSize {
+            // Restoring a sum can briefly need both its serialized and native arrays.
+            guard device.available > bytes * 2 + (96 << 20) else { throw Problem.memory }
+            if let saved = try? Engine(choices, at: dir, memory: memory, resume: true),
+               let cursor: Cursor = try? saved.note(), cursor.done <= plan.photos.count,
+               let first = cursor.first, (0..<cursor.done).contains(first),
+               cursor.done == saved.frames + cursor.skipped.count {
+                return (saved, cursor)
+            }
         }
         try library.reset(dir)
         return (try Engine(choices, at: dir, memory: memory), Cursor())
@@ -108,6 +122,10 @@ struct Job {
         catch Problem.stopped {
             try library.discard()
             throw Problem.stopped
+        } catch {
+            // A partial video or export cannot be resumed and could fill the disk.
+            try? FileManager.default.removeItem(at: library.output)
+            throw error
         }
     }
 
@@ -221,10 +239,10 @@ struct Job {
             }
             cursor.done += 1
             if !checkedSpace && choices.mode == .median {
-                let free = try FileManager.default.attributesOfFileSystem(forPath: library.root.path)[.systemFreeSize]
+                let have = try device.diskSpace(at: library.root)
                 let bytes = Int64(stack.size.width * stack.size.height * 3)
                 let needed = bytes * Int64(photos.count - cursor.done) + (256 << 20)
-                if let have = (free as? NSNumber)?.int64Value, have < needed { throw Problem.noRoom(needed, have) }
+                if have < needed { throw Problem.noRoom(needed, have) }
                 checkedSpace = true
             }
             if choices.video && videoError == nil {
@@ -246,16 +264,24 @@ struct Job {
         var videoName, pictureName: String?
         if let writer = movie {
             do {
-                for _ in 0..<(choices.hold * choices.fps) { try writer.append(stack) }
+                for _ in 0..<(choices.hold * choices.fps) {
+                    try boundary()
+                    try writer.append(stack)
+                }
                 try writer.finish()
                 let name = choices.filename(first: first, frames: stack.frames, movie: true)
                 try FileManager.default.moveItem(at: temporary, to: library.output.appendingPathComponent(name))
                 videoName = name
                 finished = true
-            } catch { try videoFailed(error) }
+            } catch Problem.stopped { throw Problem.stopped }
+            catch Problem.paused { throw Problem.paused }
+            catch { try videoFailed(error) }
             stack.stopVideo()
         }
         if choices.picture {
+            let pixels = stack.size.width * stack.size.height
+            let bytes = choices.mode == .hdr ? 14 : 6
+            guard device.available > pixels * bytes + (96 << 20) else { throw Problem.memory }
             let name = choices.filename(first: first, frames: stack.frames, movie: false)
             let description = "\(choices.mode.english): a stack of \(stack.frames) photos"
             try stack.write(to: library.output, filename: name, header: source, tiff: choices.tiff, description: description)
@@ -265,7 +291,9 @@ struct Job {
         let omitted = Set(cursor.skipped.map(\.index))
         let accepted = photos.indices.filter { !omitted.contains($0) }
         let blurred = stack.blurred.map { photos[accepted[$0]].name }
-        let entry = Entry(id: plan.id, date: Date(), choices: choices, frames: stack.frames, size: stack.size,
+        var made = choices
+        if videoError != nil { made.make = .stack }
+        let entry = Entry(id: plan.id, date: Date(), choices: made, frames: stack.frames, size: stack.size,
                           orientation: Engine.orientation(source), picture: pictureName, movie: videoName,
                           videoSize: encoded, requestedSize: requested, videoError: videoError,
                           skipped: cursor.skipped, blurred: blurred, seconds: Date().timeIntervalSince(started))
