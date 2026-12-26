@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Timestack: many photos in, one picture out</title>
+<meta name="description" content="Timestack turns a sequence of photos into star trails, squares without passers-by, HDR pictures and time lapses. Free and open source, in your browser, on Android and on your computer. Your photos never leave your device.">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; media-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="theme-color" content="#070b1c">
+<meta property="og:title" content="Timestack">
+<meta property="og:description" content="Many photos in, one picture out: star trails, squares without passers-by, HDR and time lapses. Free, and your photos never leave your device.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://timestack-app.github.io/">
+<meta property="og:image" content="https://timestack-app.github.io/media/share.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="canonical" href="https://timestack-app.github.io/">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="preload" href="fonts/anybody.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/hanken.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="site.css">
+<script type="module" src="site.js"></script>
+</head>
+<body>
+
+<header>
+  <a class="brand" href="./"><img src="icon.svg" alt="" width="32" height="32">Timestack</a>
+  <nav>
+    <a href="#kinds">What it makes</a>
+    <a href="#apps">The apps</a>
+    <a href="https://github.com/JingbiaoMei/Timestack">GitHub</a>
+  </nav>
+</header>
+
+<main>
+  <section id="night">
+    <canvas id="sky" role="img" aria-label="Star trails over dark hills, growing as photos are added"></canvas>
+    <noscript><img class="sky" src="media/trails.webp" alt="Star trails over dark hills"></noscript>
+    <div class="wide">
+      <h1><span class="many">Many photos in.</span> <span class="one">One picture out.</span></h1>
+      <div class="stacker">
+        <div class="readout">
+          <label for="count">Photos stacked</label>
+          <output id="count-text" for="count">1 of 48</output>
+          <div class="choice" role="group" aria-label="Kind of stack">
+            <button type="button" data-kind="trails" aria-pressed="true">Trails</button>
+            <button type="button" data-kind="comet" aria-pressed="false">Comet trails</button>
+          </div>
+        </div>
+        <input type="range" id="count" class="road" min="1" max="48" value="1">
+        <p class="fine">Drag it. Your browser is stacking these simulated photos right now, the way the app does.</p>
+      </div>
+      <div class="lead">
+        <p>Timestack turns a sequence of photos into star trails, squares without passers-by, HDR pictures and time lapses. It is free, and your photos never leave your device.</p>
+        <p class="buttons">
+          <a class="button filled" href="app/">Open in your browser</a>
+          <a class="button" href="https://github.com/JingbiaoMei/Timestack/releases/latest">Get it for Android</a>
+          <a class="button" href="#desktop">For your computer</a>
+        </p>
+      </div>
+    </div>
+  </section>
+
+  <section id="kinds">
+    <div class="wide">
+      <h2>For every pixel, keep</h2>
+      <dl>
+        <div><dt>the brightest</dt><dd><img src="media/kind-trails.jpg" alt="" width="480" height="300" loading="lazy"><b>Trails</b> Stars, cars and planes draw their paths. Fireworks and lightning add up.</dd></div>
+        <div><dt>the brightest, fading</dt><dd><img src="media/kind-comet.jpg" alt="" width="480" height="300" loading="lazy"><b>Comet trails</b> The same paths with a tail that fades, over as many photos as you choose.</dd></div>
+        <div><dt>the average</dt><dd><img src="media/kind-average.jpg" alt="" width="480" height="300" loading="lazy"><b>Average</b> Less noise, silky water, smooth clouds.</dd></div>
+        <div><dt>the usual</dt><dd><img src="media/kind-clean.jpg" alt="" width="480" height="300" loading="lazy"><b>Without passers-by</b> What most of the photos show. Whatever moved is gone.</dd></div>
+        <div><dt>the best exposed</dt><dd><img src="media/kind-hdr.jpg" alt="" width="480" height="300" loading="lazy"><b>HDR</b> A bright sky and dark ground, both showing well.</dd></div>
+        <div><dt>the darkest</dt><dd><img src="media/kind-darkest.jpg" alt="" width="480" height="300" loading="lazy"><b>Darkest</b> The opposite of Trails: passing lights disappear.</dd></div>
+      </dl>
+    </div>
+  </section>
+
+  <section id="noon">
+    <div class="wide pair">
+      <div>
+        <h2>Empty the square</h2>
+        <p>Take ten or more photos from one spot, a few seconds apart. Everyone keeps walking, so no one is in the same place for long. Timestack keeps what stayed.</p>
+      </div>
+      <figure class="steps" data-steps="1 3 5 8 12 20 30">
+        <div class="frame">
+          <img src="media/square-1.webp" alt="A town square with people walking across it" width="1280" height="720" loading="lazy">
+          <img src="media/square-3.webp" alt="" width="1280" height="720" loading="lazy">
+          <img src="media/square-5.webp" alt="" width="1280" height="720" loading="lazy">
+          <img src="media/square-8.webp" alt="" width="1280" height="720" loading="lazy">
+          <img src="media/square-12.webp" alt="" width="1280" height="720" loading="lazy">
+          <img src="media/square-20.webp" alt="" width="1280" height="720" loading="lazy">
+          <img src="media/square-30.webp" alt="The same square, empty" width="1280" height="720" loading="lazy">
+        </div>
+        <figcaption><span>Photos stacked</span> <output>1 of 30</output></figcaption>
+        <input type="range" min="0" max="6" value="0" aria-label="Photos stacked without passers-by">
+        <p class="fine">Simulated photos, stacked by Timestack.</p>
+      </figure>
+    </div>
+  </section>
+
+  <section id="sun">
+    <div class="wide pair flip">
+      <div>
+        <h2>Keep the sun and the shade</h2>
+        <p>Shoot three or five exposures with your camera's bracketing. No tripod needed: Timestack moves, turns and tilts each photo until they line up, and leaves out one that shows something else.</p>
+        <p>Photos blurred by a shaky hand count for less, and it tells you which they were.</p>
+      </div>
+      <figure class="steps" data-steps="1 2 3 4 5">
+        <div class="frame">
+          <img src="media/valley-1.webp" alt="Mountains under a sky burnt out around the sun" width="1280" height="720" loading="lazy">
+          <img src="media/valley-2.webp" alt="" width="1280" height="720" loading="lazy">
+          <img src="media/valley-3.webp" alt="" width="1280" height="720" loading="lazy">
+          <img src="media/valley-4.webp" alt="" width="1280" height="720" loading="lazy">
+          <img src="media/valley-5.webp" alt="The same view with a round sun, clouds, and flowers in the shade" width="1280" height="720" loading="lazy">
+        </div>
+        <div class="exposures" aria-hidden="true">
+          <img src="media/exposure-4.webp" data-from="4" alt="" width="240" height="135" loading="lazy">
+          <img src="media/exposure-2.webp" data-from="2" alt="" width="240" height="135" loading="lazy">
+          <img src="media/exposure-1.webp" data-from="1" alt="" width="240" height="135" loading="lazy">
+          <img src="media/exposure-3.webp" data-from="3" alt="" width="240" height="135" loading="lazy">
+          <img src="media/exposure-5.webp" data-from="5" alt="" width="240" height="135" loading="lazy">
+        </div>
+        <figcaption><span>Exposures merged</span> <output>1 of 5</output></figcaption>
+        <input type="range" min="0" max="4" value="0" aria-label="Exposures merged into an HDR picture">
+        <p class="fine">Simulated photos, taken by an unsteady hand, merged by Timestack.</p>
+      </figure>
+    </div>
+  </section>
+
+  <section id="dusk">
+    <div class="wide">
+      <h2>One evening, three pictures</h2>
+      <div class="trio">
+        <figure><img src="media/sunset-one-photo.webp" alt="Trees under a sunset sky with broken clouds" width="640" height="360" loading="lazy"><figcaption><b>One photo</b> of 95</figcaption></figure>
+        <figure><img src="media/sunset-trails.webp" alt="The clouds drawn into pink streaks" width="640" height="360" loading="lazy"><figcaption><b>Trails</b> The clouds draw streaks</figcaption></figure>
+        <figure><img src="media/sunset-average.webp" alt="A smooth, silky sky" width="640" height="360" loading="lazy"><figcaption><b>Average</b> The sky turns to silk</figcaption></figure>
+      </div>
+      <p class="fine">Real photos, taken with a Sony A7CR.</p>
+      <div class="pair film">
+        <figure><video src="media/comet.mp4" poster="media/comet.webp" width="1280" height="720" muted loop playsinline preload="none" aria-label="A time lapse of stars with fading tails turning over hills"></video></figure>
+        <div>
+          <h2>Or let it move</h2>
+          <p>The same photos make a time lapse in 4K or HD: plain, with comet tails, or with the trails building up. A picture and a video can be made at once.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="apps">
+    <div class="wide">
+      <h2>One engine, wherever you are</h2>
+      <div class="desk">
+        <img class="screen" src="media/app-desktop.webp" alt="Timelapse Studio: a chart of every frame's brightness with a smooth target curve, above the original and corrected frame" width="1560" height="960" loading="lazy">
+        <img class="screen front" src="media/app-web.webp" alt="Timestack in a browser, with finished star trails" width="1600" height="1000" loading="lazy">
+        <img class="phone" src="media/app-android.webp" alt="Timestack on Android, choosing HDR with Line up the photos turned on" width="800" height="1649" loading="lazy">
+      </div>
+      <div class="apps">
+        <article>
+          <h3>In your browser</h3>
+          <p>Nothing to install, on any computer or phone with a recent browser. Three samples let you try it without photos of your own.</p>
+          <a class="button filled" href="app/">Open Timestack</a>
+        </article>
+        <article>
+          <h3>On Android</h3>
+          <p>60 photos of 51 megapixels stack in about 6 seconds on a OnePlus 15. It carries on with the screen off, and speaks ten languages.</p>
+          <a class="button" href="https://github.com/JingbiaoMei/Timestack/releases/latest">Download the APK</a>
+          <p class="fine">Android 12 or newer, 64-bit ARM</p>
+        </article>
+        <article id="desktop">
+          <h3>On your computer</h3>
+          <p>Timelapse Studio takes the flicker out of long time lapses and renders them as H.264, H.265 or ProRes. It stacks too, from JPEGs or raw files, and sorts a folder of bracketed photos into its HDR sets.</p>
+          <a class="button" href="https://github.com/JingbiaoMei/Timestack/releases?q=desktop">Download Timelapse Studio</a>
+          <p class="fine">Windows, macOS and Linux</p>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <section id="yours">
+    <div class="wide">
+      <h2>Your photos stay yours</h2>
+      <p>There is no account, no upload and no server. The Android app cannot use the internet at all, and the web page is not allowed to contact any other site. The code is open, under the MIT licence, so anyone can check.</p>
+      <p class="buttons">
+        <a class="button" href="https://github.com/JingbiaoMei/Timestack">Read the code</a>
+        <a class="button" href="https://github.com/JingbiaoMei/Timestack/blob/main/docs/20261224-guide.md">Read the guide</a>
+      </p>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wide">
+    <span class="brand"><img src="icon.svg" alt="" width="24" height="24">Timestack</span>
+    <a href="https://github.com/JingbiaoMei/Timestack/blob/main/CHANGELOG.md">What's new</a>
+    <a href="https://github.com/JingbiaoMei/Timestack/issues">Report a problem</a>
+    <a href="fonts/licences.txt">Font licences</a>
+  </div>
+</footer>
+</body>
+</html>

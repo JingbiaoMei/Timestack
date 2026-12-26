@@ -26,3 +26,4 @@ Thumbs.db
 
 # The built web app (scripts/build_web.sh)
 /web/dist/
+/site/dist/
