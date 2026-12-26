@@ -8,6 +8,7 @@
 //!   --feather PX    how soft the mask's edge is (default 40)
 //!   --gain G        brightness of the TIFFs (default 1: as shot)
 //!   --look          also save each frame's stars (green: matched, red: not) in DIR/look
+//!   --check-join    run automatic Nightscape and count stars over the entire finished JPEG
 //!   --align-only    stop after lining the frames up
 //!   --keep-cache    keep the developed frames (DIR/cache) for another run
 //!   --keep-hot      leave hot pixels in (they are found in the average of up to 5 frames)
@@ -32,7 +33,11 @@ use timestack_core::output::{write_jpeg, write_tiff16};
 use timestack_core::stars::{self, Star};
 use serde_json::json;
 
+#[path = "nightscape/check.rs"]
+mod check;
+
 fn main() {
+    let mut check_join = false;
     let mut out_dir = PathBuf::from("output/nightscape");
     let (mut mask_file, mut feather, mut gain) = (None::<PathBuf>, 40usize, 1.0f32);
     let (mut look, mut align_only, mut keep_cache, mut keep_hot) = (false, false, false, false);
@@ -46,11 +51,12 @@ fn main() {
             "--feather" => feather = value("--feather").parse().expect("--feather PX"),
             "--gain" => gain = value("--gain").parse().expect("--gain G"),
             "--look" => look = true,
+            "--check-join" => check_join = true,
             "--align-only" => align_only = true,
             "--keep-cache" => keep_cache = true,
             "--keep-hot" => keep_hot = true,
             "-h" | "--help" => {
-                println!("{}", include_str!("nightscape.rs").lines().skip(2).take(12).map(|l| l.trim_start_matches("//! ")).collect::<Vec<_>>().join("\n"));
+                println!("{}", include_str!("nightscape.rs").lines().skip(2).take(13).map(|l| l.trim_start_matches("//! ")).collect::<Vec<_>>().join("\n"));
                 return;
             }
             _ => files.push(PathBuf::from(a)),
@@ -60,6 +66,7 @@ fn main() {
         eprintln!("nightscape: give two or more raw files (--help for options)");
         std::process::exit(2);
     }
+    if check_join { return check::run(&files,&out_dir).expect("checking the join"); }
     let cache_dir = out_dir.join("cache");
     std::fs::create_dir_all(&cache_dir).expect("make the output folder");
     let settings = Settings::default();
