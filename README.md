@@ -113,14 +113,24 @@ To update, install a newer release the same way; everything already made is kept
 - For HDR, use the camera's exposure bracketing: 3 or 5 photos, 1 to 2 stops apart, shot quickly.
 - For star trails, take many exposures of 10 to 30 s with no pause between them. For traffic or silky
   water, a few seconds each. For an empty square, 10 or more photos, a few seconds apart.
-- It reads JPEGs: from a camera through a USB-C card reader, or the phone's own.
+- It reads JPEGs: from a camera through a USB-C card reader, or the phone's own. The next version also
+  develops raw files.
 
 The [guide](docs/20261224-guide.md) goes through every step and setting.
 
 ## What is next
 
-- **Nightscapes from raw files:** the sky aligned on the stars, the ground kept sharp. The engine
-  already runs on a desktop; the app comes next.
+In the next version, on Android and in Timelapse Studio (in the code now, not yet in the downloads):
+
+- **HDR from raw files:** the photos' raw data are merged before anything is lost to a JPEG. Save a JPEG, a
+  16-bit TIFF, or a linear DNG to develop yourself. [How it works](docs/20261226-raw-hdr.md).
+- **Nightscape** (experimental): sharp stars and sharp ground from 10 to 30 photos on a tripod, raw or JPEG,
+  with a brush to correct where the sky ends. It has only been tried on simulated nightscapes and on star
+  photos without ground. [How it works](docs/20261226-nightscape.md).
+
+After that:
+
+- **An iPhone app and a HarmonyOS app.** Both have been started.
 - **Later:** shooting inside the app, on phones that allow long exposures.
 
 Deep-sky astrophotography is not planned; [Siril](https://siril.org) does it well. The reasoning,
@@ -158,6 +168,6 @@ MIT; see [LICENSE](LICENSE). The licences of everything inside the Android app a
 This software is based in part on the work of the Independent JPEG Group (through jpeg-encoder).
 
 The app uses AndroidX libraries and icons from [Material Symbols](https://fonts.google.com/icons)
-(both Apache-2.0). rawler is linked into the app's native library. Its
-LGPL-2.1 terms are met because this project's complete source is public, so anyone can rebuild the
-app with a changed rawler.
+(both Apache-2.0). rawler is linked into the app's native library and, from its next version, Timelapse
+Studio's engine. Its LGPL-2.1 terms are met because this project's complete source is public, so anyone
+can rebuild the apps with a changed rawler.

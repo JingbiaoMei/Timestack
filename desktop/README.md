@@ -130,9 +130,12 @@ stretch. Optionally also save the corrected frames as JPEGs.
 | **Without passers-by** | Keeps what most of the photos show, so people and cars disappear. Up to 256 photos. |
 | **Trails**, **Comet trails** | Stars and lights draw their paths; comet trails fade. |
 | **Darkest** | Passing lights disappear. |
+| **Nightscape** (next version, experimental) | Sharp stars and sharp ground, from 10 to 30 photos on a tripod at one exposure. |
 
 - **Drop photos or a folder** on the window: JPEGs, or raw files (ARW, NEF, CR2, DNG, PEF and others built like
   them). Of a raw file, the full-size JPEG that the camera put inside is used.
+- **From the next version, HDR and Nightscape develop the raw files themselves.** HDR can then also be saved as a linear
+  DNG, to develop in a raw editor. Tick **Use the JPEGs inside raw files (faster)** for the old way.
 - **For HDR, a whole folder can hold many sets.** Photos shot with exposure bracketing are sorted into their sets,
   and each becomes a picture. Untick a set, or a photo in it, to leave it out.
 - **Line up the photos** fits photos taken by hand to each other. A photo that shows something else is left out. Photos
@@ -141,7 +144,8 @@ stretch. Optionally also save the corrected frames as JPEGs.
 - Pictures are JPEGs, or 16-bit TIFFs for further editing, with the camera's details and colour profile. Nothing is
   overwritten.
 
-Five handheld photos of 61 megapixels take about 5 seconds on a 12-core computer, and about 3 GB of memory.
+Five handheld photos of 61 megapixels take about 5 seconds on a 12-core computer, and about 3 GB of memory. From raw
+files they take about 15 seconds.
 
 From the command line, each folder is one job:
 
@@ -149,6 +153,9 @@ From the command line, each folder is one job:
 tlstudio --stack hdr "E:\trip\day1"                 every set of exposures in the folder
 tlstudio --stack mean "E:\river" "E:\lake" --tiff    one 16-bit picture per folder
 tlstudio --stack lighten "E:\stars" --out-dir "E:\pictures"
+tlstudio --stack hdr "E:\trip\day1" --dng           next version: linear DNGs, from raw files
+tlstudio --stack hdr "E:\trip\day1" --fast-hdr      next version: from the JPEGs inside the raw files
+tlstudio --stack nightscape "E:\night"              next version: sharp stars and sharp ground
 ```
 
 ---
