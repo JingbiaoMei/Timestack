@@ -5,9 +5,9 @@
 Can Timestack line up photos that differ by a few pixels, and which other stacking techniques are worth adding?
 This page has what the literature and other apps do, tests on our own pictures, and a plan.
 
-**Status:** the engine can line photos up and tell when they do not belong together (`core/src/register.rs`, tried
-with `cargo run --release --example lineup`). The app and the web app do not use it yet: they stack JPEGs exactly
-as they are. Lining up *stars* for raw nightscapes is separate (`core/src/align.rs`).
+**Status:** steps 1 and 3 of the plan are built for Android, the web and Timelapse Studio: **Line up the photos**
+(average, without passers-by, HDR) and **HDR**. [As built](#as-built) says how, and with what results. Step 2 is
+built for HDR only. Lining up *stars* for raw nightscapes is separate (`core/src/align.rs`).
 
 ## Answer
 
@@ -19,6 +19,52 @@ blurred picture.
 ![Handheld photos, stacked as they are and lined up](images/align-example.jpg)
 
 *16 simulated handheld photos with noise and moving blocks. Top: a real landscape. Bottom: a drawn scene.*
+
+## As built
+
+2026-12-25
+
+**Lining up** (`core/src/register.rs`, `core/src/stack.rs`)
+
+- The first photo is the reference; for HDR, the middle exposure (of an even number, the brighter of the middle
+  two, which shows more in the shadows).
+- A photo that has not moved is used exactly as it is: tripod stacks come out bit for bit as before.
+- What a photo does not cover is filled with what the others show there, or for HDR left to the others.
+- If the reference has too little to follow (a plain sky), nothing is lined up rather than wrongly.
+
+**HDR** (`core/src/fusion.rs`) is exposure fusion after Mertens, Kautz and Van Reeth, changed after looking at the
+real brackets. Plain Mertens weights gave a grey sky and pale shadows, because every exposure has the same say
+everywhere. Here the middle exposure sets the look:
+
+- another exposure counts half as much for each stop it is away, and takes over only where the middle one is nearly
+  black or blown out;
+- it is brought 25% of the way to the middle one's brightness first, which keeps the hand-over soft;
+- where a photo differs from the middle one (something moved), it counts for 1%;
+- exposure differences are measured from the pictures, so photos without shooting data work too.
+
+**Shake.** The fine detail of each photo is compared with the reference's in 8 directions, at up to 60 places, on the
+steepest edges only. Below 72% in the worst direction a photo is called blurred, and it counts by the fourth power of
+its detail.
+
+**Results on the seven real brackets** (35 photos of 61 MP, by hand):
+
+- all seven were found by themselves among 47 photos, from the shooting data: same settings but for the exposure,
+  taken right after each other;
+- all 35 photos lined up, with movements of 20 to 200 px, and none was left out;
+- 3 were called blurred, at 63 to 69% of the detail; the others had 79% or more;
+- the sky around the sun and the ground in the shade both show, judged by eye only.
+
+| 5 handheld photos | 24 MP | 61 MP | Memory, 61 MP |
+|---|---|---|---|
+| Desktop, 12 threads (Windows) | | 4.5 s | 2.8 GB |
+| Chrome on the same computer | 12.6 s | 26.6 s | |
+| OnePlus 15, the engine alone over adb | 4.6 s | 13.2 s | 2.3 GB |
+
+The browser and the desktop differ by 0.001 levels on average, the phone and the desktop not at all.
+
+**Still open:** near things that shift against the background (tile shifts), a real burst at one exposure with
+people passing, and photos from a phone. Raw files are merged from the JPEG inside them, not from the raw data, so a
+raw merge would keep more in very bright skies.
 
 ## Real handheld photos
 
@@ -43,8 +89,8 @@ matched with every other one, 1,035 pairs, by the engine at a quarter of the siz
   brightness around each point and dividing by the contrast there gives 55 to 65%. That makes noise stronger, so a
   smoother copy is used to compare places.
 - **Lined up is not the same as sharp.** Handheld exposures of 0.8 and 2.5 s fit, but shake had blurred them: 57% and
-  50% of the fine detail of the sharpest photo in the set, in the worst direction. The others had 64% or more. This
-  check is only a prototype; merging exposures needs it.
+  50% of the fine detail of the sharpest photo in the set, in the worst direction. The others had 64% or more. (From
+  the prototype; the engine measures it differently, see above.)
 - Time for a 61 MP photo on a desktop with 12 threads: about 0.2 s to prepare and 0.07 s to line up, after decoding.
   Not timed on a phone.
 - The limits were chosen with these photos and the simulated ones below, so other photos are the real test.
@@ -120,9 +166,9 @@ a little.
 
 ## Plan
 
-**Step 1: line up, for Average and Without passers-by** (Android, web, and later desktop, all from `core/`).
+**Step 1: line up, for Average and Without passers-by** (Android, web and desktop, all from `core/`). Built.
 
-1. **Built:** `core/src/register.rs`: a grey picture pyramid; corners spread over a 16 x 12 grid; following them
+1. `core/src/register.rs`: a grey picture pyramid; corners spread over a 16 x 12 grid; following them
    both ways and dropping those that do not come back; RANSAC and a homography fit; a verdict and a map of where the
    photos fit. No new library: the Rust crates found are either small or bring a large set of dependencies.
 2. The first photo is the reference. First guesses: a shift from small pictures, and the previous photo's transform.
@@ -134,9 +180,11 @@ a little.
 It stays off for trails, comet and darkest at first: stars move, and lining up on them would undo the trails. A
 sequence with ground in it could be lined up on the ground later.
 
-**Step 2: leave out what does not match** (the map of step 1 says where), then tile shifts, for near objects.
+**Step 2: leave out what does not match** (the map of step 1 says where), then tile shifts, for near objects. The first
+part is built for HDR; Without passers-by does it by its nature.
 
 **Step 3: merge exposures.** Lined-up brackets, joined by exposure fusion, with a warning for photos blurred by shake.
+Built.
 
 **Check with real photos.** The brackets above cover handheld movement, wide lenses, water and wind in branches. Still
 missing: a burst of 10 to 20 photos at one exposure, with people passing, and photos from a phone.
@@ -146,7 +194,7 @@ missing: a burst of 10 to 20 photos at one exposure, with people passing, and ph
 | Technique | What it gives | Needs | Verdict |
 |---|---|---|---|
 | **Gap filling for star trails** | Unbroken trails when the camera pauses between photos | The trail direction at each point. StarStaX estimates it from the picture and fills only along it, up to 101 px; Star Tracer computes the stars' paths from lines the user draws | Next after alignment; ours can start from the engine's star matching |
-| **Exposure fusion** | One picture from dark and bright exposures, no HDR look | Alignment across exposures (works on real brackets, see above) and the Mertens weights (contrast, saturation, exposure), as in Enfuse | Step 3 of the plan |
+| **Exposure fusion** | One picture from dark and bright exposures, no HDR look | Alignment across exposures (works on real brackets, see above) and the Mertens weights (contrast, saturation, exposure), as in Enfuse | Built, as HDR |
 | **Focus stacking** | Macro and product photos sharp from front to back | Alignment including scale (the picture grows as focus moves), then the sharpest pixels through a Laplacian pyramid | Good; needs its own tests |
 | **Time lapse steadying** | Removes a knock or wind shake | The same transforms, smoothed over time | Cheap once alignment exists; for the desktop app |
 | **Nightscapes from raw** | Low-noise sky and sharp ground | Built in the engine (v2.1); waits for a real sequence with ground | As planned |
