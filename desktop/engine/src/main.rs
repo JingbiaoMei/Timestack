@@ -60,11 +60,23 @@ fn answer(request: &str, tell: &mut impl FnMut(Value)) -> Result<(), String> {
         Some("sets") => tell(json!({ "event": "sets", "sets": sets(&files()) })),
         Some("look") => {
             let path = |k: &str| request[k].as_str().map(PathBuf::from).ok_or(format!("no {k}"));
-            let jpeg = read(&path("file")?)?;
-            let mut one = Stacker::new(Mode::Latest);
-            one.add(&decode_jpeg(&jpeg)?)?;
-            write_jpeg(&one.preview(SHARP_SIDE).ok_or("an empty photo")?, &path("out")?, 88, metadata::photo_profile(&jpeg).as_deref())?;
-            tell(json!({ "event": "look", "orientation": metadata::orientation(&jpeg) }));
+            let file = path("file")?;
+            let out = path("out")?;
+            let orientation = match read(&file) {
+                Ok(jpeg) => {
+                    let mut one = Stacker::new(Mode::Latest);
+                    one.add(&decode_jpeg(&jpeg)?)?;
+                    write_jpeg(&one.preview(SHARP_SIDE).ok_or("an empty photo")?, &out, 88, metadata::photo_profile(&jpeg).as_deref())?;
+                    metadata::orientation(&jpeg)
+                }
+                Err(reason) => {
+                    let bytes = std::fs::read(file).map_err(|_| reason)?;
+                    let (p, orientation) = timestack_core::raw_hdr::preview_file(&bytes, SHARP_SIDE)?;
+                    write_jpeg(&p, &out, 88, None)?;
+                    orientation
+                }
+            };
+            tell(json!({ "event": "look", "orientation": orientation }));
         }
         Some("stack") => stack(&Order::from(&request, files())?, tell)?,
         other => return Err(format!("unknown request {other:?}")),
@@ -78,7 +90,7 @@ struct Order {
     mode: Mode,
     line_up: bool,
     fast: bool,
-    /// The result: a 16-bit TIFF if it ends in .tif or .tiff, otherwise a JPEG.
+    /// The extension selects a 16-bit TIFF, linear DNG or JPEG.
     out: PathBuf,
     quality: u8,
     /// Where to keep a small JPEG of the stack so far, for the app to show.
