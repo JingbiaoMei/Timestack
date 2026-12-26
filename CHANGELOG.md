@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.1.0 - 2026-12-25
+
+For Android, and in the browser at the same time.
+
+- **HDR**: a new kind of stack. Different exposures of the same view become one picture in which both a bright
+  sky and dark ground show well, with a natural look. For photos shot with exposure bracketing, usually 3 or 5;
+  the photos chosen make one picture.
+- **Line up the photos**: Average, Without passers-by and HDR no longer need a tripod. Each photo is moved,
+  turned and tilted to fit the others. A photo that shows something else, or was taken from too far away, is left
+  out, and the result says so. Photos from a tripod stay exactly as they are. A switch turns it off.
+- HDR counts photos blurred by camera shake for less, and says which they were.
+- In the browser: a third sample, a sunny valley at five exposures.
+
 ## 1.0.2 - 2026-12-25
 
 For Android, and in the browser at the same time.

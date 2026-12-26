@@ -145,6 +145,13 @@ fun ViewerScreen(nav: Navigator, id: String) {
                             )
                         }
                         entry.videoNote?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.tertiary) }
+                        if (entry.blurred.isNotEmpty()) {
+                            Text(
+                                stringResource(R.string.blurred_photos, entry.blurred.joinToString()),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.tertiary,
+                            )
+                        }
                         if (entry.isTiff) {
                             Text(
                                 stringResource(R.string.tiff_preview),

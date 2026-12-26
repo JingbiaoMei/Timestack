@@ -40,6 +40,7 @@
     <string name="kind_median_text">Conserva lo que muestra la mayoría de las fotos, así que las personas, los coches y todo lo que pasa por la escena desaparecen. Hasta %d fotos; con 10 o más funciona mejor.</string>
     <string name="kind_darkest">Más oscuro</string>
     <string name="kind_darkest_text">Conserva el valor más oscuro de cada píxel: las luces que pasan desaparecen, como las de los coches y los aviones, y las sombras de todas las fotos se suman.</string>
+    <string name="kind_hdr_text">Varias exposiciones de la misma vista en una sola imagen, para que se vean bien tanto el cielo claro como el suelo oscuro. Para fotos hechas con horquillado de exposición, normalmente 3 o 5.</string>
 
     <!-- Styles of time lapse. -->
     <string name="style_plain">Normal</string>
@@ -102,7 +103,7 @@
     <string name="up_to_photos_for_this">Hasta %d fotos para este tipo</string>
     <string name="reading_folder">Leyendo la carpeta…</string>
     <string name="choose_photos">Elige las fotos</string>
-    <string name="choose_photos_text">Una secuencia de fotos JPEG tomadas con trípode, una tras otra. Se usan por orden de nombre y solo se leen: las fotos en sí nunca se modifican.</string>
+    <string name="choose_photos_text">Una secuencia de fotos JPEG tomadas una tras otra, mejor con trípode. Se usan por orden de nombre y solo se leen: las fotos en sí nunca se modifican.</string>
     <string name="a_folder">Una carpeta</string>
     <string name="a_folder_text">Todos los JPEG que contiene, por ejemplo la carpeta DCIM de la tarjeta de una cámara, a través de un lector de tarjetas.</string>
     <string name="some_photos">Algunas fotos</string>
@@ -127,6 +128,8 @@
     <string name="left_out_mark">Excluida</string>
     <string name="what_to_make">Qué crear</string>
     <string name="style">Estilo</string>
+    <string name="line_up">Alinear las fotos</string>
+    <string name="line_up_text">Para fotos hechas a pulso: cada una se mueve para que encaje con las demás. Las que muestran otra cosa se dejan fuera.</string>
     <plurals name="median_too_many">
         <item quantity="one">Hay %d foto elegida: excluye algunas o elige menos.</item>
         <item quantity="many">Hay %d fotos elegidas: excluye algunas o elige menos.</item>
@@ -271,6 +274,8 @@
     <string name="video_failed">No se pudo crear el video. %s</string>
     <string name="no_video">Sin video. %s</string>
     <string name="none_stacked">No se pudo apilar ninguna de las fotos.</string>
+    <string name="does_not_fit">No encaja con las demás: muestra otra cosa, o la cámara se movió demasiado.</string>
+    <string name="blurred_photos">Movidas por el temblor de la cámara, así que cuentan menos: %s.</string>
     <string name="none_stacked_because">No se pudo apilar ninguna de las fotos. %1$s: %2$s</string>
     <string name="cannot_encode">Este teléfono no puede codificar un video de %1$d×%2$d a %3$d fps.</string>
     <string name="video_smaller">El video es de %1$d×%2$d: este teléfono no puede codificar %3$d×%4$d a %5$d fps.</string>

@@ -48,6 +48,7 @@
     <string name="kind_median_text">대부분의 사진에 담긴 모습을 남겨요. 그래서 사람, 자동차 등 지나가는 것은 모두 사라져요. 최대 %d장까지 가능하며, 10장 이상이면 가장 좋아요.</string>
     <string name="kind_darkest">가장 어둡게</string>
     <string name="kind_darkest_text">각 픽셀의 가장 어두운 값을 남겨요. 자동차 불빛이나 비행기처럼 지나가는 빛은 사라지고, 여러 사진의 그림자는 겹쳐 쌓여요.</string>
+    <string name="kind_hdr_text">같은 장면을 서로 다른 노출로 찍은 사진을 한 장으로 합쳐 밝은 하늘과 어두운 땅이 모두 잘 보이게 해요. 노출 브라케팅으로 찍은 사진에 알맞고, 보통 3장이나 5장이에요.</string>
 
     <!-- Styles of time lapse. -->
     <string name="style_plain">기본</string>
@@ -116,7 +117,7 @@
     <string name="up_to_photos_for_this">이 종류는 최대 %d장까지</string>
     <string name="reading_folder">폴더를 읽는 중…</string>
     <string name="choose_photos">사진 선택</string>
-    <string name="choose_photos_text">삼각대에 고정하고 연속으로 찍은 JPEG 사진들. 파일 이름 순서대로 사용하고 읽기만 해요. 원본 사진은 절대 바뀌지 않아요.</string>
+    <string name="choose_photos_text">연속으로 찍은 JPEG 사진들. 삼각대를 쓰면 가장 좋아요. 파일 이름 순서대로 사용하고 읽기만 해요. 원본 사진은 절대 바뀌지 않아요.</string>
     <string name="a_folder">폴더</string>
     <string name="a_folder_text">폴더 안의 모든 JPEG. 예: 카드 리더로 연결한 카메라 메모리 카드의 DCIM 폴더.</string>
     <string name="some_photos">일부 사진</string>
@@ -138,6 +139,8 @@
     <string name="left_out_mark">제외됨</string>
     <string name="what_to_make">만들 종류</string>
     <string name="style">스타일</string>
+    <string name="line_up">사진 위치 맞추기</string>
+    <string name="line_up_text">손에 들고 찍은 사진에 알맞아요. 각 사진을 움직여 다른 사진과 맞춰요. 다른 장면이 찍힌 사진은 제외돼요.</string>
     <!-- Under Without passers-by, when more photos are chosen than it takes. -->
     <plurals name="median_too_many">
         <item quantity="other">사진 %d장이 선택되었어요. 일부를 제외하거나 더 적게 선택하세요.</item>
@@ -285,6 +288,8 @@
     <string name="video_failed">영상을 만들 수 없었어요. %s</string>
     <string name="no_video">영상 없음. %s</string>
     <string name="none_stacked">어떤 사진도 스택할 수 없었어요.</string>
+    <string name="does_not_fit">다른 사진과 맞지 않아요. 다른 장면이 찍혔거나 카메라가 너무 많이 움직였어요.</string>
+    <string name="blurred_photos">카메라가 흔들려 흐릿해서 적게 반영한 사진: %s</string>
     <!-- %1$s is the first photo that could not be stacked, %2$s why. -->
     <string name="none_stacked_because">어떤 사진도 스택할 수 없었어요. %1$s: %2$s</string>
     <!-- %1$d x %2$d is a video size in pixels, %3$d its frames per second. -->

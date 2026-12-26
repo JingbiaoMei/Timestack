@@ -57,6 +57,9 @@
     <string name="kind_median_text">Keeps what most of the photos show, so people, cars and anything else passing through disappear. Up to %d photos; 10 or more work best.</string>
     <string name="kind_darkest">Darkest</string>
     <string name="kind_darkest_text">Keeps the darkest value of each pixel: lights passing through disappear, such as car lights and planes, and shadows from across the photos add up.</string>
+    <!-- HDR: photos taken with exposure bracketing, merged. -->
+    <string name="kind_hdr" translatable="false">HDR</string>
+    <string name="kind_hdr_text">Different exposures of the same view in one picture, so that both a bright sky and dark ground show well. For photos shot with exposure bracketing, usually 3 or 5.</string>
 
     <!-- Styles of time lapse. -->
     <string name="style_plain">Plain</string>
@@ -126,7 +129,7 @@
     <string name="up_to_photos_for_this">Up to %d photos for this</string>
     <string name="reading_folder">Reading the folder…</string>
     <string name="choose_photos">Choose the photos</string>
-    <string name="choose_photos_text">A sequence of JPEGs shot from a tripod, one after another. They are used in name order, and only read: the photos themselves are never changed.</string>
+    <string name="choose_photos_text">A sequence of JPEGs shot one after another, best from a tripod. They are used in name order, and only read: the photos themselves are never changed.</string>
     <string name="a_folder">A folder</string>
     <string name="a_folder_text">Every JPEG in it, for example a camera card\'s DCIM folder through a card reader.</string>
     <string name="some_photos">Some photos</string>
@@ -150,6 +153,9 @@
     <string name="left_out_mark">Left out</string>
     <string name="what_to_make">What to make</string>
     <string name="style">Style</string>
+    <!-- A switch, for Average, Without passers-by and HDR. -->
+    <string name="line_up">Line up the photos</string>
+    <string name="line_up_text">For photos taken by hand: each is moved to fit the others. Photos that show something else are left out.</string>
     <!-- Under Without passers-by, when more photos are chosen than it takes. -->
     <plurals name="median_too_many">
         <item quantity="one">%d photo is chosen: leave some out, or choose fewer.</item>
@@ -310,6 +316,10 @@
     <string name="video_failed">The video could not be made. %s</string>
     <string name="no_video">No video. %s</string>
     <string name="none_stacked">None of the photos could be stacked.</string>
+    <!-- Why a photo was skipped, after its name. -->
+    <string name="does_not_fit">It does not fit the others: it shows something else, or the camera moved too far.</string>
+    <!-- %s is a list of file names. -->
+    <string name="blurred_photos">Blurred by camera shake, so they count for less: %s.</string>
     <!-- %1$s is the first photo that could not be stacked, %2$s why. -->
     <string name="none_stacked_because">None of the photos could be stacked. %1$s: %2$s</string>
     <!-- %1$d x %2$d is a video size in pixels, %3$d its frames per second. -->

@@ -37,6 +37,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -58,6 +59,7 @@ import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderState
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -78,6 +80,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -101,6 +104,7 @@ val stackKinds = listOf(
     StackKind("comet", R.string.kind_comet, R.string.kind_comet_text),
     StackKind("mean", R.string.kind_average, R.string.kind_average_text),
     StackKind("median", R.string.kind_median, R.string.kind_median_text),
+    StackKind("hdr", R.string.kind_hdr, R.string.kind_hdr_text),
     StackKind("darken", R.string.kind_darkest, R.string.kind_darkest_text),
 )
 
@@ -147,7 +151,12 @@ class NewStackViewModel(app: Application, val make: Make) : AndroidViewModel(app
     private var grants: List<Uri> = emptyList()
 
     val timeLapse get() = make == Make.TimeLapse
-    val kinds = if (timeLapse) timeLapseStyles else stackKinds
+    val kinds = when (make) {
+        Make.Stack -> stackKinds
+        Make.TimeLapse -> timeLapseStyles
+        // A few exposures of one view make no time lapse.
+        Make.Both -> stackKinds.filter { it.mode != "hdr" }
+    }
     val stepTitles = if (timeLapse) {
         listOf(R.string.step_photos, R.string.step_style, R.string.step_video)
     } else {
@@ -157,6 +166,9 @@ class NewStackViewModel(app: Application, val make: Make) : AndroidViewModel(app
 
     var mode by mutableStateOf(prefs.getString(modeKey, null)?.takeIf { m -> kinds.any { it.mode == m } } ?: kinds.first().mode)
     var cometLength by mutableFloatStateOf(prefs.getFloat("comet_length", 30f))
+    /** Line up photos taken by hand, for the kinds that can. */
+    var lineUp by mutableStateOf(prefs.getBoolean("line_up", true))
+    val canLineUp get() = !timeLapse && StackSpec.canLineUp(mode)
     var format by mutableStateOf(prefs.getString("format", "jpeg") ?: "jpeg")
     var videoShortSide by mutableIntStateOf(prefs.getInt("video_short_side", 2160))
     var videoFps by mutableIntStateOf(prefs.getInt("video_fps", 30))
@@ -273,13 +285,14 @@ class NewStackViewModel(app: Application, val make: Make) : AndroidViewModel(app
     fun start() {
         val edit = prefs.edit().putString(modeKey, mode).putFloat("comet_length", cometLength)
         if (make != Make.TimeLapse) edit.putString("format", format)
+        if (canLineUp) edit.putBoolean("line_up", lineUp)
         if (make != Make.Stack) edit.putInt("video_short_side", videoShortSide).putInt("video_fps", videoFps)
         if (make == Make.Both) edit.putBoolean("plain_video", plainVideo)
         edit.apply()
         val spec = when (make) {
-            Make.Stack -> StackSpec(mode, cometLength, format, kept, grants)
+            Make.Stack -> StackSpec(mode, cometLength, format, kept, grants, lineUp = canLineUp && lineUp)
             Make.TimeLapse -> StackSpec(mode, cometLength, "jpeg", kept, grants, VideoSpec(videoShortSide, videoFps), timeLapse = true)
-            Make.Both -> StackSpec(mode, cometLength, format, kept, grants, VideoSpec(videoShortSide, videoFps, videoIsPlain))
+            Make.Both -> StackSpec(mode, cometLength, format, kept, grants, VideoSpec(videoShortSide, videoFps, videoIsPlain), lineUp = canLineUp && lineUp)
         }
         StackJob.start(getApplication(), spec)
         grants = emptyList()
@@ -619,6 +632,24 @@ private fun KindStep(vm: NewStackViewModel) {
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.tertiary,
                         )
+                    }
+                    if (selected && vm.canLineUp) {
+                        Spacer(Modifier.height(12.dp))
+                        Row(
+                            Modifier.toggleable(vm.lineUp, role = Role.Switch) { vm.lineUp = it },
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text(stringResource(R.string.line_up), style = MaterialTheme.typography.bodyLarge)
+                                Text(
+                                    stringResource(R.string.line_up_text),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            Switch(vm.lineUp, onCheckedChange = null)
+                        }
                     }
                     if (selected && kind.mode == "comet") {
                         Spacer(Modifier.height(12.dp))

@@ -34,10 +34,18 @@ object Native {
     // a time and frees it with stackFree.
 
     /**
-     * A new stack: [mode] is lighten, comet, mean, latest, darken or median (without passers-by,
-     * which keeps every photo in [frameDir] until it is finished). Returns 0 for an unknown mode.
+     * A new stack: [mode] is lighten, comet, mean, latest, darken, median (without passers-by,
+     * which keeps every photo in [frameDir] until it is finished) or hdr. With [lineUp], each photo is
+     * moved to fit the first one, and left out if it does not (mean, median and hdr). Returns 0 for an
+     * unknown mode.
      */
-    external fun stackNew(mode: String, cometLength: Float, frameDir: String): Long
+    external fun stackNew(mode: String, cometLength: Float, lineUp: Boolean, frameDir: String): Long
+
+    /**
+     * Which of these JPEGs is the exposure in the middle, to give an HDR stack first. Takes ownership of
+     * every descriptor and closes it (-1 for a file that could not be opened).
+     */
+    external fun middleExposure(fds: IntArray): Int
 
     /** A stack saved with [stackSave]; 0 if it cannot be loaded. */
     external fun stackLoad(path: String): Long
@@ -45,7 +53,10 @@ object Native {
     /** Memory decoded photos may use while waiting to be added (1 GB unless set); more lets more cores decode. */
     external fun stackSetDecodeMemory(handle: Long, bytes: Long)
 
-    /** `{"mode", "frames", "width", "height", "batch", "note"}`; `batch` is how many files to add at once. */
+    /**
+     * `{"mode", "frames", "width", "height", "batch", "blurred", "note"}`; `batch` is how many files to add
+     * at once, `blurred` the numbers of the frames blurred by camera shake (hdr).
+     */
     external fun stackInfo(handle: Long): String
 
     /**

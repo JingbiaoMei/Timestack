@@ -12,7 +12,8 @@ use std::sync::Mutex;
 use jni_sys::{JNIEnv, jboolean, jdouble, jfloat, jint, jintArray, jlong, jobject, jstring};
 use timestack_core::bench;
 use timestack_core::output::{write_jpeg, write_tiff16};
-use timestack_core::stack::{Mode, Stacker};
+use timestack_core::metadata;
+use timestack_core::stack::{Mode, Stacker, middle_exposure};
 use timestack_core::video::{FrameMaker, Levels, Yuv420, video_size};
 use rayon::prelude::*;
 use serde_json::json;
@@ -73,6 +74,18 @@ unsafe fn from_jstring(env: *mut JNIEnv, s: jstring) -> String {
 }
 
 /// # Safety
+/// `env` must be the JNIEnv of the calling thread and `array` a live Java int array.
+unsafe fn ints(env: *mut JNIEnv, array: jintArray) -> Vec<jint> {
+    // SAFETY: per the contract above; the region is the whole array.
+    unsafe {
+        let n = ((**env).v1_1.GetArrayLength)(env, array).max(0);
+        let mut buf = vec![0 as jint; n as usize];
+        ((**env).v1_1.GetIntArrayRegion)(env, array, 0, n, buf.as_mut_ptr());
+        buf
+    }
+}
+
+/// # Safety
 /// Called by the JVM.
 #[unsafe(no_mangle)]
 pub unsafe extern "system" fn Java_io_github_jingbiaomei_timestack_Native_version(env: *mut JNIEnv, _this: jobject) -> jstring {
@@ -122,7 +135,7 @@ pub unsafe extern "system" fn Java_io_github_jingbiaomei_timestack_Native_benchF
             return json!({ "error": "no file descriptor" }).to_string();
         }
         // SAFETY: the app detached `fd` for us, so we are its only owner.
-        match unsafe { read_fd(fd) } {
+        match unsafe { read_fd(fd, u64::MAX) } {
             Ok(bytes) => bench::bench_file(&bytes).to_string(),
             Err(e) => json!({ "error": format!("reading the file: {e}") }).to_string(),
         }
@@ -130,16 +143,16 @@ pub unsafe extern "system" fn Java_io_github_jingbiaomei_timestack_Native_benchF
     unsafe { to_jstring(env, &s) }
 }
 
-/// Reads everything from `fd`, then closes it.
+/// Reads everything from `fd`, or its first `most` bytes, then closes it.
 ///
 /// # Safety
 /// `fd` must be an open descriptor that nothing else owns.
 #[cfg(unix)]
-unsafe fn read_fd(fd: jint) -> std::io::Result<Vec<u8>> {
+unsafe fn read_fd(fd: jint, most: u64) -> std::io::Result<Vec<u8>> {
     use std::io::Read;
     use std::os::fd::FromRawFd;
     // SAFETY: per the contract above.
-    let mut file = unsafe { std::fs::File::from_raw_fd(fd) };
+    let mut file = unsafe { std::fs::File::from_raw_fd(fd) }.take(most);
     let mut bytes = Vec::new();
     file.read_to_end(&mut bytes)?;
     Ok(bytes)
@@ -150,7 +163,7 @@ unsafe fn read_fd(fd: jint) -> std::io::Result<Vec<u8>> {
 /// # Safety
 /// Nothing to uphold.
 #[cfg(not(unix))]
-unsafe fn read_fd(_fd: jint) -> std::io::Result<Vec<u8>> {
+unsafe fn read_fd(_fd: jint, _most: u64) -> std::io::Result<Vec<u8>> {
     Err(std::io::Error::other("file descriptors are read on Android only"))
 }
 
@@ -235,12 +248,13 @@ fn info(s: &Stacker) -> serde_json::Value {
         "width": width,
         "height": height,
         "batch": s.batch_size(),
+        "blurred": s.blurred(),
         "note": s.note,
     })
 }
 
-/// A new, empty stack; 0 if `mode` is unknown. A stack that removes passers-by (median) keeps its
-/// photos in `frame_dir`.
+/// A new, empty stack; 0 if `mode` is unknown. `line_up` moves each photo to fit the first one, for the
+/// kinds that can. A stack that removes passers-by (median) keeps its photos in `frame_dir`.
 ///
 /// # Safety
 /// Called by the JVM.
@@ -250,6 +264,7 @@ pub unsafe extern "system" fn Java_io_github_jingbiaomei_timestack_Native_stackN
     _this: jobject,
     mode: jstring,
     comet_length: jfloat,
+    line_up: jboolean,
     frame_dir: jstring,
 ) -> jlong {
     let mode = unsafe { from_jstring(env, mode) };
@@ -257,12 +272,30 @@ pub unsafe extern "system" fn Java_io_github_jingbiaomei_timestack_Native_stackN
     Mode::from_name(&mode, comet_length)
         .map(|m| {
             let mut stacker = Stacker::new(m);
+            stacker.set_line_up(line_up);
             if !frame_dir.is_empty() {
                 stacker.set_frame_dir(Path::new(&frame_dir));
             }
             into_handle(stacker)
         })
         .unwrap_or(0)
+}
+
+/// Which of these JPEGs (descriptors, taken over and closed) is the exposure in the middle, which an HDR
+/// stack starts from; the first if any does not say how it was exposed.
+///
+/// # Safety
+/// Called by the JVM with descriptors detached from their ParcelFileDescriptors (-1 for none).
+#[unsafe(no_mangle)]
+pub unsafe extern "system" fn Java_io_github_jingbiaomei_timestack_Native_middleExposure(env: *mut JNIEnv, _this: jobject, fds: jintArray) -> jint {
+    // SAFETY: the JVM gives a live array.
+    let fds = unsafe { ints(env, fds) };
+    let exposures: Vec<Option<f64>> = fds
+        .into_iter()
+        // SAFETY: the app detached each descriptor for us, so we are its only owner.
+        .map(|fd| (fd >= 0).then(|| unsafe { read_fd(fd, 256 << 10) }.ok()).flatten().and_then(|start| metadata::exposure(&start)))
+        .collect();
+    middle_exposure(&exposures) as jint
 }
 
 /// A stack saved with stackSave; 0 if the file cannot be loaded.
@@ -316,12 +349,7 @@ pub unsafe extern "system" fn Java_io_github_jingbiaomei_timestack_Native_stackA
     fds: jintArray,
 ) -> jstring {
     // SAFETY: valid env and array from the JVM.
-    let fds: Vec<jint> = unsafe {
-        let n = ((**env).v1_1.GetArrayLength)(env, fds).max(0);
-        let mut buf = vec![0 as jint; n as usize];
-        ((**env).v1_1.GetIntArrayRegion)(env, fds, 0, n, buf.as_mut_ptr());
-        buf
-    };
+    let fds = unsafe { ints(env, fds) };
     let job = unsafe { job(handle) };
     let s = guarded(move || {
         // Read every file first, so each descriptor is closed even if there is no stack.
@@ -332,7 +360,7 @@ pub unsafe extern "system" fn Java_io_github_jingbiaomei_timestack_Native_stackA
                     return Err("no file descriptor".to_string());
                 }
                 // SAFETY: the app detached each descriptor for us, so we are its only owner.
-                unsafe { read_fd(fd) }.map_err(|e| format!("reading the file: {e}"))
+                unsafe { read_fd(fd, u64::MAX) }.map_err(|e| format!("reading the file: {e}"))
             })
             .collect();
         let Some(Job { stacker: st, video }) = job else {

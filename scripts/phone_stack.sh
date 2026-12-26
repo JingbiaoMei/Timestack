@@ -2,10 +2,12 @@
 # Stacks JPEGs on a phone over adb, the same way the app does: installs the APK, copies the JPEGs
 # into the app's stack-input folder, stacks them and copies the results back to output/phone/.
 #
-#   scripts/phone_stack.sh [--mode lighten|comet|mean|latest|darken|median] [--length FRAMES] [--format jpeg|tiff]
+#   scripts/phone_stack.sh [--mode lighten|comet|mean|latest|darken|median|hdr] [--line-up] [--length FRAMES]
+#                          [--format jpeg|tiff]
 #                          [--video 4k|hd] [--fps N] [--plain] [--time-lapse] [--no-install] [--no-pull]
 #                          [FILE ...]
 #
+# --line-up moves each photo to fit the others, for photos taken by hand (mean, median and hdr).
 # --video makes a video of the stack building up beside the picture, as the app's Stack and time
 # lapse does; with --plain, of the photos as they are. --time-lapse makes only the video (4K unless
 # --video says otherwise), as the app's Time lapse does. A plain time lapse is --mode latest --time-lapse.
@@ -28,6 +30,7 @@ format=jpeg
 video=
 fps=30
 timelapse=
+lineup=
 plain=
 install=1
 pull=1
@@ -41,9 +44,10 @@ while [ $# -gt 0 ]; do
     --fps) fps="$2"; shift 2 ;;
     --time-lapse) timelapse=1; shift ;;
     --plain) plain=1; shift ;;
+    --line-up) lineup=1; shift ;;
     --no-install) install=0; shift ;;
     --no-pull) pull=0; shift ;;
-    -h | --help) sed -n 2,16p "$0"; exit 0 ;;
+    -h | --help) sed -n 2,18p "$0"; exit 0 ;;
     *) files+=("$1"); shift ;;
   esac
 done
@@ -72,7 +76,7 @@ log="$(mktemp)"
 trap 'rm -f "$log"' EXIT
 "$ADB" shell am start -S -n "$PKG/.MainActivity" --es run stack --es mode "$mode" --ef length "$length" \
   --es format "$format" ${video:+--es video "$video" --ei fps "$fps"} \
-  ${timelapse:+--ez time_lapse true} ${plain:+--ez plain true} > /dev/null
+  ${timelapse:+--ez time_lapse true} ${plain:+--ez plain true} ${lineup:+--ez line_up true} > /dev/null
 
 shown=0
 until grep -qE '^(DONE|FAILED)' "$log"; do

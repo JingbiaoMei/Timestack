@@ -104,6 +104,7 @@ class MainActivity : ComponentActivity() {
                 else -> null
             }?.let { VideoSpec(it, intent.getIntExtra("fps", 30), plain = intent.getBooleanExtra("plain", false)) },
             timeLapse = intent.getBooleanExtra("time_lapse", false),
+            lineUp = intent.getBooleanExtra("line_up", false),
         )
         if (spec.timeLapse && spec.video == null) {
             StackJob.hookFailed(this, "a time lapse needs a video")

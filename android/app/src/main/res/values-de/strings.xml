@@ -52,6 +52,7 @@
     <string name="kind_median_text">Behält, was die meisten Fotos zeigen, sodass Menschen, Autos und alles andere, was durchs Bild zieht, verschwinden. Bis zu %d Fotos; am besten 10 oder mehr.</string>
     <string name="kind_darkest">Abdunkeln</string>
     <string name="kind_darkest_text">Behält den dunkelsten Wert jedes Pixels: Lichter, die durchs Bild ziehen, verschwinden, etwa Autolichter und Flugzeuge, und Schatten aus allen Fotos sammeln sich an.</string>
+    <string name="kind_hdr_text">Verschiedene Belichtungen derselben Ansicht in einem Bild, sodass heller Himmel und dunkler Boden gut zu sehen sind. Für Fotos einer Belichtungsreihe, meist 3 oder 5.</string>
 
     <!-- Styles of time lapse. -->
     <string name="style_plain">Normal</string>
@@ -121,7 +122,7 @@
     <string name="up_to_photos_for_this">Hierfür bis zu %d Fotos</string>
     <string name="reading_folder">Ordner wird gelesen…</string>
     <string name="choose_photos">Fotos auswählen</string>
-    <string name="choose_photos_text">Eine Serie von JPEGs, nacheinander vom Stativ aufgenommen. Sie werden nach Namen sortiert verwendet und nur gelesen: Die Fotos selbst werden nie verändert.</string>
+    <string name="choose_photos_text">Eine Serie von JPEGs, nacheinander aufgenommen, am besten vom Stativ. Sie werden nach Namen sortiert verwendet und nur gelesen: Die Fotos selbst werden nie verändert.</string>
     <string name="a_folder">Ein Ordner</string>
     <string name="a_folder_text">Alle JPEGs darin, zum Beispiel der DCIM-Ordner einer Speicherkarte über einen Kartenleser.</string>
     <string name="some_photos">Einzelne Fotos</string>
@@ -145,6 +146,8 @@
     <string name="left_out_mark">Weggelassen</string>
     <string name="what_to_make">Was erstellt wird</string>
     <string name="style">Stil</string>
+    <string name="line_up">Fotos ausrichten</string>
+    <string name="line_up_text">Für Fotos aus der Hand: Jedes wird so verschoben, dass es zu den anderen passt. Fotos, die etwas anderes zeigen, werden ausgelassen.</string>
     <!-- Under Without passers-by, when more photos are chosen than it takes. -->
     <plurals name="median_too_many">
         <item quantity="one">%d Foto ist ausgewählt: Lass einige weg oder wähle weniger aus.</item>
@@ -302,6 +305,8 @@
     <string name="video_failed">Das Video konnte nicht erstellt werden. %s</string>
     <string name="no_video">Kein Video. %s</string>
     <string name="none_stacked">Keines der Fotos konnte gestapelt werden.</string>
+    <string name="does_not_fit">Es passt nicht zu den anderen: Es zeigt etwas anderes, oder die Kamera wurde zu weit bewegt.</string>
+    <string name="blurred_photos">Verwackelt und deshalb weniger stark berücksichtigt: %s.</string>
     <!-- %1$s is the first photo that could not be stacked, %2$s why. -->
     <string name="none_stacked_because">Keines der Fotos konnte gestapelt werden. %1$s: %2$s</string>
     <!-- %1$d x %2$d is a video size in pixels, %3$d its frames per second. -->

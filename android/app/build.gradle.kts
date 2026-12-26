@@ -24,8 +24,8 @@ android {
         applicationId = "io.github.jingbiaomei.timestack"
         minSdk = 31
         targetSdk = 37
-        versionCode = 3
-        versionName = "1.0.2"
+        versionCode = 4
+        versionName = "1.1.0"
         ndk { abiFilters += "arm64-v8a" }
     }
 

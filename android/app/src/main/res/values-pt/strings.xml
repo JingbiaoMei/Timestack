@@ -52,6 +52,7 @@
     <string name="kind_median_text">Mantém o que a maioria das fotos mostra, então pessoas, carros e tudo o mais que atravessa a cena desaparecem. Até %d fotos; 10 ou mais funcionam melhor.</string>
     <string name="kind_darkest">Mais escuro</string>
     <string name="kind_darkest_text">Mantém o valor mais escuro de cada pixel: as luzes que passam desaparecem, como luzes de carros e aviões, e as sombras de todas as fotos se acumulam.</string>
+    <string name="kind_hdr_text">Várias exposições da mesma vista em uma só imagem, para que tanto o céu claro quanto o chão escuro apareçam bem. Para fotos feitas com bracketing de exposição, geralmente 3 ou 5.</string>
 
     <!-- Styles of time lapse. -->
     <string name="style_plain">Simples</string>
@@ -122,7 +123,7 @@
     <string name="up_to_photos_for_this">Até %d fotos neste tipo</string>
     <string name="reading_folder">Lendo a pasta…</string>
     <string name="choose_photos">Escolha as fotos</string>
-    <string name="choose_photos_text">Uma sequência de JPEGs feitos com tripé, um após o outro. Eles são usados na ordem dos nomes e apenas lidos: as fotos em si nunca são alteradas.</string>
+    <string name="choose_photos_text">Uma sequência de JPEGs feitos um após o outro, de preferência com tripé. Eles são usados na ordem dos nomes e apenas lidos: as fotos em si nunca são alteradas.</string>
     <string name="a_folder">Uma pasta</string>
     <string name="a_folder_text">Todos os JPEGs dela, por exemplo a pasta DCIM do cartão da câmera, por um leitor de cartão.</string>
     <string name="some_photos">Algumas fotos</string>
@@ -148,6 +149,8 @@
     <string name="left_out_mark">Deixada de fora</string>
     <string name="what_to_make">O que criar</string>
     <string name="style">Estilo</string>
+    <string name="line_up">Alinhar as fotos</string>
+    <string name="line_up_text">Para fotos feitas à mão: cada uma é movida para se encaixar nas outras. As que mostram outra coisa ficam de fora.</string>
     <!-- Under Without passers-by, when more photos are chosen than it takes. -->
     <plurals name="median_too_many">
         <item quantity="one">%d foto escolhida: deixe algumas de fora ou escolha menos.</item>
@@ -315,6 +318,8 @@
     <string name="video_failed">Não foi possível criar o vídeo. %s</string>
     <string name="no_video">Sem vídeo. %s</string>
     <string name="none_stacked">Não foi possível empilhar nenhuma das fotos.</string>
+    <string name="does_not_fit">Ela não se encaixa nas outras: mostra outra coisa, ou a câmera se moveu demais.</string>
+    <string name="blurred_photos">Borradas pelo movimento da câmera, por isso contam menos: %s.</string>
     <!-- %1$s is the first photo that could not be stacked, %2$s why. -->
     <string name="none_stacked_because">Não foi possível empilhar nenhuma das fotos. %1$s: %2$s</string>
     <!-- %1$d x %2$d is a video size in pixels, %3$d its frames per second. -->

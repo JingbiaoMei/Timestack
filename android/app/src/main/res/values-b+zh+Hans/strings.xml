@@ -44,6 +44,7 @@
     <string name="kind_median_text">保留大多数照片中都有的内容，所以行人、车辆和其他经过的东西都会消失。最多 %d 张照片；10 张或以上效果最好。</string>
     <string name="kind_darkest">最暗值</string>
     <string name="kind_darkest_text">保留每个像素最暗的值：经过的灯光会消失，比如车灯和飞机，而各张照片中的阴影会叠加在一起。</string>
+    <string name="kind_hdr_text">把同一场景不同曝光的照片合成一张，让明亮的天空和昏暗的地面都清晰可见。适用于包围曝光拍摄的照片，通常为 3 张或 5 张。</string>
 
     <!-- Styles of time lapse. -->
     <string name="style_plain">普通</string>
@@ -112,7 +113,7 @@
     <string name="up_to_photos_for_this">此方式最多 %d 张照片</string>
     <string name="reading_folder">正在读取文件夹…</string>
     <string name="choose_photos">选择照片</string>
-    <string name="choose_photos_text">用三脚架连续拍摄的一组 JPEG。按文件名顺序使用，并且只会读取：照片本身绝不会被修改。</string>
+    <string name="choose_photos_text">连续拍摄的一组 JPEG，最好使用三脚架。按文件名顺序使用，并且只会读取：照片本身绝不会被修改。</string>
     <string name="a_folder">文件夹</string>
     <string name="a_folder_text">其中所有的 JPEG，例如通过读卡器读取相机存储卡的 DCIM 文件夹。</string>
     <string name="some_photos">部分照片</string>
@@ -134,6 +135,8 @@
     <string name="left_out_mark">已排除</string>
     <string name="what_to_make">制作内容</string>
     <string name="style">样式</string>
+    <string name="line_up">对齐照片</string>
+    <string name="line_up_text">适用于手持拍摄的照片：每张照片都会移动，与其他照片对齐。拍到其他内容的照片会被跳过。</string>
     <!-- Under Without passers-by, when more photos are chosen than it takes. -->
     <plurals name="median_too_many">
         <item quantity="other">已选择 %d 张照片：请排除一些，或少选一些。</item>
@@ -281,6 +284,8 @@
     <string name="video_failed">无法制作视频。%s</string>
     <string name="no_video">未生成视频。%s</string>
     <string name="none_stacked">所有照片都无法堆栈。</string>
+    <string name="does_not_fit">与其他照片对不上：拍的是别的内容，或者相机移动得太多。</string>
+    <string name="blurred_photos">因相机抖动而模糊，所占比重较小：%s。</string>
     <!-- %1$s is the first photo that could not be stacked, %2$s why. -->
     <string name="none_stacked_because">所有照片都无法堆栈。%1$s：%2$s</string>
     <!-- %1$d x %2$d is a video size in pixels, %3$d its frames per second. -->

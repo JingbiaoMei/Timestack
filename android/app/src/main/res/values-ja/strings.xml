@@ -49,6 +49,7 @@
     <string name="kind_median_text">大半の写真に写っているものを残すので、通り過ぎる人や車などが消えます。最大%d枚まで。10枚以上がおすすめです。</string>
     <string name="kind_darkest">比較暗合成</string>
     <string name="kind_darkest_text">各ピクセルのいちばん暗い値を残します。車のライトや飛行機など、通り過ぎる光は消え、各写真の影が積み重なります。</string>
+    <string name="kind_hdr_text">同じ景色を露出を変えて撮った写真を1枚にまとめ、明るい空も暗い地面もきれいに見せます。露出ブラケットで撮った写真向けで、ふつうは3枚か5枚です。</string>
 
     <!-- Styles of time lapse. -->
     <string name="style_plain">通常</string>
@@ -117,7 +118,7 @@
     <string name="up_to_photos_for_this">この合成は最大%d枚まで</string>
     <string name="reading_folder">フォルダを読み込み中…</string>
     <string name="choose_photos">写真を選択</string>
-    <string name="choose_photos_text">三脚で続けて撮ったJPEGの連続写真です。ファイル名の順に使われ、読み込むだけなので、写真そのものが変更されることはありません。</string>
+    <string name="choose_photos_text">続けて撮ったJPEGの連続写真です。三脚で撮るのがおすすめです。ファイル名の順に使われ、読み込むだけなので、写真そのものが変更されることはありません。</string>
     <string name="a_folder">フォルダ</string>
     <string name="a_folder_text">フォルダ内のすべてのJPEGです。たとえば、カードリーダーでつないだカメラのメモリーカードのDCIMフォルダ。</string>
     <string name="some_photos">個別の写真</string>
@@ -139,6 +140,8 @@
     <string name="left_out_mark">除外</string>
     <string name="what_to_make">作るもの</string>
     <string name="style">スタイル</string>
+    <string name="line_up">写真の位置を合わせる</string>
+    <string name="line_up_text">手持ちで撮った写真向けです。それぞれの写真を動かして、ほかの写真に合わせます。別のものが写っている写真は除外されます。</string>
     <!-- Under Without passers-by, when more photos are chosen than it takes. -->
     <plurals name="median_too_many">
         <item quantity="other">%d枚選ばれています。いくつか除外するか、選ぶ枚数を減らしてください。</item>
@@ -286,6 +289,8 @@
     <string name="video_failed">動画を作成できませんでした。%s</string>
     <string name="no_video">動画はありません。%s</string>
     <string name="none_stacked">どの写真も合成できませんでした。</string>
+    <string name="does_not_fit">ほかの写真と合いません。別のものが写っているか、カメラが動きすぎています。</string>
+    <string name="blurred_photos">手ブレしているため、影響を小さくした写真：%s</string>
     <!-- %1$s is the first photo that could not be stacked, %2$s why. -->
     <string name="none_stacked_because">どの写真も合成できませんでした。%1$s：%2$s</string>
     <!-- %1$d x %2$d is a video size in pixels, %3$d its frames per second. -->

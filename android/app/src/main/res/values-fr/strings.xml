@@ -46,6 +46,7 @@
     <string name="kind_median_text">Garde ce que montrent la plupart des photos, si bien que les gens, les voitures et tout ce qui ne fait que passer disparaissent. Jusqu\'à %d photos ; 10 ou plus donnent les meilleurs résultats.</string>
     <string name="kind_darkest">Plus sombre</string>
     <string name="kind_darkest_text">Garde la valeur la plus sombre de chaque pixel : les lumières de passage disparaissent, comme les phares de voitures et les avions, et les ombres de toutes les photos s\'additionnent.</string>
+    <string name="kind_hdr_text">Plusieurs expositions de la même vue en une seule image, pour bien voir à la fois le ciel clair et le sol sombre. Pour des photos prises en bracketing d\'exposition, en général 3 ou 5.</string>
 
     <!-- Styles of time lapse -->
     <string name="style_plain">Classique</string>
@@ -108,7 +109,7 @@
     <string name="up_to_photos_for_this">Jusqu\'à %d photos pour cet empilement</string>
     <string name="reading_folder">Lecture du dossier…</string>
     <string name="choose_photos">Choisir les photos</string>
-    <string name="choose_photos_text">Une série de JPEG pris sur trépied, l\'un après l\'autre. Ils sont utilisés par ordre de nom et seulement lus : les photos elles-mêmes ne sont jamais modifiées.</string>
+    <string name="choose_photos_text">Une série de JPEG pris l\'un après l\'autre, de préférence sur trépied. Ils sont utilisés par ordre de nom et seulement lus : les photos elles-mêmes ne sont jamais modifiées.</string>
     <string name="a_folder">Un dossier</string>
     <string name="a_folder_text">Tous les JPEG qu\'il contient, par exemple le dossier DCIM d\'une carte mémoire, via un lecteur de cartes.</string>
     <string name="some_photos">Quelques photos</string>
@@ -133,6 +134,8 @@
     <string name="left_out_mark">Exclue</string>
     <string name="what_to_make">Que créer</string>
     <string name="style">Style</string>
+    <string name="line_up">Aligner les photos</string>
+    <string name="line_up_text">Pour des photos prises à main levée : chacune est déplacée pour correspondre aux autres. Celles qui montrent autre chose sont ignorées.</string>
     <plurals name="median_too_many">
         <item quantity="one">%d photo est choisie : excluez-en quelques-unes, ou choisissez-en moins.</item>
         <item quantity="many">%d photos sont choisies : excluez-en quelques-unes, ou choisissez-en moins.</item>
@@ -277,6 +280,8 @@
     <string name="video_failed">Impossible de créer la vidéo. %s</string>
     <string name="no_video">Pas de vidéo. %s</string>
     <string name="none_stacked">Aucune photo n\'a pu être empilée.</string>
+    <string name="does_not_fit">Elle ne correspond pas aux autres : elle montre autre chose, ou l\'appareil a trop bougé.</string>
+    <string name="blurred_photos">Floues à cause d\'un bougé, elles comptent donc moins : %s.</string>
     <string name="none_stacked_because">Aucune photo n\'a pu être empilée. %1$s : %2$s</string>
     <string name="cannot_encode">Ce téléphone ne peut pas encoder de vidéo %1$d×%2$d à %3$d fps.</string>
     <string name="video_smaller">La vidéo est en %1$d×%2$d : ce téléphone ne peut pas encoder en %3$d×%4$d à %5$d fps.</string>

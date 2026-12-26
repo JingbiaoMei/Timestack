@@ -35,7 +35,7 @@ With the phone connected over USB or wireless debugging, and unlocked:
 ```bash
 scripts/build_android.sh
 scripts/phone_test.sh [--heat 300] DSC00001.ARW DSC00001.JPG phone.dng
-scripts/phone_stack.sh [--mode lighten|comet|mean|median|darken|latest] [--format jpeg|tiff] [--video 4k|hd] [--plain] [--time-lapse] DSC*.jpg
+scripts/phone_stack.sh [--mode lighten|comet|mean|median|hdr|darken|latest] [--line-up] [--format jpeg|tiff] [--video 4k|hd] [--plain] [--time-lapse] DSC*.jpg
 ```
 
 `phone_test.sh` installs the APK and copies the files into the app's folder
@@ -46,6 +46,7 @@ the phone disconnects, the run carries on in the app: reconnect and run `phone_t
 `phone_stack.sh` copies the JPEGs into the app's `stack-input` folder, stacks them on the phone and
 copies the results (picture and video) to `output/phone/`. `--video` adds a video of the stack
 building up, as the app's Stack and time lapse does, or with `--plain`, a plain time lapse.
+`--line-up` lines the photos up first (average, without passers-by and HDR).
 `--time-lapse` makes only the video, as the app's Time lapse does (`--mode latest` for a plain one).
 It follows the job through `last-job.log` in the app's folder, as some phones drop the app's log
 lines. In a debug build, `adb shell am start -n io.github.jingbiaomei.timestack/.MainActivity --es

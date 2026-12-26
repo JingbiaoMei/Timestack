@@ -69,10 +69,12 @@ data class StackSpec(
     val grants: List<Uri> = emptyList(),
     val video: VideoSpec? = null,
     val timeLapse: Boolean = false,
+    /** Move each photo to fit the others, for photos taken by hand; see [canLineUp]. */
+    val lineUp: Boolean = false,
 ) {
     val picture get() = !timeLapse
-    /** The video shows the photos as they are: asked for, or the stack cannot be shown building up (median). */
-    val plainVideo get() = video?.plain == true || (video != null && mode == "median")
+    /** The video shows the photos as they are: asked for, or the stack cannot be shown building up. */
+    val plainVideo get() = video?.plain == true || (video != null && (mode == "median" || mode == "hdr"))
     val make get() = when {
         timeLapse -> Make.TimeLapse
         video != null -> Make.Both
@@ -84,11 +86,15 @@ data class StackSpec(
         .put("comet_length", cometLength.toDouble())
         .put("format", format)
         .put("time_lapse", timeLapse)
+        .put("line_up", lineUp)
         .put("inputs", JSONArray(inputs.map { JSONObject().put("uri", it.uri.toString()).put("name", it.name) }))
         .put("grants", JSONArray(grants.map { it.toString() }))
         .apply { video?.let { put("video", it.toJson()) } }
 
     companion object {
+        /** The kinds of stack photos can be lined up for: the others show how things move past a still camera. */
+        fun canLineUp(mode: String) = mode == "mean" || mode == "median" || mode == "hdr"
+
         fun fromJson(o: JSONObject): StackSpec {
             val inputs = o.getJSONArray("inputs")
             val grants = o.optJSONArray("grants") ?: JSONArray()
@@ -103,6 +109,7 @@ data class StackSpec(
                 grants = (0 until grants.length()).map { Uri.parse(grants.getString(it)) },
                 video = VideoSpec.fromJson(o.optJSONObject("video")),
                 timeLapse = o.optBoolean("time_lapse", false),
+                lineUp = o.optBoolean("line_up", false),
             )
         }
     }
@@ -117,7 +124,7 @@ sealed interface StackState {
     data object Idle : StackState
 
     data class Running(
-        /** The stack's mode: lighten, comet, mean, latest, darken or median. */
+        /** The stack's mode: lighten, comet, mean, latest, darken, median or hdr. */
         val mode: String,
         val make: Make,
         val done: Int,
@@ -279,7 +286,7 @@ object StackJob {
      */
     suspend fun run(context: Context, onProgress: (done: Int, total: Int) -> Unit) {
         newLog(context)
-        val spec = readSpec(context)
+        var spec = readSpec(context)
         if (spec == null || spec.inputs.isEmpty()) {
             log("FAILED there is nothing to stack")
             _state.value = StackState.Failed(context.getString(R.string.nothing_to_stack))
@@ -304,13 +311,19 @@ object StackJob {
             }
             log("Carrying on from $done of $total")
         } else {
-            handle = Native.stackNew(spec.mode, spec.cometLength, dir(context).path)
+            if (spec.mode == "hdr") {
+                // The others are lined up on the exposure in the middle, and look like it.
+                val middle = Native.middleExposure(openAll(context, spec.inputs).first)
+                spec = spec.copy(inputs = listOf(spec.inputs[middle]) + spec.inputs.filterIndexed { i, _ -> i != middle })
+                specFile(context).writeText(spec.toJson().toString())
+            }
+            handle = Native.stackNew(spec.mode, spec.cometLength, spec.lineUp, dir(context).path)
             if (handle == 0L) {
                 fail(context, context.getString(R.string.unknown_mode, spec.mode))
                 return
             }
             val withVideo = spec.video?.let { if (spec.plainVideo) ", with a plain video" else ", with a video" } ?: ""
-            log("Stacking $total photos: ${spec.mode}$withVideo" + (if (spec.picture) "" else ", no picture"))
+            log("Stacking $total photos: ${spec.mode}${if (spec.lineUp) ", lined up" else ""}$withVideo" + (if (spec.picture) "" else ", no picture"))
         }
 
         Native.stackSetDecodeMemory(handle, decodeMemory(context))
@@ -331,19 +344,7 @@ object StackJob {
                 currentCoroutineContext().ensureActive()
                 val batchSize = JSONObject(Native.stackInfo(handle)).optInt("batch", 1).coerceAtLeast(1)
                 val batch = spec.inputs.subList(done, minOf(total, done + batchSize))
-                val openErrors = arrayOfNulls<String>(batch.size)
-                val fds = IntArray(batch.size) { i ->
-                    try {
-                        val pfd = context.contentResolver.openFileDescriptor(batch[i].uri, "r")
-                        if (pfd == null) {
-                            openErrors[i] = context.getString(R.string.could_not_open)
-                            -1
-                        } else pfd.detachFd()
-                    } catch (e: Exception) {
-                        openErrors[i] = e.message ?: e.javaClass.simpleName
-                        -1
-                    }
-                }
+                val (fds, openErrors) = openAll(context, batch)
                 val added = JSONObject(Native.stackAdd(handle, fds))
                 if (added.has("error")) {
                     fail(context, added.getString("error"))
@@ -353,7 +354,7 @@ object StackJob {
                 batch.forEachIndexed { i, input ->
                     val reason = openErrors[i] ?: errors?.takeUnless { it.isNull(i) }?.optString(i)
                     if (reason != null) {
-                        skipped += Skipped(input.name, reason)
+                        skipped += Skipped(input.name, if (reason.startsWith("it does not fit")) context.getString(R.string.does_not_fit) else reason)
                         log("Skipped ${input.name}: $reason")
                     }
                 }
@@ -413,7 +414,12 @@ object StackJob {
                 }
             }
 
-            val frames = JSONObject(Native.stackInfo(handle)).optInt("frames")
+            val stacked = JSONObject(Native.stackInfo(handle))
+            val frames = stacked.optInt("frames")
+            // The engine counts the photos it took; the skipped ones are not among them.
+            val used = spec.inputs.map { it.name } - skipped.map { it.name }.toSet()
+            val blurred = stacked.optJSONArray("blurred")?.let { a -> (0 until a.length()).mapNotNull { used.getOrNull(a.getInt(it)) } }.orEmpty()
+            if (blurred.isNotEmpty()) log("Blurred: ${blurred.joinToString()}")
             if (frames == 0) {
                 fail(
                     context,
@@ -487,7 +493,7 @@ object StackJob {
             val now = System.currentTimeMillis()
             val entry = HistoryEntry(
                 now.toString(), now, spec.mode, spec.cometLength, frames, skipped.toList(), seconds, picture, savedVideo, videoNote,
-                timeLapse = spec.timeLapse, fps = spec.video?.fps, videoSeconds = videoSeconds,
+                timeLapse = spec.timeLapse, fps = spec.video?.fps, videoSeconds = videoSeconds, blurred = blurred,
             )
             try {
                 History.add(context, entry, preview)
@@ -519,6 +525,24 @@ object StackJob {
             Native.stackFree(handle)
             current = null
         }
+    }
+
+    /** Opens [inputs] for the engine, which closes them: a descriptor for each, or -1 and why not. */
+    private fun openAll(context: Context, inputs: List<StackInput>): Pair<IntArray, Array<String?>> {
+        val errors = arrayOfNulls<String>(inputs.size)
+        val fds = IntArray(inputs.size) { i ->
+            try {
+                val pfd = context.contentResolver.openFileDescriptor(inputs[i].uri, "r")
+                if (pfd == null) {
+                    errors[i] = context.getString(R.string.could_not_open)
+                    -1
+                } else pfd.detachFd()
+            } catch (e: Exception) {
+                errors[i] = e.message ?: e.javaClass.simpleName
+                -1
+            }
+        }
+        return fds to errors
     }
 
     /** Writes the stack in [handle] as the picture asked for and puts it in the gallery; null if it failed. */
@@ -682,7 +706,8 @@ object StackJob {
 
     /** The name of the picture, or the [video], without its extension. */
     private fun outputName(spec: StackSpec, frames: Int, video: Boolean = false): String {
-        val first = spec.inputs.first().name.substringBeforeLast('.')
+        // The first by name: an HDR stack starts from another.
+        val first = spec.inputs.minOf { it.name }.substringBeforeLast('.')
         val what = when {
             video && spec.plainVideo -> "timelapse"
             spec.mode == "lighten" -> "trails"

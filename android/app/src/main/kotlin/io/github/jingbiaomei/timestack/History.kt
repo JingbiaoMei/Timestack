@@ -40,6 +40,8 @@ data class HistoryEntry(
     val fps: Int? = null,
     /** How long the video lasts. */
     val videoSeconds: Double? = null,
+    /** HDR: the names of the photos blurred by camera shake. */
+    val blurred: List<String> = emptyList(),
 ) {
     val isTiff get() = picture?.mime == "image/tiff"
     val make get() = when {
@@ -60,6 +62,7 @@ data class HistoryEntry(
         .put("skipped", JSONArray(skipped.map { JSONObject().put("name", it.name).put("reason", it.reason) }))
         .put("seconds", seconds)
         .put("time_lapse", timeLapse)
+        .put("blurred", JSONArray(blurred))
         .apply {
             picture?.let { put("picture", it.toJson()) }
             fps?.let { put("fps", it) }
@@ -71,6 +74,7 @@ data class HistoryEntry(
     companion object {
         fun fromJson(o: JSONObject): HistoryEntry {
             val skipped = o.optJSONArray("skipped") ?: JSONArray()
+            val blurred = o.optJSONArray("blurred") ?: JSONArray()
             return HistoryEntry(
                 id = o.getString("id"),
                 finished = o.getLong("finished"),
@@ -87,6 +91,7 @@ data class HistoryEntry(
                 timeLapse = o.optBoolean("time_lapse", false),
                 fps = o.optInt("fps").takeIf { it > 0 },
                 videoSeconds = o.optDouble("video_seconds").takeIf { it > 0 },
+                blurred = (0 until blurred.length()).map { blurred.getString(it) },
             )
         }
     }

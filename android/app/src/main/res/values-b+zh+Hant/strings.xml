@@ -42,6 +42,7 @@
     <string name="kind_median_text">保留大多數照片都有的畫面，因此路過的行人、車輛和其他經過的東西都會消失。最多 %d 張照片；10 張以上效果最好。</string>
     <string name="kind_darkest">最暗</string>
     <string name="kind_darkest_text">保留每個像素最暗的值：經過的光線會消失，例如車燈和飛機，而各張照片中的陰影則會累積起來。</string>
+    <string name="kind_hdr_text">把同一場景不同曝光的照片合成一張，讓明亮的天空和昏暗的地面都清楚可見。適合以包圍曝光拍攝的照片，通常為 3 張或 5 張。</string>
 
     <!-- Styles of time lapse. -->
     <string name="style_plain">一般</string>
@@ -102,7 +103,7 @@
     <string name="up_to_photos_for_this">這種疊圖最多 %d 張照片</string>
     <string name="reading_folder">正在讀取資料夾…</string>
     <string name="choose_photos">選擇照片</string>
-    <string name="choose_photos_text">用腳架一張接一張連續拍攝的一系列 JPEG。照片會依檔名順序使用，而且只會被讀取：照片本身絕不會被更改。</string>
+    <string name="choose_photos_text">一張接一張連續拍攝的一系列 JPEG，最好使用腳架。照片會依檔名順序使用，而且只會被讀取：照片本身絕不會被更改。</string>
     <string name="a_folder">資料夾</string>
     <string name="a_folder_text">資料夾中的所有 JPEG，例如透過讀卡機讀取的相機記憶卡 DCIM 資料夾。</string>
     <string name="some_photos">部分照片</string>
@@ -123,6 +124,8 @@
     <string name="left_out_mark">已排除</string>
     <string name="what_to_make">要製作什麼</string>
     <string name="style">樣式</string>
+    <string name="line_up">對齊照片</string>
+    <string name="line_up_text">適合手持拍攝的照片：每張照片都會移動，與其他照片對齊。拍到其他內容的照片會被略過。</string>
     <plurals name="median_too_many">
         <item quantity="other">已選擇 %d 張照片：請排除一些，或少選一些。</item>
     </plurals>
@@ -248,6 +251,8 @@
     <string name="video_failed">無法製作影片。%s</string>
     <string name="no_video">未產生影片。%s</string>
     <string name="none_stacked">沒有任何照片能疊合。</string>
+    <string name="does_not_fit">與其他照片對不上：拍的是別的內容，或相機移動得太多。</string>
+    <string name="blurred_photos">因相機晃動而模糊，所占比重較小：%s。</string>
     <string name="none_stacked_because">沒有任何照片能疊合。%1$s：%2$s</string>
     <string name="cannot_encode">這支手機無法編碼 %1$d×%2$d、%3$d fps 的影片。</string>
     <string name="video_smaller">影片為 %1$d×%2$d：這支手機無法編碼 %3$d×%4$d、%5$d fps 的影片。</string>

@@ -46,6 +46,7 @@
     <string name="kind_median_text">Сохраняет то, что видно на большинстве фото, поэтому люди, машины и всё остальное, что движется через кадр, исчезают. До %d фото; лучше всего 10 и больше.</string>
     <string name="kind_darkest">Затемнение</string>
     <string name="kind_darkest_text">Сохраняет самое тёмное значение каждого пикселя: проходящие огни, например фары машин и самолёты, исчезают, а тени со всех фото накладываются друг на друга.</string>
+    <string name="kind_hdr_text">Кадры одного вида с разной экспозицией в одном снимке, чтобы хорошо были видны и светлое небо, и тёмная земля. Для фото, снятых с брекетингом экспозиции, обычно 3 или 5.</string>
 
     <!-- Styles of time lapse -->
     <string name="style_plain">Обычный</string>
@@ -109,7 +110,7 @@
     <string name="up_to_photos_for_this">Для этого — не больше %d фото</string>
     <string name="reading_folder">Чтение папки…</string>
     <string name="choose_photos">Выберите фото</string>
-    <string name="choose_photos_text">Серия кадров JPEG, снятых подряд со штатива. Они используются в порядке имён файлов и только читаются: сами фото никогда не изменяются.</string>
+    <string name="choose_photos_text">Серия кадров JPEG, снятых подряд, лучше всего со штатива. Они используются в порядке имён файлов и только читаются: сами фото никогда не изменяются.</string>
     <string name="a_folder">Папка</string>
     <string name="a_folder_text">Все JPEG в ней, например папка DCIM с карты памяти камеры через картридер.</string>
     <string name="some_photos">Отдельные фото</string>
@@ -136,6 +137,8 @@
     <string name="left_out_mark">Исключено</string>
     <string name="what_to_make">Что создать</string>
     <string name="style">Стиль</string>
+    <string name="line_up">Совместить фото</string>
+    <string name="line_up_text">Для фото, снятых с рук: каждое сдвигается так, чтобы совпасть с остальными. Фото, на которых снято что-то другое, пропускаются.</string>
     <plurals name="median_too_many">
         <item quantity="one">Выбрано %d фото: исключите часть или выберите меньше.</item>
         <item quantity="few">Выбрано %d фото: исключите часть или выберите меньше.</item>
@@ -290,6 +293,8 @@
     <string name="video_failed">Не удалось создать видео. %s</string>
     <string name="no_video">Нет видео. %s</string>
     <string name="none_stacked">Не удалось сложить ни одного фото.</string>
+    <string name="does_not_fit">Не совпадает с остальными: на нём снято что-то другое, или камера сместилась слишком сильно.</string>
+    <string name="blurred_photos">Смазаны из-за дрожания камеры, поэтому учитываются меньше: %s.</string>
     <string name="none_stacked_because">Не удалось сложить ни одного фото. %1$s: %2$s</string>
     <string name="cannot_encode">Этот телефон не может закодировать видео %1$d×%2$d при %3$d fps.</string>
     <string name="video_smaller">Размер видео — %1$d×%2$d: этот телефон не может закодировать %3$d×%4$d при %5$d fps.</string>

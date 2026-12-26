@@ -26,7 +26,8 @@ private val starColours = listOf(
  * A small drawing of what a kind of stack makes: [mode] lighten (trails), comet (trails that fade),
  * mean (an average: still stars over a smooth sky), latest (a plain time lapse: a frame of film),
  * both (trails on film: a stack and a time lapse), median (an empty square, with the ghosts of the
- * people who walked through) or darken (a still dusk, with no lights on the road).
+ * people who walked through), darken (a still dusk, with no lights on the road) or hdr (a low sun over
+ * mountains, and a bright meadow below them).
  */
 @Composable
 internal fun KindIllustration(mode: String, modifier: Modifier = Modifier) {
@@ -35,6 +36,7 @@ internal fun KindIllustration(mode: String, modifier: Modifier = Modifier) {
             when (mode) {
                 "median" -> square()
                 "darken" -> dusk()
+                "hdr" -> valley()
                 else -> {
                     drawRect(Brush.verticalGradient(listOf(Color(0xFF03050F), Color(0xFF0E1838), Color(0xFF1B2A55))))
                     when (mode) {
@@ -131,6 +133,67 @@ private fun DrawScope.dusk() {
         close()
     }
     drawPath(road, Color(0xFF262833))
+}
+
+/** A low sun with a clear edge over snowy mountains, and firs on a meadow as bright as by day. */
+private fun DrawScope.valley() {
+    val w = size.width
+    val h = size.height
+    drawRect(Brush.verticalGradient(listOf(Color(0xFF5B84C4), Color(0xFFA9B4D2), Color(0xFFF3CFA8)), endY = h * 0.66f))
+    val sun = Offset(w * 0.26f, h * 0.24f)
+    drawCircle(Brush.radialGradient(listOf(Color(0xCCFFF3D0), Color(0x00FFF3D0)), sun, h * 0.42f), h * 0.42f, sun)
+    drawCircle(Color(0xFFFFFBEE), h * 0.075f, sun)
+    fun range(peaks: List<Pair<Float, Float>>, foot: Float, light: Color, shade: Color, snow: Boolean) {
+        for ((x, top) in peaks) {
+            val half = w * 0.17f
+            val peak = Offset(w * x, h * top)
+            for ((side, colour) in listOf(-1f to light, 1f to shade)) {
+                val slope = Path().apply {
+                    moveTo(peak.x, peak.y)
+                    lineTo(peak.x + side * half, h * foot)
+                    lineTo(peak.x, h * foot)
+                    close()
+                }
+                drawPath(slope, colour)
+                if (snow) {
+                    val cap = Path().apply {
+                        val drop = (h * foot - peak.y) * 0.36f
+                        moveTo(peak.x, peak.y)
+                        lineTo(peak.x + side * half * 0.36f, peak.y + drop)
+                        lineTo(peak.x + side * half * 0.20f, peak.y + drop * 0.78f)
+                        lineTo(peak.x + side * half * 0.10f, peak.y + drop * 1.12f)
+                        lineTo(peak.x, peak.y + drop * 0.85f)
+                        close()
+                    }
+                    drawPath(cap, if (side < 0) Color(0xFFFDF6EC) else Color(0xFFCBD0E2))
+                }
+            }
+        }
+    }
+    range(listOf(0.10f to 0.42f, 0.42f to 0.36f, 0.94f to 0.40f, 0.70f to 0.22f), 0.72f, Color(0xFF8890B4), Color(0xFF666E96), snow = true)
+    range(listOf(0.00f to 0.60f, 0.26f to 0.56f, 0.54f to 0.60f, 0.82f to 0.55f, 1.02f to 0.60f), 0.76f, Color(0xFF5B6684), Color(0xFF465070), snow = false)
+    drawRect(Brush.verticalGradient(listOf(Color(0xFF6C8B4A), Color(0xFF45652F)), startY = h * 0.72f, endY = h), Offset(0f, h * 0.72f), Size(w, h * 0.28f))
+    val random = Random(5)
+    repeat(26) {
+        val y = 0.78f + random.nextFloat() * 0.20f
+        val colour = listOf(Color(0xFFE8CE50), Color(0xFFE4543F), Color(0xFFF2F2F8))[random.nextInt(3)]
+        drawCircle(colour, h * 0.02f * (y - 0.6f) * 2f, Offset(random.nextFloat() * w, y * h))
+    }
+    for ((x, foot, tall) in listOf(Triple(0.07f, 0.95f, 0.50f), Triple(0.18f, 0.88f, 0.30f), Triple(0.60f, 0.85f, 0.22f), Triple(0.90f, 0.96f, 0.46f), Triple(0.80f, 0.87f, 0.26f))) {
+        for (k in 0..3) {
+            val top = h * (foot - tall * (1f - 0.19f * k))
+            val half = h * tall * (0.09f + 0.05f * k)
+            for ((side, colour) in listOf(-1f to Color(0xFF2F6240), 1f to Color(0xFF234C33))) {
+                val bough = Path().apply {
+                    moveTo(w * x, top)
+                    lineTo(w * x + side * half, top + h * tall * 0.42f)
+                    lineTo(w * x, top + h * tall * 0.38f)
+                    close()
+                }
+                drawPath(bough, colour)
+            }
+        }
+    }
 }
 
 /** The edges of a strip of film, with sprocket holes, along the top and bottom. */
