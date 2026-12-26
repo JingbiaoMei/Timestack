@@ -41,6 +41,7 @@ data class HistoryEntry(
     val videoSeconds: Double? = null,
     /** HDR: the names of the photos blurred by camera shake. */
     val blurred: List<String> = emptyList(),
+    val nightWarning: String? = null,
 ) {
     val isTiff get() = picture?.mime == "image/tiff"
     val make get() = when {
@@ -63,6 +64,7 @@ data class HistoryEntry(
         .put("time_lapse", timeLapse)
         .put("blurred", JSONArray(blurred))
         .apply {
+            nightWarning?.let { put("night_warning", it) }
             picture?.let { put("picture", it.toJson()) }
             fps?.let { put("fps", it) }
             videoSeconds?.let { put("video_seconds", it) }
@@ -90,6 +92,7 @@ data class HistoryEntry(
                 timeLapse = o.optBoolean("time_lapse", false),
                 fps = o.optInt("fps").takeIf { it > 0 },
                 videoSeconds = o.optDouble("video_seconds").takeIf { it > 0 },
+                nightWarning = o.optString("night_warning").ifEmpty { null },
                 blurred = (0 until blurred.length()).map { blurred.getString(it) },
             )
         }
@@ -156,6 +159,7 @@ object History {
     fun remove(context: Context, id: String) {
         load(context)
         previewFile(context, id).delete()
+        nightFolder(context, id).deleteRecursively()
         thumbs.remove(id)
         _entries.value = _entries.value.filter { it.id != id }
         write(context)

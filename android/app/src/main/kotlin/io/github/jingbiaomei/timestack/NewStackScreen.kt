@@ -104,6 +104,7 @@ val stackKinds = listOf(
     StackKind("comet", R.string.kind_comet, R.string.kind_comet_text),
     StackKind("mean", R.string.kind_average, R.string.kind_average_text),
     StackKind("median", R.string.kind_median, R.string.kind_median_text),
+    StackKind(NIGHT, R.string.kind_nightscape, R.string.kind_nightscape_text),
     StackKind("hdr", R.string.kind_hdr, R.string.kind_hdr_text),
     StackKind("darken", R.string.kind_darkest, R.string.kind_darkest_text),
 )
@@ -155,7 +156,7 @@ class NewStackViewModel(app: Application, val make: Make) : AndroidViewModel(app
         Make.Stack -> stackKinds
         Make.TimeLapse -> timeLapseStyles
         // A few exposures of one view make no time lapse.
-        Make.Both -> stackKinds.filter { it.mode != "hdr" }
+        Make.Both -> stackKinds.filter { it.mode != "hdr" && it.mode != NIGHT }
     }
     val stepTitles = if (timeLapse) {
         listOf(R.string.step_photos, R.string.step_style, R.string.step_video)
@@ -178,18 +179,18 @@ class NewStackViewModel(app: Application, val make: Make) : AndroidViewModel(app
     val videoIsPlain get() = plainVideo || buildingUp(mode) == null
     val holdSeconds get() = StackJob.holdSeconds(mode, plain = make == Make.Both && videoIsPlain)
     /** More photos are chosen than the kind of stack can take. */
-    val tooMany get() = mode == "median" && kept.size > StackJob.MAX_MEDIAN_PHOTOS
+    val tooMany get() = (mode == "median" || mode == NIGHT) && kept.size > StackJob.MAX_MEDIAN_PHOTOS
 
     val kept: List<StackInput> get() = inputs.filter { it.uri !in leftOut }
     val raw get() = make == Make.Stack && kept.any { it.isRaw }
-    val inputError get() = if (make == Make.Stack) hdrInputError(kept) else null
+    val inputError get() = if (make == Make.Stack) fileTypeError(kept) else null
     val keptMb: Double get() = kept.sumOf { sizes[it.uri] ?: 0L } / 1e6
 
     private fun keep(uri: Uri) {
         quietly { resolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
     }
 
-    /** Every JPEG in the folder, in name order. */
+    /** Every photo of the chosen type in the folder, in name order. */
     fun chooseFolder(tree: Uri?) {
         tree ?: return
         keep(tree)
@@ -211,7 +212,8 @@ class NewStackViewModel(app: Application, val make: Make) : AndroidViewModel(app
                         val name = c.getString(1) ?: continue
                         val mime = c.getString(2) ?: ""
                         if (mime == DocumentsContract.Document.MIME_TYPE_DIR) continue
-                        if (mime == "image/jpeg" || name.lowercase().let { it.endsWith(".jpg") || it.endsWith(".jpeg") }) {
+                        val jpeg = mime == "image/jpeg" || name.lowercase().let { it.endsWith(".jpg") || it.endsWith(".jpeg") }
+                        if (jpeg || (make == Make.Stack && rawPhoto(name))) {
                             val uri = DocumentsContract.buildDocumentUriUsingTree(tree, c.getString(0))
                             found += StackInput(uri, name)
                             bytes[uri] = c.getLong(3)
@@ -222,8 +224,10 @@ class NewStackViewModel(app: Application, val make: Make) : AndroidViewModel(app
                 }
             }
             withContext(Dispatchers.Main) {
-                setInputs(found, bytes, listOf(tree))
-                otherFiles = others
+                // Keep JPEG folder stacks as before on cards with both formats.
+                val jpegs = found.filterNot { rawPhoto(it.name) }
+                setInputs(jpegs.ifEmpty { found }, bytes, listOf(tree))
+                otherFiles = others + found.size - inputs.size
                 listing = false
             }
         }
@@ -246,7 +250,7 @@ class NewStackViewModel(app: Application, val make: Make) : AndroidViewModel(app
                         }
                     }
                 }
-                if (make == Make.Stack && hdrInputError(listOf(StackInput(uri, name))) != null) {
+                if (make == Make.Stack && fileTypeError(listOf(StackInput(uri, name))) != null) {
                     quietly {
                         when (resolver.getType(uri)) {
                             "image/jpeg" -> name += ".jpg"
@@ -295,8 +299,15 @@ class NewStackViewModel(app: Application, val make: Make) : AndroidViewModel(app
         otherFiles = 0
     }
 
+    fun chooseKind(kind: String) {
+        mode = kind
+        updateFormat()
+    }
+
     private fun updateFormat() {
-        if (raw) mode = "hdr" else if (format == "dng") format = "jpeg"
+        // A few raw files are most likely a bracket, and many of them a night sky.
+        if (raw && mode !in rawKinds) mode = if (kept.size < 10) "hdr" else NIGHT
+        if (format == "dng" && !(raw && mode == "hdr")) format = "jpeg"
     }
 
     /** Starts the job; it takes over the permissions to read the photos. */
@@ -509,7 +520,7 @@ private fun ChooseSource(otherFiles: Int, onFolder: () -> Unit, onFiles: () -> U
             Text(stringResource(R.string.choose_photos), style = MaterialTheme.typography.headlineSmall)
             Spacer(Modifier.height(4.dp))
             Text(
-                stringResource(R.string.choose_photos_text),
+                stringResource(R.string.choose_photos_text).let { if (stack) sentences(it, stringResource(R.string.raw_files)) else it },
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -518,11 +529,10 @@ private fun ChooseSource(otherFiles: Int, onFolder: () -> Unit, onFiles: () -> U
             BigChoice(AppIcons.Folder, stringResource(R.string.a_folder), stringResource(R.string.a_folder_text), onFolder)
         }
         item {
-            val text = stringResource(R.string.some_photos_text)
-            BigChoice(AppIcons.Photos, stringResource(R.string.some_photos), if (stack) sentences(text, stringResource(R.string.hdr_raw_files)) else text, onFiles)
+            BigChoice(AppIcons.Photos, stringResource(R.string.some_photos), stringResource(R.string.some_photos_text), onFiles)
         }
         if (otherFiles > 0) {
-            item { Text(stringResource(R.string.folder_no_jpegs), color = MaterialTheme.colorScheme.tertiary) }
+            item { Text(stringResource(if (stack) R.string.file_types else R.string.folder_no_jpegs), color = MaterialTheme.colorScheme.tertiary) }
         }
     }
 }
@@ -639,10 +649,10 @@ private fun PhotoCell(vm: NewStackViewModel, input: StackInput, left: Boolean, o
 private fun KindStep(vm: NewStackViewModel) {
     LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item { Text(stringResource(if (vm.timeLapse) R.string.style else R.string.what_to_make), style = MaterialTheme.typography.headlineSmall) }
-        vm.kinds.filter { !vm.raw || it.mode == "hdr" }.forEach { kind ->
+        vm.kinds.filter { !vm.raw || it.mode in rawKinds }.forEach { kind ->
             item(key = kind.mode) {
                 val selected = vm.mode == kind.mode
-                ChoiceCard(selected, onClick = { vm.mode = kind.mode }) {
+                ChoiceCard(selected, onClick = { vm.chooseKind(kind.mode) }) {
                     Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
                         KindIllustration(kind.mode, Modifier.size(width = 120.dp, height = 80.dp).clip(RoundedCornerShape(10.dp)))
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -650,7 +660,7 @@ private fun KindStep(vm: NewStackViewModel) {
                             Text(kindDescription(kind), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
-                    if (kind.mode == "median" && vm.kept.size > StackJob.MAX_MEDIAN_PHOTOS) {
+                    if ((kind.mode == "median" || kind.mode == NIGHT) && vm.kept.size > StackJob.MAX_MEDIAN_PHOTOS) {
                         Spacer(Modifier.height(8.dp))
                         Text(
                             pluralStringResource(R.plurals.median_too_many, vm.kept.size, vm.kept.size),
@@ -734,7 +744,7 @@ private fun SaveStep(vm: NewStackViewModel) {
                 )
             }
         }
-        if (vm.raw) {
+        if (vm.raw && vm.mode == "hdr") {
             item {
                 ChoiceCard(vm.format == "dng", onClick = { vm.format = "dng" }) {
                     Text(stringResource(R.string.hdr_dng), style = MaterialTheme.typography.titleMedium)

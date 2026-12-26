@@ -331,11 +331,26 @@
     <string name="could_not_open">It could not be opened.</string>
     <!-- %s is Android's own message. -->
     <string name="service_refused">Android would not start stacking in the background: %s</string>
-    <string name="hdr_raw_files">For HDR, you can also choose ARW or DNG files.</string>
-    <string name="hdr_mixed">Choose either raw files or JPEGs for HDR. You can’t mix them.</string>
-    <string name="hdr_file_types">Choose JPEG, ARW or DNG files.</string>
+
+    <string name="raw_files">For HDR and Nightscape, you can also choose raw files, such as ARW or DNG.</string>
+    <string name="file_types">Choose only raw files or only JPEGs.</string>
     <string name="hdr_dng">Linear DNG</string>
     <string name="hdr_dng_text">Develop the merged picture in a raw editor. Large file.</string>
     <string name="hdr_save_dng">%1$s, %2$s, saved as a DNG in Pictures/Timestack.</string>
     <string name="hdr_dng_preview">This is a preview. Open the DNG in a raw editor.</string>
+
+    <string name="kind_nightscape">Nightscape</string>
+    <string name="kind_nightscape_text">Sharp stars and sharp ground. Use 10 to 30 raw files or JPEGs from a tripod, all at the same exposure.</string>
+    <string name="night_check_border">Check the border between sky and ground.</string>
+    <string name="night_edit">Correct the sky</string>
+    <string name="night_hint">Blue marks the sky. Paint over mistakes.</string>
+    <string name="night_sky">Sky</string>
+    <string name="night_ground">Ground</string>
+    <string name="night_brush">Brush size</string>
+    <string name="night_undo">Undo</string>
+    <string name="night_save">Save a copy</string>
+    <string name="night_few">Too few photos. Only the ground was stacked.</string>
+    <string name="night_stars">Too few stars are visible. Only the ground was stacked.</string>
+    <string name="night_clouds">Clouds may have hidden the stars. Only the ground was stacked.</string>
+    <string name="night_moved">The camera moved. Only the ground was stacked.</string>
 </resources>

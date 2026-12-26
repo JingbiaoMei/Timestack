@@ -20,6 +20,8 @@ use timestack_core::video::{FrameMaker, Levels, Yuv420, video_size};
 use rayon::prelude::*;
 use serde_json::json;
 
+mod nightscape;
+
 static HEAT: Mutex<Option<bench::Heat>> = Mutex::new(None);
 
 /// JSON with every non-ASCII character escaped, so it survives JNI's "modified UTF-8".

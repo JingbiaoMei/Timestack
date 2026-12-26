@@ -21,6 +21,16 @@ use crate::image::{Plane, Rgb};
 use crate::integrate::{MAX_FRAMES, Noise, robust_mean};
 use crate::stars::{self, Star};
 
+mod mask;
+mod join;
+mod picture;
+pub use picture::{make, save, Progress};
+#[cfg(test)]
+mod scenes;
+#[cfg(test)]
+mod varied;
+pub use join::{Layers, integrate};
+
 #[derive(Clone, Debug)]
 pub struct Settings {
     /// Stars are found on the luminance binned by this much.
@@ -80,23 +90,42 @@ pub fn prepare_developed(dev: Developed, cache: &Path, s: &Settings) -> Result<P
 
 fn write_cache(img: &Rgb<u16>, path: &Path) -> Result<(), String> {
     let err = |e: std::io::Error| format!("{}: {e}", path.display());
-    let mut out = BufWriter::with_capacity(1 << 20, File::create(path).map_err(err)?);
-    let mut bytes = Vec::with_capacity(1 << 20);
-    for chunk in img.data.chunks(1 << 19) {
-        bytes.clear();
-        bytes.extend(chunk.iter().flat_map(|v| v.to_le_bytes()));
-        out.write_all(&bytes).map_err(err)?;
+    let mut out = File::create(path).map_err(err)?;
+    #[cfg(target_endian = "little")]
+    {
+        // SAFETY: u8 has alignment 1 and all bit patterns are valid. No padding
+        // in a u16 slice. Write straight from the samples on little-endian CPUs.
+        let (_, bytes, _) = unsafe { img.data.align_to::<u8>() };
+        out.write_all(bytes).map_err(err)
     }
-    out.flush().map_err(err)
+    #[cfg(target_endian = "big")]
+    {
+        let mut bytes = Vec::with_capacity(1 << 20);
+        for chunk in img.data.chunks(1 << 19) {
+            bytes.clear();
+            bytes.extend(chunk.iter().flat_map(|v| v.to_le_bytes()));
+            out.write_all(&bytes).map_err(err)?;
+        }
+        out.flush().map_err(err)
+    }
 }
 
 /// Rows `y0..y1` of a cached frame `width` pixels wide.
 fn read_rows(file: &mut File, width: usize, y0: usize, y1: usize) -> Result<Vec<u16>, String> {
+    let mut data = vec![0u16; (y1 - y0) * width * 3];
+    read_into(file, width, y0, &mut data)?;
+    Ok(data)
+}
+
+fn read_into(file: &mut File, width: usize, y0: usize, data: &mut [u16]) -> Result<(), String> {
     let row_bytes = width * 3 * 2;
-    let mut bytes = vec![0u8; (y1 - y0) * row_bytes];
+    // SAFETY: as above. Every pair of bytes represents a valid u16.
+    let (_, bytes, _) = unsafe { data.align_to_mut::<u8>() };
     file.seek(SeekFrom::Start((y0 * row_bytes) as u64)).map_err(|e| e.to_string())?;
-    file.read_exact(&mut bytes).map_err(|e| format!("reading the cache: {e}"))?;
-    Ok(bytes.chunks_exact(2).map(|b| u16::from_le_bytes([b[0], b[1]])).collect())
+    file.read_exact(bytes).map_err(|e| format!("reading the cache: {e}"))?;
+    #[cfg(target_endian = "big")]
+    for v in data { *v = u16::from_le(*v); }
+    Ok(())
 }
 
 /// The sky and ground stacks, in the frames' linear camera RGB (no white balance).
@@ -299,10 +328,10 @@ mod tests {
     use crate::stars::tests::{Rng, add_star};
 
     /// A scratch folder for one test, removed when dropped.
-    struct Scratch(PathBuf);
+    pub(super) struct Scratch(pub(super) PathBuf);
 
     impl Scratch {
-        fn new(name: &str) -> Scratch {
+        pub(super) fn new(name: &str) -> Scratch {
             let dir = std::env::temp_dir().join(format!("timestack-{name}-{}", std::process::id()));
             std::fs::create_dir_all(&dir).unwrap();
             Scratch(dir)
@@ -474,7 +503,7 @@ mod tests {
 
     /// The sky turning by `degrees` about a pole up and to the left, through a lens of focal length
     /// `f` pixels centred on `(cx, cy)`: K R K^-1.
-    fn sky_turn(degrees: f64, f: f64, cx: f64, cy: f64) -> Homography {
+    pub(super) fn sky_turn(degrees: f64, f: f64, cx: f64, cy: f64) -> Homography {
         let (ax, ay, az) = (-0.35f64, -0.6f64, 0.72f64);
         let norm = (ax * ax + ay * ay + az * az).sqrt();
         let (x, y, z) = (ax / norm, ay / norm, az / norm);

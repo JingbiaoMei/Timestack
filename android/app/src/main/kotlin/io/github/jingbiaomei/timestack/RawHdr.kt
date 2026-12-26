@@ -1,16 +1,19 @@
 package io.github.jingbiaomei.timestack
 
-internal val StackInput.isRaw get() = name.endsWith(".arw", true) || name.endsWith(".dng", true)
+/** The kinds of stack that develop raw files. */
+internal val rawKinds = setOf("hdr", NIGHT)
+
+internal fun rawPhoto(name: String) = name.substringAfterLast('.', "").lowercase() in
+    setOf("arw", "sr2", "nef", "nrw", "dng", "cr2", "pef", "srw", "3fr", "erf", "iiq")
+
+internal val StackInput.isRaw get() = rawPhoto(name)
 internal val StackSpec.rawHdr get() = mode == "hdr" && inputs.any { it.isRaw }
 
-/** The file picker has to accept files with a generic MIME type for some camera cards. */
-internal fun hdrInputError(inputs: List<StackInput>): Int? {
+/** The file picker offers every file, as some camera cards give raw files no type of their own. */
+internal fun fileTypeError(inputs: List<StackInput>): Int? {
     val raw = inputs.count { it.isRaw }
-    return when {
-        inputs.any { !it.isRaw && !it.name.endsWith(".jpg", true) && !it.name.endsWith(".jpeg", true) } -> R.string.hdr_file_types
-        raw in 1 until inputs.size -> R.string.hdr_mixed
-        else -> null
-    }
+    val jpeg = inputs.count { it.name.endsWith(".jpg", true) || it.name.endsWith(".jpeg", true) }
+    return if (raw + jpeg != inputs.size || (raw > 0 && jpeg > 0)) R.string.file_types else null
 }
 
 internal fun StackSpec.engineMode() = when {

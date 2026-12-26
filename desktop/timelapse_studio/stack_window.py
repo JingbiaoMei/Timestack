@@ -115,8 +115,8 @@ class StackWindow(QMainWindow):
         self.setAcceptDrops(True)
         self.setMinimumSize(860, 560)
         self.qs = QSettings(str(user_data_dir() / "settings.ini"), QSettings.Format.IniFormat)
+        self.sources = []
         self.photos: list[Path] = []
-        self._hdr_photos = self._other_photos = []
         self.groups: list[Group] = []
         self._sets: list[list[Path]] | None = None          # found for these photos; None if not looked yet
         self._task = None
@@ -177,6 +177,9 @@ class StackWindow(QMainWindow):
         row.addWidget(self.btn_files)
         row.addWidget(self.btn_folder)
         row.addStretch(1)
+        self.btn_mask = QPushButton("Correct the sky...")
+        self.btn_mask.clicked.connect(self.edit_mask)
+        row.addWidget(self.btn_mask)
         row.addWidget(self.btn_open)
         row.addWidget(self.btn_show)
         bottom = QWidget()
@@ -329,20 +332,21 @@ class StackWindow(QMainWindow):
             ev.acceptProposedAction()
             self.open_paths(paths)
 
+    def _find(self, paths):
+        return S.find_photos(paths, prefer_raw=self.mode == "hdr", nightscape=self.mode == "nightscape")
+
     def open_paths(self, paths):
         try:
-            ordinary = S.find_photos(paths)
-            hdr = S.find_photos(paths, prefer_raw=True)
-            photos = hdr if self.mode == "hdr" else ordinary
+            photos = self._find(paths)
         except OSError as e:
             QMessageBox.warning(self, APP, f"The photos could not be read:\n{e}")
             return
         if not photos:
             QMessageBox.information(self, APP, "There are no JPEGs or raw files there that can be stacked.")
             return
+        self.sources = paths
         first = Path(paths[0])
         self.qs.setValue("stack/last_folder", str(first if first.is_dir() else first.parent))
-        self._hdr_photos, self._other_photos = hdr, ordinary
         self.photos, self._sets = photos, None
         self.view.show_image(None)
         self.caption.setText("")
@@ -354,7 +358,13 @@ class StackWindow(QMainWindow):
         for w in (self.line_up, self.line_up_text):
             w.setVisible(kind.can_line_up)
         self.length.setVisible(self.mode == "comet")
-        self.photos = self._hdr_photos if self.mode == "hdr" else self._other_photos
+        if self.sources:
+            try:
+                photos = self._find(self.sources)
+                if photos != self.photos:
+                    self.photos, self._sets = photos, None
+            except OSError as e:
+                self.status(str(e))
         self._regroup()
 
     def _regroup(self):
@@ -435,12 +445,14 @@ class StackWindow(QMainWindow):
         elif not linear and dng >= 0:
             self.format.removeItem(dng)
         n = len(jobs[0][1]) if len(jobs) == 1 else 0
-        too_many = self.mode == "median" and n > S.MAX_MEDIAN
+        too_many = self.mode in ("median", "nightscape") and n > S.MAX_MEDIAN
         self.btn_go.setText(f"Up to {S.MAX_MEDIAN} photos for this" if too_many else f"Stack {n} photos" if n else
                             f"Make {len(jobs)} pictures" if jobs else "Choose at least 2 photos")
         self.btn_go.setEnabled(bool(jobs) and not too_many and not self._task and not self.missing_engine())
         item = self.tree.currentItem()
         made = item is not None and self._result_of(item) is not None
+        self.btn_mask.setVisible(bool(made and self._result_of(item).layers))
+        self.btn_mask.setEnabled(not self._task)
         self.btn_open.setVisible(made)
         self.btn_show.setVisible(made)
 
@@ -506,6 +518,30 @@ class StackWindow(QMainWindow):
         self.view.show_image(img)
         self.caption.setText(photo.name)
 
+    def edit_mask(self):
+        from .sky_mask import SkyMask
+
+        group = self._group_of(self.tree.currentItem())
+        result = group.result
+        dialog = SkyMask(self, result.layers, result.strokes)
+        if not dialog.exec():
+            return
+        strokes = dialog.canvas.strokes
+        out = S.result_path(group.photos, "nightscape", "tiff" if result.path.suffix == ".tif" else "jpeg",
+                            result.path.parent)
+        small = self.tmp / ("edit-" + out.name + ".jpg")
+
+        def job(progress, cancel):
+            S.rejoin(result, strokes, out, small, cancel)
+
+        def finished(_):
+            result.path, result.strokes = out, strokes
+            result.check_border = False
+            self._made("made", result, (small, 1), group)
+            self._all_made([])
+
+        self._run("Saving", job, finished, makes=True)
+
     def open_result(self, item):
         r = self._result_of(item) if item is not None else None
         if r is not None:
@@ -556,7 +592,8 @@ class StackWindow(QMainWindow):
                 progress(before, total, (name, None, None, g))
                 try:
                     r = S.stack(photos, mode, S.result_path(photos, mode, fmt, folder or None), line_up=line_up,
-                                comet_length=length, preview=small, on_event=tell, cancel=cancel, fast=fast)
+                                comet_length=length, preview=small, on_event=tell, cancel=cancel, fast=fast,
+                                layers=self.tmp / f"nightscape-{run}-{i}" if mode == "nightscape" else None)
                     progress(-1, 0, ("made", r, (small, turned[0]), g))
                 except E.Cancelled:
                     raise

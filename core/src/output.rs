@@ -64,8 +64,10 @@ pub fn tiff16_to(out: &mut (impl Write + Seek), img: &Rgb<u16>, orientation: u16
     tiff_with_details(out, img, orientation, profile, &[])
 }
 
+/// The details (from developed_exif or rendered_exif) go first, so that offsets into them stay valid. The final
+/// directory can then point to the same values and subdirectories without moving them.
 pub(crate) fn tiff_with_details(
-    out: &mut (impl Write + Seek), img: &Rgb<u16>, orientation: u16, profile: Option<&[u8]>, exif: &[u8],
+    out: &mut (impl Write + Seek), img: &Rgb<u16>, orientation: u16, profile: Option<&[u8]>, details: &[u8],
 ) -> Result<(), String> {
     let (w, h) = (img.width, img.height);
     if img.data.len() != w * h * 3 || w == 0 || h == 0 {
@@ -77,12 +79,11 @@ pub(crate) fn tiff_with_details(
     let err = |e: std::io::Error| format!("saving the TIFF: {e}");
     // Header: little-endian, TIFF 42, the directory's offset (filled in at the end).
     out.write_all(b"II\x2a\x00\x00\x00\x00\x00").map_err(err)?;
-    // A block from rendered_exif is itself a TIFF. Its values and subdirectories
-    // stay in place, and the final directory takes over its main entries.
-    if !exif.is_empty() {
-        out.write_all(&exif[8..]).map_err(err)?;
+    let mut at: u64 = 8;
+    if !details.is_empty() {
+        out.write_all(details.get(8..).ok_or("incomplete picture details")?).map_err(err)?;
+        at = details.len() as u64;
     }
-    let mut at: u64 = exif.len().max(8) as u64;
     let strips = h.div_ceil(STRIP_ROWS);
     let (mut offsets, mut counts) = (Vec::with_capacity(strips), Vec::with_capacity(strips));
     let batch = rayon::current_num_threads().max(1) * 2;
@@ -147,14 +148,15 @@ pub(crate) fn tiff_with_details(
     if let Some((length, at)) = profile {
         entries.push((34675, UNDEFINED, length, at));
     }
-    if !exif.is_empty() {
-        let n = u16::from_le_bytes([exif[8], exif[9]]) as usize;
-        for e in exif[10..].chunks_exact(12).take(n) {
-            let tag = u16::from_le_bytes([e[0], e[1]]);
+    if !details.is_empty() {
+        let count = u16::from_le_bytes(details.get(8..10).ok_or("missing directory")?.try_into().unwrap());
+        for entry in details.get(10..10 + count as usize * 12).ok_or("incomplete directory")?.chunks_exact(12) {
+            let tag = u16::from_le_bytes(entry[..2].try_into().unwrap());
             if tag != 274 {
-                let kind = u16::from_le_bytes([e[2], e[3]]);
-                let long = |i| u32::from_le_bytes([e[i], e[i + 1], e[i + 2], e[i + 3]]);
-                entries.push((tag, kind, long(4), long(8) as u64));
+                let kind = u16::from_le_bytes(entry[2..4].try_into().unwrap());
+                let n = u32::from_le_bytes(entry[4..8].try_into().unwrap());
+                let value = u32::from_le_bytes(entry[8..].try_into().unwrap());
+                entries.push((tag, kind, n, value as u64));
             }
         }
         entries.sort_by_key(|e| e.0);
@@ -275,4 +277,19 @@ mod tests {
         let img = Rgb { width: 4, height: 4, data: vec![0u16; 47] };
         assert!(write_tiff16(&img, &temp_path("bad.tif"), 1, None).is_err());
     }
+}
+
+#[cfg(all(test, feature = "raw"))]
+#[test]
+fn developed_tiff_keeps_the_shooting_details() {
+    let exif = crate::metadata::developed_exif(b"MM\0*\0\0\0\x08\0\x01\x01\x0f\0\x02\0\0\0\x04ABC\0", "Nightscape", 6);
+    let mut file = std::io::Cursor::new(Vec::new());
+    tiff_with_details(&mut file, &Rgb::new(8, 8), 6, None, &exif).unwrap();
+    file.set_position(0);
+    let mut reader = tiff::decoder::Decoder::new(file).unwrap();
+    use tiff::tags::Tag;
+    assert_eq!(reader.get_tag_ascii_string(Tag::ImageDescription).unwrap(), "Nightscape");
+    assert_eq!(reader.get_tag_ascii_string(Tag::Make).unwrap(), "ABC");
+    assert_eq!(reader.get_tag_unsigned::<u16>(Tag::Orientation).unwrap(), 6);
+    reader.read_image().unwrap();
 }

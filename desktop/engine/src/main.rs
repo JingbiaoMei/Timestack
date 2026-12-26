@@ -29,6 +29,8 @@ use timestack_core::metadata::{self, Shot};
 use timestack_core::output::{encode_jpeg, write_jpeg, write_tiff16};
 use timestack_core::stack::{Mode, Stacker, middle_exposure};
 
+mod nightscape;
+
 const PREVIEW_SIDE: usize = 1600;
 /// The last one, and a photo looked at: sharp in a window that fills a 4K screen.
 const SHARP_SIDE: usize = 4096;
@@ -78,6 +80,8 @@ fn answer(request: &str, tell: &mut impl FnMut(Value)) -> Result<(), String> {
             };
             tell(json!({ "event": "look", "orientation": orientation }));
         }
+        Some("rejoin") => nightscape::run(&request, &[], tell)?,
+        Some("stack") if request["mode"] == "nightscape" => nightscape::run(&request, &files(), tell)?,
         Some("stack") => stack(&Order::from(&request, files())?, tell)?,
         other => return Err(format!("unknown request {other:?}")),
     }

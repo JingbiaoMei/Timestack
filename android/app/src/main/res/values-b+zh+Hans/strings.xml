@@ -297,11 +297,26 @@
     <string name="could_not_open">无法打开。</string>
     <!-- %s is Android's own message. -->
     <string name="service_refused">Android 拒绝在后台开始堆栈：%s</string>
-    <string name="hdr_raw_files">合成 HDR 时也可以选择 ARW 或 DNG 文件。</string>
-    <string name="hdr_mixed">合成 HDR 时，请只选 RAW 文件或只选 JPEG，不能混用。</string>
-    <string name="hdr_file_types">请选择 JPEG、ARW 或 DNG 文件。</string>
+
+    <string name="raw_files">合成 HDR 或星野时，也可以选择 ARW、DNG 等 RAW 文件。</string>
+    <string name="file_types">请只选 RAW 文件或只选 JPEG 照片。</string>
     <string name="hdr_dng">线性 DNG</string>
     <string name="hdr_dng_text">可在 RAW 编辑软件中调整合成的照片。文件较大。</string>
     <string name="hdr_save_dng">%1$s，%2$s，已作为 DNG 保存到 Pictures/Timestack。</string>
     <string name="hdr_dng_preview">这里显示的是预览图。请用 RAW 编辑软件打开 DNG。</string>
+
+    <string name="kind_nightscape">星野</string>
+    <string name="kind_nightscape_text">星点和地景都清晰。用三脚架以相同曝光拍摄 10 到 30 张 RAW 或 JPEG 照片。</string>
+    <string name="night_check_border">请检查天空与地景的交界处。</string>
+    <string name="night_edit">修正天空</string>
+    <string name="night_hint">蓝色表示天空。涂抹需要修正的区域。</string>
+    <string name="night_sky">天空</string>
+    <string name="night_ground">地景</string>
+    <string name="night_brush">画笔大小</string>
+    <string name="night_undo">撤销</string>
+    <string name="night_save">保存副本</string>
+    <string name="night_few">照片太少，只叠加了地景。</string>
+    <string name="night_stars">可见的星星太少，只叠加了地景。</string>
+    <string name="night_clouds">云层可能遮住了星星，只叠加了地景。</string>
+    <string name="night_moved">相机移动了，只叠加了地景。</string>
 </resources>
