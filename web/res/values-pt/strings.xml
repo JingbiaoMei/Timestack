@@ -2,13 +2,14 @@
 <resources>
     <string name="web_title">Timestack: rastros de estrelas, empilhamentos e timelapses no navegador</string>
     <string name="tagline">Muitas fotos, uma só imagem ou um vídeo</string>
-    <string name="intro">Rastros de estrelas e de luzes, efeitos de longa exposição, cenas sem as pessoas que passam e timelapses, a partir de fotos tiradas uma após a outra com tripé.</string>
+    <string name="intro">Rastros de estrelas e de luzes, efeitos de longa exposição, cenas sem as pessoas que passam, imagens HDR e timelapses, a partir de fotos tiradas uma após a outra.</string>
     <string name="drop_here">Solte aqui as fotos ou uma pasta</string>
     <string name="choose_some">Escolher fotos</string>
     <string name="choose_folder">Escolher uma pasta</string>
     <string name="try_sample">Sem fotos à mão? Experimente um exemplo:</string>
     <string name="sample_night">Céu noturno</string>
     <string name="sample_square">Praça movimentada</string>
+    <string name="sample_valley">Vale ensolarado</string>
     <string name="sample_note">Os exemplos são fotos simuladas.</string>
     <string name="private_text">Suas fotos nunca saem deste dispositivo. Tudo acontece no seu navegador.</string>
     <string name="only_jpegs">Nenhum desses arquivos é JPEG: por enquanto, só é possível empilhar JPEGs.</string>

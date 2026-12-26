@@ -7,15 +7,16 @@
     <!-- The page's title, in the browser's tab and in searches. -->
     <string name="web_title">Timestack: star trails, stacks and time lapses in your browser</string>
     <string name="tagline">Many photos in, one picture or video out</string>
-    <string name="intro">Star trails, light trails, long-exposure looks, scenes without the people walking through them, and time lapses, from photos shot one after another on a tripod.</string>
+    <string name="intro">Star trails, light trails, long-exposure looks, scenes without the people walking through them, HDR pictures and time lapses, from photos shot one after another.</string>
     <!-- On the area where photos can be dropped with the mouse. -->
     <string name="drop_here">Drop photos or a folder here</string>
     <string name="choose_some">Choose photos</string>
     <string name="choose_folder">Choose a folder</string>
-    <!-- Followed by two buttons: sample_night and sample_square. -->
+    <!-- Followed by buttons: sample_night, sample_square and sample_valley. -->
     <string name="try_sample">No photos at hand? Try a sample:</string>
     <string name="sample_night">Night sky</string>
     <string name="sample_square">Busy square</string>
+    <string name="sample_valley">Sunny valley</string>
     <!-- Under the samples: they were drawn by a computer. -->
     <string name="sample_note">The samples are simulated photos.</string>
     <string name="private_text">Your photos never leave this device. Everything happens in your browser.</string>

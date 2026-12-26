@@ -2,13 +2,14 @@
 <resources>
     <string name="web_title">Timestack: 브라우저에서 별 궤적, 스택, 타임랩스 만들기</string>
     <string name="tagline">여러 장의 사진을 한 장의 사진이나 영상으로</string>
-    <string name="intro">삼각대로 연달아 찍은 사진으로 별 궤적, 빛 궤적, 장노출 효과, 행인 없는 장면, 타임랩스를 만듭니다.</string>
+    <string name="intro">연달아 찍은 사진으로 별 궤적, 빛 궤적, 장노출 효과, 행인 없는 장면, HDR 사진, 타임랩스를 만듭니다.</string>
     <string name="drop_here">사진이나 폴더를 여기에 놓으세요</string>
     <string name="choose_some">사진 선택</string>
     <string name="choose_folder">폴더 선택</string>
     <string name="try_sample">사진이 없나요? 샘플을 사용해 보세요:</string>
     <string name="sample_night">밤하늘</string>
     <string name="sample_square">붐비는 광장</string>
+    <string name="sample_valley">햇살 드는 계곡</string>
     <string name="sample_note">샘플은 시뮬레이션한 사진입니다.</string>
     <string name="private_text">사진은 이 기기를 벗어나지 않습니다. 모든 작업은 브라우저 안에서 이루어집니다.</string>
     <string name="only_jpegs">JPEG 파일이 없습니다. 지금은 JPEG만 스택할 수 있습니다.</string>

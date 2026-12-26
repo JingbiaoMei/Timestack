@@ -36,6 +36,7 @@ if [ ! -d "$samples" ] || [ scripts/demo_frames.py -nt "$samples" ]; then
   rm -rf "$samples"
   "$PYTHON" scripts/demo_frames.py night --frames 40 --size 1080x608 --quality 78 --out "$samples/night"
   "$PYTHON" scripts/demo_frames.py square --frames 16 --size 1080x608 --quality 78 --out "$samples/square"
+  "$PYTHON" scripts/demo_frames.py valley --size 1080x608 --quality 84 --out "$samples/valley"
   touch "$samples"
 fi
 cp -r "$samples"/* "$dist/samples/"

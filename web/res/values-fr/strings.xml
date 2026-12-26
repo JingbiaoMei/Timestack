@@ -2,13 +2,14 @@
 <resources>
     <string name="web_title">Timestack : filés d’étoiles, empilements et timelapses dans votre navigateur</string>
     <string name="tagline">Beaucoup de photos, une seule image ou une vidéo</string>
-    <string name="intro">Filés d’étoiles, traînées lumineuses, effets de pose longue, scènes sans les passants et timelapses, à partir de photos prises l’une après l’autre sur trépied.</string>
+    <string name="intro">Filés d’étoiles, traînées lumineuses, effets de pose longue, scènes sans les passants, images HDR et timelapses, à partir de photos prises l’une après l’autre.</string>
     <string name="drop_here">Déposez ici des photos ou un dossier</string>
     <string name="choose_some">Choisir des photos</string>
     <string name="choose_folder">Choisir un dossier</string>
     <string name="try_sample">Pas de photos sous la main ? Essayez un exemple :</string>
     <string name="sample_night">Ciel nocturne</string>
     <string name="sample_square">Place animée</string>
+    <string name="sample_valley">Vallée ensoleillée</string>
     <string name="sample_note">Les exemples sont des photos simulées.</string>
     <string name="private_text">Vos photos ne quittent jamais cet appareil. Tout se passe dans votre navigateur.</string>
     <string name="only_jpegs">Aucun de ces fichiers n’est un JPEG : seuls les JPEG peuvent être empilés pour l’instant.</string>

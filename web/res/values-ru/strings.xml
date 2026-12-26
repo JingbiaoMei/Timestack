@@ -2,13 +2,14 @@
 <resources>
     <string name="web_title">Timestack: звёздные треки, стекинг и таймлапсы в браузере</string>
     <string name="tagline">Много фотографий — один снимок или видео</string>
-    <string name="intro">Звёздные треки, следы огней, эффект длинной выдержки, сцены без прохожих и таймлапсы из фотографий, снятых одна за другой со штатива.</string>
+    <string name="intro">Звёздные треки, следы огней, эффект длинной выдержки, сцены без прохожих, HDR-снимки и таймлапсы из фотографий, снятых одна за другой.</string>
     <string name="drop_here">Перетащите сюда фотографии или папку</string>
     <string name="choose_some">Выбрать фотографии</string>
     <string name="choose_folder">Выбрать папку</string>
     <string name="try_sample">Нет фотографий под рукой? Попробуйте пример:</string>
     <string name="sample_night">Ночное небо</string>
     <string name="sample_square">Людная площадь</string>
+    <string name="sample_valley">Солнечная долина</string>
     <string name="sample_note">Примеры — смоделированные фотографии.</string>
     <string name="private_text">Ваши фотографии не покидают это устройство. Всё происходит в браузере.</string>
     <string name="only_jpegs">Среди этих файлов нет JPEG: пока можно складывать только JPEG.</string>

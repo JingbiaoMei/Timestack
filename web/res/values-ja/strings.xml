@@ -2,13 +2,14 @@
 <resources>
     <string name="web_title">Timestack：ブラウザーで星の軌跡、スタック、タイムラプス</string>
     <string name="tagline">たくさんの写真から、1 枚の写真や 1 本の動画に</string>
-    <string name="intro">三脚で続けて撮った写真から、星や光の軌跡、長時間露光風の写真、通行人のいない風景、タイムラプスを作ります。</string>
+    <string name="intro">続けて撮った写真から、星や光の軌跡、長時間露光風の写真、通行人のいない風景、HDR写真、タイムラプスを作ります。</string>
     <string name="drop_here">ここに写真またはフォルダーをドロップ</string>
     <string name="choose_some">写真を選ぶ</string>
     <string name="choose_folder">フォルダーを選ぶ</string>
     <string name="try_sample">手元に写真がない場合は、サンプルをどうぞ：</string>
     <string name="sample_night">夜空</string>
     <string name="sample_square">にぎやかな広場</string>
+    <string name="sample_valley">日の差す谷</string>
     <string name="sample_note">サンプルはシミュレーションの写真です。</string>
     <string name="private_text">写真がこのデバイスの外に出ることはありません。すべてブラウザーの中で処理されます。</string>
     <string name="only_jpegs">JPEG ファイルがありません。現在スタックできるのは JPEG だけです。</string>

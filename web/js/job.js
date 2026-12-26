@@ -13,7 +13,7 @@ function memoryBudget() {
 
 export class Job {
   /**
-   * `spec` is {mode, cometLength, picture: 'jpeg' | 'tiff' | null, video: {shortSide, fps, plain} | null,
+   * `spec` is {mode, cometLength, lineUp, picture: 'jpeg' | 'tiff' | null, video: {shortSide, fps, plain} | null,
    * description}. `on` is told: progress({done, total}), preview(...), comparing(0 to 1), saving().
    */
   constructor(files, spec, on) {
@@ -31,7 +31,8 @@ export class Job {
     this.workers = [];
     this.result = new Promise((resolve, reject) => Object.assign(this, { resolve, reject }));
     this.stacker = this.employ('stacker', (m) => this.fromStacker(m));
-    this.stacker.postMessage({ type: 'start', job: { ...spec, total: files.length } });
+    // Photos of different exposures are lined up on the one in the middle: the stacker finds it.
+    this.stacker.postMessage({ type: 'start', job: { ...spec, total: files.length }, files: spec.mode === 'hdr' ? files : [] });
   }
 
   employ(name, receive) {
@@ -76,14 +77,17 @@ export class Job {
     this.sized = true;
     // A decoder takes about twice the photo it is working on.
     const most = Math.max((navigator.hardwareConcurrency ?? 4) - 1, 1);
-    const decoders = Math.max(1, Math.min(most, 8, Math.floor(memoryBudget() / (bytes * 3))));
+    // Lining it up takes a copy more.
+    const decoders = Math.max(1, Math.min(most, 8, Math.floor(memoryBudget() / (bytes * (this.spec.lineUp ? 4.5 : 3)))));
     this.window = decoders + 1;
     while (this.workers.length - 1 < Math.min(decoders, this.files.length)) this.addDecoder();
   }
 
   /** Gives idle decoders the next photos, as long as not too many are under way. */
   feed() {
-    while (this.idle.length && this.next < this.files.length && this.next - this.done < this.window) {
+    // The others are lined up on the first good photo, so that one goes alone.
+    const window = this.spec.lineUp && !this.started ? 1 : this.window;
+    while (this.idle.length && this.next < this.files.length && this.next - this.done < window) {
       this.idle.pop().postMessage({ index: this.next, file: this.files[this.next] });
       this.next++;
     }
@@ -102,17 +106,20 @@ export class Job {
     for (let m; (m = this.waiting.get(this.sent)); this.sent++) {
       this.waiting.delete(this.sent);
       // The stacker reads the first good photo's details from its file.
-      this.stacker.postMessage({ type: 'add', file: this.files[this.sent], ...m }, m.pixels ? [m.pixels.buffer] : []);
+      this.stacker.postMessage({ type: 'add', file: this.files[this.sent], ...m }, [m.pixels, m.extra].filter(Boolean).map((a) => a.buffer));
     }
   }
 
   fromStacker(m) {
     if (m.type === 'ready') {
+      if (m.first) this.files = [this.files[m.first], ...this.files.filter((_, i) => i !== m.first)];
       this.addDecoder();
       this.feed();
     } else if (m.type === 'added') {
       this.done++;
       if (m.error) this.skipped.push({ name: this.files[m.index].name, reason: m.error });
+      else this.started = true;
+      if (m.aligner) this.workers.slice(1).forEach((w) => w.postMessage({ aligner: m.aligner }));
       this.on.progress({ done: this.done, total: this.files.length });
       if (this.done === this.files.length) {
         // Comparing the photos takes every worker; otherwise the decoders' memory is worth more to the
@@ -134,7 +141,7 @@ export class Job {
       this.on.saving();
     } else if (m.type === 'finished') {
       this.stop();
-      this.resolve({ ...m, skipped: this.skipped });
+      this.resolve({ ...m, skipped: this.skipped, blurred: (m.blurred ?? []).map((i) => this.files[i].name) });
     } else if (m.type === 'failed') {
       this.fail(Object.assign(new Error(m.error), m));
     }

@@ -2,13 +2,14 @@
 <resources>
     <string name="web_title">Timestack：在瀏覽器中製作星軌、堆疊和縮時影片</string>
     <string name="tagline">多張照片，合成一張圖片或一段影片</string>
-    <string name="intro">用三腳架連續拍攝的照片，製作星軌、光軌、長曝光效果、去除路人的畫面和縮時影片。</string>
+    <string name="intro">用連續拍攝的照片，製作星軌、光軌、長曝光效果、去除路人的畫面、HDR 照片和縮時影片。</string>
     <string name="drop_here">將照片或資料夾拖到這裡</string>
     <string name="choose_some">選擇照片</string>
     <string name="choose_folder">選擇資料夾</string>
     <string name="try_sample">手邊沒有照片？試試範例：</string>
     <string name="sample_night">夜空</string>
     <string name="sample_square">熱鬧的廣場</string>
+    <string name="sample_valley">陽光山谷</string>
     <string name="sample_note">範例為模擬照片。</string>
     <string name="private_text">您的照片不會離開這部裝置，一切都在瀏覽器中完成。</string>
     <string name="only_jpegs">這些檔案中沒有 JPEG：目前只能堆疊 JPEG。</string>

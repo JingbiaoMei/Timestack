@@ -12,8 +12,11 @@ const KINDS = {
   comet: { title: 'kind_comet', text: 'kind_comet_text', image: 'comet', file: 'comet', building: ['kind_comet', 'style_comet_text'] },
   mean: { title: 'kind_average', text: 'kind_average_text', image: 'average', file: 'average', building: ['style_average', 'style_average_text'] },
   median: { title: 'kind_median', text: 'kind_median_text', image: 'clean', file: 'clean' },
+  hdr: { title: 'kind_hdr', text: 'kind_hdr_text', image: 'hdr', file: 'hdr' },
   darken: { title: 'kind_darkest', text: 'kind_darkest_text', image: 'darkest', file: 'darkest', building: ['style_darkest', 'style_darkest_text'] },
 };
+/** The kinds that photos can be lined up for: the others show how things move past a still camera. */
+const CAN_LINE_UP = ['mean', 'median', 'hdr'];
 /** Time lapse styles: what each video frame shows, and what the result is called. */
 const STYLES = {
   latest: { title: 'style_plain', text: 'style_plain_text', image: 'night', file: 'timelapse', made: 'title_time_lapse' },
@@ -26,7 +29,7 @@ const HOLD_SECONDS = 2;
 
 // The choices, remembered for next time.
 const choices = Object.assign(
-  { make: 'stack', kind: 'lighten', style: 'latest', length: 30, format: 'jpeg', size: 2160, fps: 30, plain: true },
+  { make: 'stack', kind: 'lighten', style: 'latest', length: 30, format: 'jpeg', size: 2160, fps: 30, plain: true, lineUp: true },
   JSON.parse(localStorage.getItem('choices') ?? '{}'),
 );
 const remember = () => localStorage.setItem('choices', JSON.stringify(choices));
@@ -38,8 +41,12 @@ let result = null; // {spec, count, seconds, picture, video, ...} once something
 let urls = [];
 
 const kept = () => files.filter((f) => !leftOut.has(f));
-const mode = () => (choices.make === 'timelapse' ? choices.style : choices.kind);
-const plainVideo = () => choices.make === 'both' && (choices.plain || !KINDS[choices.kind].building);
+/** A few exposures of one view make no time lapse, so HDR is a picture only. */
+const kinds = () => Object.entries(KINDS).filter(([kind]) => kind !== 'hdr' || choices.make !== 'both');
+const kind = () => (kinds().some(([k]) => k === choices.kind) ? choices.kind : 'lighten');
+const mode = () => (choices.make === 'timelapse' ? choices.style : kind());
+const plainVideo = () => choices.make === 'both' && (choices.plain || !KINDS[kind()].building);
+const lineUp = () => choices.make !== 'timelapse' && CAN_LINE_UP.includes(kind()) && choices.lineUp;
 
 function el(tag, properties = {}, ...children) {
   const e = Object.assign(document.createElement(tag), properties);
@@ -164,10 +171,11 @@ function showSetup(from) {
   const n = kept().length;
   $('make').replaceChildren(...segments('make', [['stack', t('home_stack')], ['timelapse', t('home_time_lapse')], ['both', t('home_both')]], make, (v) => (choices.make = v)).childNodes);
   $('kind-title').textContent = t(make === 'timelapse' ? 'style' : 'what_to_make');
-  const [kinds, key] = make === 'timelapse' ? [STYLES, 'style'] : [KINDS, 'kind'];
-  $('kinds').replaceChildren(...Object.entries(kinds).flatMap(([value, k]) => {
-    const chosen = choices[key] === value;
+  const [all, key] = make === 'timelapse' ? [Object.entries(STYLES), 'style'] : [kinds(), 'kind'];
+  $('kinds').replaceChildren(...all.flatMap(([value, k]) => {
+    const chosen = mode() === value;
     const label = card(key, value, chosen, () => (choices[key] = value), { title: t(k.title), text: t(k.text, MAX_MEDIAN_PHOTOS), image: k.image });
+    if (chosen && key === 'kind' && CAN_LINE_UP.includes(value)) return [label, lineUpSwitch()];
     return chosen && value === 'comet' ? [label, lengthSlider(n)] : [label];
   }));
 
@@ -175,12 +183,12 @@ function showSetup(from) {
   if (make !== 'timelapse') {
     save.push(el('h2', { textContent: t(make === 'both' ? 'picture' : 'save_as') }), el('div', { className: 'cards' },
       card('format', 'jpeg', choices.format === 'jpeg', () => (choices.format = 'jpeg'), { title: 'JPEG', text: t('jpeg_text') }),
-      card('format', 'tiff', choices.format === 'tiff', () => (choices.format = 'tiff'), { title: t('tiff'), text: t('tiff_text'), badge: ['mean', 'median'].includes(choices.kind) && t('best_for_average') })));
+      card('format', 'tiff', choices.format === 'tiff', () => (choices.format = 'tiff'), { title: t('tiff'), text: t('tiff_text'), badge: ['mean', 'median'].includes(kind()) && t('best_for_average') })));
   }
   if (make !== 'stack') {
     save.push(el('h2', { textContent: t('video') }));
     if (make === 'both') {
-      const { building } = KINDS[choices.kind];
+      const { building } = KINDS[kind()];
       save.push(el('div', { className: 'cards' },
         card('plain', 'yes', plainVideo(), () => (choices.plain = true), { title: t('plain_time_lapse'), text: building ? t('style_plain_text') : t('two_sentences', t('style_plain_text'), t('plain_only')) }),
         building && card('plain', 'no', !plainVideo(), () => (choices.plain = false), { title: t(building[0]), text: t(building[1]) })));
@@ -200,6 +208,15 @@ function showSetup(from) {
   if (focus) document.querySelector(`input[name="${focus[0]}"][value="${focus[1]}"]`)?.focus();
 }
 
+function lineUpSwitch() {
+  const input = el('input', { type: 'checkbox', name: 'lineUp', value: 'on', checked: choices.lineUp });
+  input.onchange = () => {
+    choices.lineUp = input.checked;
+    remember();
+  };
+  return el('label', { className: 'switch' }, input, el('span', {}, el('strong', { textContent: t('line_up') }), el('p', { textContent: t('line_up_text') })));
+}
+
 function lengthSlider(n) {
   const text = el('span', { textContent: t('trails_fade_over', choices.length) });
   const input = el('input', { type: 'range', min: 5, max: 200, value: choices.length });
@@ -217,10 +234,10 @@ async function make() {
   const photos = kept();
   const { make: what, format, size, fps } = choices;
   const spec = {
-    make: what, mode: mode(), cometLength: choices.length,
+    make: what, mode: mode(), cometLength: choices.length, lineUp: lineUp(),
     picture: what === 'timelapse' ? null : format,
     video: what === 'stack' ? null : { shortSide: size, fps, plain: plainVideo() || mode() === 'latest' },
-    description: { lighten: 'Trails', comet: 'Comet trails', mean: 'Average', median: 'Without passers-by', darken: 'Darkest', latest: 'Time lapse' }[mode()],
+    description: { lighten: 'Trails', comet: 'Comet trails', mean: 'Average', median: 'Without passers-by', hdr: 'HDR', darken: 'Darkest', latest: 'Time lapse' }[mode()],
   };
   notice();
   clearResult();
@@ -256,7 +273,7 @@ async function make() {
     if (made.added === 0) {
       result = null;
       const [why] = made.skipped;
-      throw Object.assign(new Error(why.reason), { text: t('none_stacked_because', why.name, why.reason) });
+      throw Object.assign(new Error(why.reason), { text: t('none_stacked_because', why.name, reason(why)) });
     }
     showResult();
   } catch (e) {
@@ -268,6 +285,9 @@ async function make() {
     if (job === mine) job = null;
   }
 }
+
+/** Why a photo was skipped. The engine's own words are in English. */
+const reason = (skipped) => (skipped.reason.startsWith('it does not fit') ? t('does_not_fit') : skipped.reason);
 
 function explain(e, spec) {
   if (e.text) return e.text;
@@ -335,19 +355,20 @@ function showResult() {
 }
 
 function showResultWords() {
-  const { spec, added, skipped, videoInfo, videoProblem, seconds } = result;
+  const { spec, added, skipped, blurred, videoInfo, videoProblem, seconds } = result;
   $('result-title').textContent = title(spec);
   const photos = t('photos', added);
   const what = videoInfo ? t(spec.make === 'timelapse' ? 'summary_time_lapse_fps' : 'summary_video_fps', photos, videoInfo.seconds, spec.video.fps) : photos;
   $('result-text').textContent = `${what} · ${t('made_in', duration(Math.max(seconds, 1)))}`;
   const notes = [];
+  if (blurred.length) notes.push(t('blurred_photos', blurred.join(', ')));
   if (videoInfo?.smaller) notes.push(t('video_smaller_web', videoInfo.width, videoInfo.height, ...videoInfo.smaller, spec.video.fps));
   if (videoProblem) notes.push(videoProblem.code === 'unsupported' ? t('no_video_here') : t('no_video', videoProblem.reason));
   $('result-notes').textContent = notes.join(' ');
   $('result-notes').hidden = !notes.length;
   $('skipped').hidden = !skipped.length;
   $('skipped').firstElementChild.textContent = t('photos_skipped', skipped.length);
-  $('skipped').lastElementChild.replaceChildren(...skipped.map((s) => el('li', { textContent: `${s.name}: ${s.reason}` })));
+  $('skipped').lastElementChild.replaceChildren(...skipped.map((s) => el('li', { textContent: `${s.name}: ${reason(s)}` })));
 }
 
 function showSide(side) {
@@ -369,7 +390,8 @@ async function sample(name) {
     const { photos } = (await (await fetch('samples/samples.json')).json())[name];
     choose(await Promise.all(photos.map(async (p) => new File([await (await fetch(`samples/${name}/${p}`)).blob()], p, { type: 'image/jpeg' }))));
     // What suits the scene; it stays the visitor's own choice.
-    if (choices.make !== 'timelapse') choices.kind = name === 'square' ? 'median' : 'lighten';
+    if (name === 'valley') choices.make = 'stack';
+    if (choices.make !== 'timelapse') choices.kind = { night: 'lighten', square: 'median', valley: 'hdr' }[name];
     showSetup();
   } catch (e) {
     notice(t('went_wrong', e.message));

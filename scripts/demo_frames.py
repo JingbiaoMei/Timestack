@@ -3,8 +3,10 @@
 
     scripts/demo_frames.py night  [--frames 120] [--size 1600x900] [--out output/demo/night]
     scripts/demo_frames.py square [--frames 30]  [--size 1600x900] [--out output/demo/square]
+    scripts/demo_frames.py valley [--frames 5]   [--size 1600x900] [--out output/demo/valley]
 
 night: stars turning over hills, and cars on a road. square: people walking over a square by day.
+valley: a low sun over mountains and a meadow in the shade, at different exposures and by hand.
 Every frame has its own noise, like a photo. The same frames come out every time.
 """
 
@@ -14,6 +16,7 @@ from pathlib import Path
 
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
+from PIL.TiffImagePlugin import IFDRational
 
 SS = 2  # drawn this many times larger, then scaled down, for smooth edges
 
@@ -138,20 +141,111 @@ def square(args):
     finish(linear, 0.0022, np.random.default_rng(5000 + i), Path(out) / f"square_{i + 1:04d}.jpg", quality)
 
 
+# The exposures of a set (stops), in the order cameras shoot them.
+BRACKET = [0, -1.7, 1.7, -3.3, 3.3]
+
+
+def valley_light(w, h):
+    """The view, in linear light where 1 is as bright as a photo at exposure 0 can show."""
+    rng = np.random.default_rng(31)
+
+    def cloud(rows, columns):
+        return np.asarray(Image.fromarray(rng.normal(0, 1, (rows, columns)).astype(np.float32), "F").resize((w, h), Image.BICUBIC))
+
+    y, x = np.mgrid[0:h, 0:w].astype(np.float32)
+    far = np.hypot(x - 0.30 * w, y - 0.20 * h) / h
+    t = np.clip(y / (0.62 * h), 0, 1)[..., None]
+    light = np.array([0.16, 0.32, 0.68]) * (1 - t) + np.array([0.85, 0.62, 0.45]) * t
+    light = light + np.array([1.0, 0.88, 0.70]) * (0.045 / (far + 0.02) ** 1.6)[..., None]
+    light *= (1 + 0.45 * np.clip(cloud(26, 6) + 0.6 * cloud(50, 14) - 0.3, 0, 1.5))[..., None]
+    light[far < 0.032] = 60
+    # Mountains, each range nearer and darker than the one before; the far ones have snow on their tops.
+    column = np.arange(w)
+    along = np.linspace(0, 1, w)
+    for base, height, peaks, seed, colour in ((0.62, 0.34, 5, 4, (0.17, 0.19, 0.29)), (0.70, 0.19, 7, 9, (0.050, 0.062, 0.085)), (0.775, 0.09, 4, 2, (0.016, 0.024, 0.020))):
+        shape = np.random.default_rng(seed)
+        corners = np.linspace(-0.05, 1.05, 4 * peaks)
+        corners[1:-1] += shape.uniform(-0.35, 0.35, len(corners) - 2) / len(corners)
+        heights = shape.uniform(0.45, 1, len(corners)) * np.tile([1.0, 0.5], 2 * peaks)
+        top = (base - height * np.interp(along, corners, heights)) * h - shape.normal(0, 0.0012, w).cumsum() * h * 0.35
+        depth = (y - top[column]) / h
+        inside = depth > 0
+        # Slopes turned to the sun are lighter.
+        side = np.where(np.gradient(np.interp(along, corners, heights)) > 0, 0.72, 1.25)[column]
+        shade = np.array(colour) * (side * (1 + 0.8 * depth))[..., None]
+        if height > 0.3:
+            snow = depth < 0.075 + 0.05 * np.sin(x / w * 190) * np.sin(x / w * 67 + 1)
+            shade = np.where(snow[..., None], np.array([0.62, 0.60, 0.66]) * side[..., None], shade)
+        light[inside] = shade[inside]
+    # The meadow, and on it firs, stones and flowers, smaller further away.
+    meadow = y > (0.775 - 0.012 * np.sin(x / w * 5)) * h
+    light[meadow] = (np.array([0.020, 0.032, 0.009]) * (1 + 0.35 * cloud(40, 40) + 0.25 * cloud(120, 160))[..., None].clip(0.3))[meadow]
+    drawn, mask = Image.new("RGB", (w, h)), Image.new("L", (w, h))
+    d, m = ImageDraw.Draw(drawn), ImageDraw.Draw(mask)
+    kinds = rng.choice(3, 330, p=[0.05, 0.20, 0.75])
+    things = [(0.785 + 0.22 * rng.uniform() ** 1.2, rng.uniform(0, 1), k, rng.uniform(0.7, 1.3), rng.integers(3)) for k in kinds]
+    # Two groups of firs frame the view.
+    things += [(rng.uniform(0.80, 0.95), side + rng.normal(0, 0.045), 0, rng.uniform(1.0, 1.5), 0) for side in (0.06, 0.93) for _ in range(9)]
+    for foot, across, kind, size, tint in sorted(things):
+        px, py, s = across * w, foot * h, h * (0.05 + 0.55 * (foot - 0.775)) * size
+        if kind == 0:
+            for k in range(5):
+                top, wide = py - s * (2.0 - 0.36 * k), s * (0.13 + 0.085 * k)
+                for x0, shade in ((-wide, 0.75), (wide, 1.15)):
+                    shape = [(px, top), (px + x0, top + s * 0.58), (px, top + s * 0.50)]
+                    d.polygon(shape, tuple(int(v * shade * (0.8 + 0.08 * k)) for v in (44, 74, 50)))
+                    m.polygon(shape, 255)
+        else:
+            rx, ry = (s * 0.30, s * 0.17) if kind == 1 else (s * 0.05, s * 0.05)
+            box = [px - rx, py - ry, px + rx, py + ry]
+            d.ellipse(box, (104, 104, 112) if kind == 1 else [(226, 84, 66), (232, 206, 80), (216, 216, 228)][tint])
+            m.ellipse(box, 255)
+            if kind == 1:
+                d.ellipse([px - rx * 0.8, py - ry * 0.95, px + rx * 0.5, py + ry * 0.1], (134, 134, 140))
+    on = np.asarray(mask) > 0
+    light[on] = (np.asarray(drawn, np.float64)[on] / 255) ** 2.2 * 0.16
+    return light
+
+
+def valley(args):
+    i, n, w, h, out, quality = args
+    # Drawn larger than the photo, so that there is something past its edges when the hand moves.
+    edge = 40 * SS
+    W, H = w * SS, h * SS
+    light = valley_light(W + 2 * edge, H + 2 * edge)
+    stops = BRACKET[i % len(BRACKET)]
+    # The hand moves a little between the photos.
+    hand = np.random.default_rng(900 + i)
+    dx, dy = hand.uniform(-0.010, 0.010, 2) * W * (i > 0)
+    a = np.radians(hand.uniform(-0.5, 0.5)) * (i > 0)
+    c, s = np.cos(a), np.sin(a)
+    move = (c, -s, W / 2 - c * W / 2 + s * H / 2 + dx, s, c, H / 2 - s * W / 2 - c * H / 2 + dy)
+    onto = (c, -s, move[2] + edge, s, c, move[5] + edge)
+    planes = [np.asarray(Image.fromarray(light[..., k].astype(np.float32), "F").transform((W, H), Image.AFFINE, onto, Image.BILINEAR)) for k in range(3)]
+    moved = np.stack(planes, -1).reshape(h, SS, w, SS, 3).mean((1, 3))
+    path = Path(out) / f"valley_{i + 1:04d}.jpg"
+    finish(moved * 2.0**stops, 0.0015, np.random.default_rng(7000 + i), path, quality)
+    # What tells the exposures apart, as a camera writes it.
+    exif = Image.Exif()
+    exif.get_ifd(0x8769).update({0x829A: IFDRational(round(2**stops * 1000), 100_000), 0x829D: IFDRational(8), 0x8827: 100, 0x9003: f"2026:10:20 17:05:{i:02d}"})
+    im = Image.open(path)
+    im.save(path, quality="keep", exif=exif)
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("scene", choices=["night", "square"])
+    p.add_argument("scene", choices=["night", "square", "valley"])
     p.add_argument("--frames", type=int)
     p.add_argument("--size", default="1600x900")
     p.add_argument("--quality", type=int, default=90, help="of the JPEGs")
     p.add_argument("--out")
     a = p.parse_args()
-    n = a.frames or {"night": 120, "square": 30}[a.scene]
+    n = a.frames or {"night": 120, "square": 30, "valley": len(BRACKET)}[a.scene]
     w, h = map(int, a.size.split("x"))
     out = Path(a.out or f"output/demo/{a.scene}")
     out.mkdir(parents=True, exist_ok=True)
     with ProcessPoolExecutor(6) as pool:
-        list(pool.map({"night": night, "square": square}[a.scene], [(i, n, w, h, str(out), a.quality) for i in range(n)]))
+        list(pool.map({"night": night, "square": square, "valley": valley}[a.scene], [(i, n, w, h, str(out), a.quality) for i in range(n)]))
     print(f"{n} frames in {out}")
 
 

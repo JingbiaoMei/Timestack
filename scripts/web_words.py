@@ -21,10 +21,12 @@ def unescape(text):
     return re.sub(r"\\(.)", lambda m: {"n": "\n", "t": "\t"}.get(m.group(1), m.group(1)), text or "")
 
 
-def read(folder):
+def read(folder, only_untranslated=False):
     words = {}
     for source in SOURCES:
         for e in ET.parse(source / folder / "strings.xml").getroot():
+            if only_untranslated and e.get("translatable") != "false":
+                continue
             if e.tag == "string":
                 words[e.get("name")] = unescape(e.text)
             elif e.tag == "plurals":
@@ -49,7 +51,9 @@ def main():
         sys.exit(f"web/res has words the page does not use: {', '.join(sorted(unused))}")
     for folder in sorted(p.parent.name for p in SOURCES[1].glob("values*/strings.xml")):
         tag = folder.removeprefix("values").removeprefix("-").removeprefix("b+").replace("+", "-") or "en"
-        words = read(folder)
+        words = {**read("values", only_untranslated=True), **read(folder)}
+        if used - words.keys():
+            sys.exit(f"{folder}: no words for {', '.join(sorted(used - words.keys()))}")
         (out / f"{tag}.json").write_text(json.dumps({n: words[n] for n in sorted(used) if n in words}, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     print(f"{len(used)} words in {len(list(out.glob('*.json')))} languages")
 

@@ -2,13 +2,14 @@
 <resources>
     <string name="web_title">Timestack: trazos de estrellas, apilados y timelapses en tu navegador</string>
     <string name="tagline">Muchas fotos, una sola imagen o un vídeo</string>
-    <string name="intro">Trazos de estrellas y de luces, efectos de larga exposición, escenas sin la gente que pasa y timelapses, a partir de fotos hechas una tras otra con trípode.</string>
+    <string name="intro">Trazos de estrellas y de luces, efectos de larga exposición, escenas sin la gente que pasa, imágenes HDR y timelapses, a partir de fotos hechas una tras otra.</string>
     <string name="drop_here">Suelta aquí las fotos o una carpeta</string>
     <string name="choose_some">Elegir fotos</string>
     <string name="choose_folder">Elegir una carpeta</string>
     <string name="try_sample">¿No tienes fotos a mano? Prueba un ejemplo:</string>
     <string name="sample_night">Cielo nocturno</string>
     <string name="sample_square">Plaza concurrida</string>
+    <string name="sample_valley">Valle soleado</string>
     <string name="sample_note">Los ejemplos son fotos simuladas.</string>
     <string name="private_text">Tus fotos nunca salen de este dispositivo. Todo ocurre en tu navegador.</string>
     <string name="only_jpegs">Ninguno de esos archivos es un JPEG: por ahora solo se pueden apilar JPEG.</string>

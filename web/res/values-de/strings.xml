@@ -2,13 +2,14 @@
 <resources>
     <string name="web_title">Timestack: Strichspuren, Stacks und Zeitraffer im Browser</string>
     <string name="tagline">Viele Fotos hinein, ein Bild oder Video heraus</string>
-    <string name="intro">Sternspuren, Lichtspuren, Langzeitbelichtungs-Effekte, Szenen ohne Passanten und Zeitraffer aus Fotos, die nacheinander vom Stativ aufgenommen wurden.</string>
+    <string name="intro">Sternspuren, Lichtspuren, Langzeitbelichtungs-Effekte, Szenen ohne Passanten, HDR-Bilder und Zeitraffer aus nacheinander aufgenommenen Fotos.</string>
     <string name="drop_here">Fotos oder einen Ordner hier ablegen</string>
     <string name="choose_some">Fotos auswählen</string>
     <string name="choose_folder">Ordner auswählen</string>
     <string name="try_sample">Keine Fotos zur Hand? Probiere ein Beispiel:</string>
     <string name="sample_night">Nachthimmel</string>
     <string name="sample_square">Belebter Platz</string>
+    <string name="sample_valley">Sonniges Tal</string>
     <string name="sample_note">Die Beispiele sind simulierte Fotos.</string>
     <string name="private_text">Deine Fotos verlassen dieses Gerät nie. Alles geschieht in deinem Browser.</string>
     <string name="only_jpegs">Keine dieser Dateien ist ein JPEG: Bisher lassen sich nur JPEGs stacken.</string>

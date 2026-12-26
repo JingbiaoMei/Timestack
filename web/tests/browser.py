@@ -25,6 +25,11 @@ ROOT = Path(__file__).resolve().parent.parent.parent
 DIST = ROOT / "web/dist"
 
 
+class Server(http.server.ThreadingHTTPServer):
+    # Of more waiting connections than this (5 unless set), a busy computer drops some, and the page waits for long.
+    request_queue_size = 128
+
+
 class Quiet(http.server.SimpleHTTPRequestHandler):
     extensions_map = {**http.server.SimpleHTTPRequestHandler.extensions_map, ".js": "text/javascript", ".wasm": "application/wasm"}
 
@@ -48,7 +53,7 @@ def main():
     p.add_argument("--channel", default="chrome", help="Playwright browser channel ('' for its own Chromium, which has no H.264)")
     p.add_argument("--shots", type=Path)
     a = p.parse_args()
-    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(Quiet, directory=str(DIST)))
+    server = Server(("127.0.0.1", 0), functools.partial(Quiet, directory=str(DIST)))
     threading.Thread(target=server.serve_forever, daemon=True).start()
     url = f"http://127.0.0.1:{server.server_port}/"
     failures = []
@@ -63,7 +68,9 @@ def main():
         if a.browser == "chromium":
             browser = pw.chromium.launch(headless=True, args=["--disable-gpu", "--disable-features=Vulkan,VizDisplayCompositor"], **({"channel": a.channel} if a.channel else {}))
         else:
-            browser = getattr(pw, a.browser).launch(headless=True)
+            # Firefox would go through a proxy set in the environment, even to this computer.
+            prefs = {"firefox_user_prefs": {"network.proxy.type": 0}} if a.browser == "firefox" else {}
+            browser = getattr(pw, a.browser).launch(headless=True, **prefs)
 
         def page_with(choices, sample, route=None, **options):
             page = browser.new_context(viewport={"width": 1360, "height": 860}, reduced_motion="reduce", locale="en-GB", accept_downloads=True, **options).new_page()
@@ -109,6 +116,43 @@ def main():
             check(not page.problems, f"{kind}: quiet console {page.problems}")
             if a.shots and kind in ("lighten", "median"):
                 page.screenshot(path=a.shots / f"result-{kind}.png")
+            page.context.close()
+
+        # Exposures taken by hand, lined up by the page's decoders: the desktop engine's picture, but for
+        # what the order they are lined up in changes in the last digits.
+        page = page_with({"make": "both", "kind": "lighten", "format": "jpeg"}, "valley")
+        check(page.locator('input[name="kind"][value="hdr"]').is_checked() and page.locator('input[name="lineUp"]').is_checked(), "the valley sample is set up for HDR")
+        run(page)
+        made = save(page, "#save-picture")
+        native = tmp / "native_hdr.jpg"
+        valley = [str(f) for f in sorted((DIST / "samples/valley").glob("*.jpg"))]
+        subprocess.run([a.stack, "--mode", "hdr", "--line-up", "--out", str(native), *valley], check=True, capture_output=True)
+        apart = np.abs(pixels(made) - pixels(native))
+        check(made.name == "valley_0001_hdr_5.jpg" and apart.mean() < 0.3, f"hdr: {made.name} is the desktop engine's picture (mean difference {apart.mean():.3f}, largest {apart.max()})")
+        check(page.locator("#skipped").is_hidden() and page.locator("#result-notes").is_hidden(), "hdr: every photo was used")
+        check(not page.problems, f"hdr: quiet console {page.problems}")
+        if a.shots:
+            page.screenshot(path=a.shots / "result-hdr.png")
+        page.click("#again")
+        pick(page, "make", "both")
+        check(page.locator('input[name="kind"][value="hdr"]').count() == 0 and page.locator('input[name="kind"]:checked').count() == 1, "hdr: not offered with a time lapse")
+        page.context.close()
+
+        # A photo of something else among them is left out, and one switch turns lining up off.
+        stranger = tmp / "valley_0001b.jpg"
+        stranger.write_bytes((DIST / "samples/square/square_0001.jpg").read_bytes())
+        for on in (True, False):
+            page = browser.new_context(locale="en-GB", accept_downloads=True).new_page()
+            page.set_default_timeout(10_000)
+            page.add_init_script(f"localStorage.setItem('choices', {json.dumps(json.dumps({'make': 'stack', 'kind': 'mean', 'format': 'jpeg'}))})")
+            page.goto(url)
+            page.set_input_files("#pick-photos", [valley[0], valley[1], str(stranger), valley[2]])
+            page.wait_for_selector("#go:not([disabled])")
+            if not on:
+                page.uncheck('input[name="lineUp"]')
+            run(page)
+            said = page.locator("#skipped").text_content().strip()
+            check(("1 photo skipped" in said and "valley_0001b.jpg: It does not fit the others" in said) if on else page.locator("#skipped").is_hidden(), f"line up {'on' if on else 'off'}: {said!r}")
             page.context.close()
 
         page = page_with({"make": "both", "kind": "lighten", "format": "tiff", "size": 1080, "fps": 24, "plain": False}, "night")

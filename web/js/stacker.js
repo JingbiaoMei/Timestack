@@ -18,6 +18,8 @@ let job;
 let video = null;
 let videoProblem = null;
 let added = 0;
+/** The photos added, by their numbers in the job. */
+const stacked = [];
 let orientation = 1;
 let lastPreview = 0;
 let frames = null;
@@ -34,21 +36,24 @@ onmessage = ({ data }) => {
 
 const handlers = {
   async start(message) {
+    const { files } = message;
     job = message.job;
     engine = await Engine.load();
     const [at, length] = engine.give(job.mode);
-    engine.call('stack_new', at, length, job.cometLength, FINISH_MEMORY);
-    postMessage({ type: 'ready' });
+    engine.call('stack_new', at, length, job.cometLength, FINISH_MEMORY, job.lineUp ? 1 : 0);
+    const exposures = await Promise.all(files.map((f) => f.slice(0, 256 << 10).arrayBuffer()));
+    const stops = Float64Array.from(exposures, (start) => engine.x.exposure(...engine.give(start)));
+    postMessage({ type: 'ready', first: engine.x.middle(...engine.give(stops.buffer)) });
   },
 
-  /** The next photo: its pixels, or why there are none. */
-  async add({ index, width, height, pixels, file, error }) {
+  /** The next photo: its pixels (and `extra`, if a decoder has lined it up), or why there are none. */
+  async add({ index, width, height, pixels, extra, file, error }) {
     if (!error) {
       try {
         if (added === 0 && job.mode === 'median') frames = await openStore(width * height * 3, job.total);
         const at = engine.x.frame(width, height);
         engine.view(at, pixels.length).set(pixels);
-        engine.call('stack_add');
+        extra ? engine.call('stack_add_lined', ...engine.give(extra)) : engine.call('stack_add');
       } catch (e) {
         if (e.code) throw e;
         if (frames?.full) throw noRoom(width * height * 3 * job.total, width * height * 3 * added);
@@ -60,13 +65,21 @@ const handlers = {
       return;
     }
     added++;
+    stacked.push(index);
+    let aligner;
     if (added === 1) {
       size = [width, height];
       orientation = engine.call('stack_first', ...engine.give(await file.arrayBuffer()));
       if (job.video) await startVideo(width, height);
+      // The decoders line up the rest, side by side. But a video of the photos as they are needs them
+      // unmoved, so then the stacker does it.
+      if (job.lineUp && !job.video?.plain) {
+        engine.call('stack_aligner');
+        aligner = engine.output();
+      }
     }
     if (video) await videoFrame();
-    postMessage({ type: 'added', index });
+    postMessage({ type: 'added', index, aligner });
     if (performance.now() - lastPreview > PREVIEW_EVERY) preview();
   },
 
@@ -78,7 +91,9 @@ const handlers = {
     if (job.mode === 'median') await compareAll(helpers);
     preview();
     postMessage({ type: 'saving' });
-    const result = { type: 'finished', added, orientation, videoProblem };
+    engine.call('stack_blurred');
+    const blurred = [...new Uint32Array(engine.output().buffer)].map((i) => stacked[i]);
+    const result = { type: 'finished', added, orientation, videoProblem, blurred };
     if (job.picture) {
       engine.call('stack_save', job.picture === 'tiff' ? 0 : 95, ...engine.give(`${job.description}: a stack of ${added} photos`));
       // Straight from the engine's memory: a TIFF can be hundreds of megabytes.
