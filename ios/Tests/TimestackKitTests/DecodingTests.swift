@@ -6,17 +6,24 @@ import XCTest
 // finish, not what the stack should see.
 private final class Camera: Device, @unchecked Sendable {
     let fastCores: Int
-    let available: Int
+    private var budget: Int
+    var available: Int {
+        get { lock.withLock { budget } }
+        set { lock.withLock { budget = newValue } }
+    }
     let size: Dimensions
-    private let lock = NSLock()
+    private let lock = NSCondition()
+    private let waitForThree: Bool
     private var active = 0
     private var peak = 0
     private var order = [Int]()
     var counts: (active: Int, peak: Int, order: [Int]) { lock.withLock { (active, peak, order) } }
 
-    init(_ cores: Int, available: Int = 1 << 30, size: Dimensions = Dimensions(64, 48)) {
+    init(_ cores: Int, available: Int = 1 << 30, size: Dimensions = Dimensions(64, 48),
+         waitForThree: Bool = false) {
         fastCores = cores
-        self.available = available
+        self.budget = available
+        self.waitForThree = waitForThree
         self.size = size
     }
 
@@ -27,6 +34,12 @@ private final class Camera: Device, @unchecked Sendable {
         lock.withLock {
             active += 1
             peak = max(peak, active)
+            if waitForThree {
+                // Don't depend on all three workers being scheduled within 10 ms.
+                lock.broadcast()
+                let deadline = Date().addingTimeInterval(5)
+                while peak < 3 && lock.wait(until: deadline) {}
+            }
         }
         defer {
             lock.withLock {
@@ -75,7 +88,7 @@ final class DecodingTests: XCTestCase {
         let one = Camera(1)
         let expected = try run(one, prepare())
         XCTAssertEqual(one.counts.order, Array(0..<7))
-        let three = Camera(3)
+        let three = Camera(3, waitForThree: true)
         XCTAssertEqual(try run(three, prepare()), expected)
         XCTAssertNotEqual(three.counts.order.first, 0)
         XCTAssertEqual(three.counts.peak, 3)
@@ -99,6 +112,13 @@ final class DecodingTests: XCTestCase {
         let small = Camera(4, available: (96 << 20) + 18 * pixels)
         let expected = try run(small, prepare())
         XCTAssertEqual(small.counts.peak, 1)
+        let shrinking = Camera(3)
+        XCTAssertEqual(try run(shrinking, prepare()) {
+            // The first three are already decoded or in flight. Once the first
+            // has been added there's no need to allocate the accumulator again.
+            if $0.done == 1 { shrinking.available = (96 << 20) + 2 * pixels }
+            if $0.done == 3 { shrinking.available = 1 << 30 }
+        }, expected)
         let warned = Camera(3)
         let control = Control()
         XCTAssertEqual(try run(warned, prepare(), control) {

@@ -1,15 +1,20 @@
 import Foundation
 
+private struct Cost {
+    let decode, work, accumulator: Int
+
+    func scratch(first: Bool) -> Int { work + (first ? accumulator : 0) }
+}
+
 // Only the producer writes the result. The job waits for it before reading or
 // deleting the input files. Even a failed decode occupies its place in line.
 private final class Read: @unchecked Sendable {
-    let bytes, scratch: Int
+    let cost: Cost
     private let ready = DispatchGroup()
     private var result: Result<Decoded, Error>?
 
-    init(bytes: Int, scratch: Int, decode: @escaping @Sendable () throws -> Decoded) {
-        self.bytes = bytes
-        self.scratch = scratch
+    init(cost: Cost, decode: @escaping @Sendable () throws -> Decoded) {
+        self.cost = cost
         DispatchQueue.global(qos: .userInitiated).async(group: ready) {
             self.result = Result { try decode() }
         }
@@ -47,7 +52,7 @@ final class Decoding {
         pending.removeAll()
     }
 
-    private func estimate(_ url: URL, jpeg: Bool, first: Bool) throws -> (decode: Int, stack: Int) {
+    private func estimate(_ url: URL, jpeg: Bool) throws -> Cost {
         let size = try device.dimensions(url)
         guard (1...65535).contains(size.width), (1...65535).contains(size.height) else {
             throw Problem.unreadable
@@ -61,26 +66,26 @@ final class Decoding {
         }
         let work = (choices.aligned ? 4 : 0) + (choices.mode == .hdr ? 10 : 0)
         // HEIC can briefly need two RGBA copies beside the RGB frame.
-        return (pixels * (jpeg ? 4 : 11), pixels * (work + (first ? accumulator : 0)))
+        return Cost(decode: pixels * (jpeg ? 4 : 11), work: pixels * work, accumulator: pixels * accumulator)
     }
 
     func next(_ photos: [Photo], at index: Int, first: Bool) throws -> Decoded {
         let available = device.available - (96 << 20)
-        var reserved = pending.reduce(0) { $0 + $1.bytes }
-        var scratch = pending.map(\.scratch).max() ?? 0
+        var reserved = pending.reduce(0) { $0 + $1.cost.decode }
+        var scratch = pending.reduce(0) { max($0, $1.cost.scratch(first: first)) }
         while pending.count < limit && index + pending.count < photos.count {
             if !pending.isEmpty && (control.conserveMemory || control.stopping) { break }
             let photo = photos[index + pending.count]
             let url = directory.appendingPathComponent(photo.id)
             do {
-                let cost = try estimate(url, jpeg: photo.jpeg, first: first)
-                scratch = max(scratch, cost.stack)
+                let cost = try estimate(url, jpeg: photo.jpeg)
+                scratch = max(scratch, cost.scratch(first: first))
                 guard cost.decode + scratch < available - reserved else {
                     if pending.isEmpty { throw Problem.memory }
                     break
                 }
                 reserved += cost.decode
-                pending.append(Read(bytes: cost.decode, scratch: cost.stack) { [device, control] in
+                pending.append(Read(cost: cost) { [device, control] in
                     guard !control.stopping else { throw Problem.stopped }
                     if photo.jpeg { return try Decoded(jpeg: Data(contentsOf: url, options: .mappedIfSafe)) }
                     return try Decoded(pixels: device.pixels(url))
@@ -95,7 +100,9 @@ final class Decoding {
         let photo = try head.take()
         // Available memory may have changed while ImageIO was running. Give up
         // read-ahead first. Only the consumed index advances the job's cursor.
-        let needed = head.scratch + (96 << 20)
+        // A prefetched photo can become the first if earlier reads failed.
+        // Once the stack exists its accumulator is already charged to the process.
+        let needed = head.cost.scratch(first: first) + (96 << 20)
         if control.conserveMemory || device.available <= needed {
             drain()
             guard device.available > needed else { throw Problem.memory }
