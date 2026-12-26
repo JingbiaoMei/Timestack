@@ -70,6 +70,7 @@ pub struct RawHdr {
     rows: usize,
     fusion: Option<Fusion>,
     rendered: usize,
+    light: Vec<u16>,
 }
 
 impl Drop for RawHdr {
@@ -84,7 +85,7 @@ impl RawHdr {
             file: FrameFile::create(dir)?, line_up, reference: None, near: None,
             samples: Vec::new(), stops: None, first: None, exif: Vec::new(), style: None,
             frames: Vec::new(), fitted: Vec::new(), preview: None,
-            linear: Rgb::new(0, 0), rows: 0, fusion: None, rendered: 0,
+            linear: Rgb::new(0, 0), rows: 0, fusion: None, rendered: 0, light: Vec::new(),
         })
     }
 
@@ -224,6 +225,7 @@ impl RawHdr {
             self.fusion.get_or_insert_with(|| Fusion::new(w, h)).add(&image, None, None);
             self.rendered += 1;
             if self.rendered == count {
+                self.light = finish::light(&self.linear, &self.frames, first.white_balance);
                 self.linear = Rgb::new(0, 0);
             }
         }
@@ -243,11 +245,11 @@ impl RawHdr {
     }
 
     pub fn result_u8(&self) -> Result<Rgb<u8>, String> {
-        Ok(finish::picture(self.finished()?, self.style.is_some(), |v| (v + 0.5) as u8))
+        Ok(finish::picture(self.finished()?, self.style.is_some(), &self.light, |v| (v + 0.5) as u8))
     }
 
     pub fn result_u16(&self) -> Result<Rgb<u16>, String> {
-        Ok(finish::picture(self.finished()?, self.style.is_some(), |v| (v * 257.0 + 0.5) as u16))
+        Ok(finish::picture(self.finished()?, self.style.is_some(), &self.light, |v| (v * 257.0 + 0.5) as u16))
     }
 
     fn finished(&self) -> Result<&Fusion, String> {

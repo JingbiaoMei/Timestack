@@ -261,7 +261,7 @@ fn opposite_colour_fringes_leave_a_neutral_branch() {
     }
     let mut fusion = Fusion::new(96, 48);
     fusion.add(&image, None, None);
-    let result = finish::picture(&fusion, true, |v| (v + 0.5) as u8);
+    let result = finish::picture(&fusion, true, &vec![0; 96 * 48], |v| (v + 0.5) as u8);
     let at = |x: usize| &result.row(24)[x * 3..x * 3 + 3];
     for x in 29..37 {
         assert!(at(x)[0].abs_diff(at(x)[1]) < 5);
@@ -335,4 +335,38 @@ fn no_isolated_samples_on_bayer_twigs() {
         }
     }
     assert_eq!(dots, 0);
+}
+
+#[test]
+fn burnt_sun_has_a_white_centre_and_retains_steps() {
+    // All the re-exposures are white in the core. Even the shortest still
+    // separates the steps just outside it.
+    let mut hdr = RawHdr::new(&std::env::temp_dir(), false).unwrap();
+    let (w, h) = (800usize, 64);
+    for gain in [1.0f32, 0.25, 0.5, 2.0, 4.0] {
+        let data = (0..w * h).flat_map(|i| {
+            let light = match (i % w).abs_diff(w / 2) / 80 {
+                0 => 2.5,
+                1 => 0.94,
+                2 => 0.88,
+                3 => 0.82,
+                _ => 0.10,
+            };
+            WB.map(|v| (4.0 * gain * light * WHITE / v).round() as u16)
+        }).collect();
+        hdr.add_frame(Developed {
+            image: Rgb { width: w, height: h, data }, white_balance: WB,
+            xyz_to_camera: None, orientation: 1, make: "Camera".into(), model: "Sun".into(),
+        }, Some(gain.log2() as f64)).unwrap();
+    }
+    hdr.style = Some(Style::default());
+    loop {
+        let (done, total) = hdr.finish_step(false).unwrap();
+        if done == total { break; }
+    }
+    let picture = hdr.result_u8().unwrap();
+    let centre = picture.row(32);
+    let steps = [400, 520, 600, 680].map(|x| centre[3 * x + 1]);
+    assert!(steps[0] >= 253 && steps.windows(2).all(|pair| pair[0] > pair[1]), "{steps:?}");
+    assert!(centre[3 * 400..3 * 720].iter().all(|&v| v <= steps[0]));
 }

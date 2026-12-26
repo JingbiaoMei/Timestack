@@ -4,8 +4,26 @@
 
 use super::*;
 
+/// Keep the neutral part of the linear highlights through the pyramid. A
+/// saturated colour alone must not make a white spot. At an aligned edge the
+/// shortest exposure covering this pixel may differ from the bracket's.
+pub(super) fn light(scene: &Rgb<f32>, frames: &[Frame], wb: [f32; 3]) -> Vec<u16> {
+    let mut order: Vec<_> = frames.iter().collect();
+    order.sort_by(|a, b| a.exposure.total_cmp(&b.exposure));
+    let scale = 1.0 / (0.975 * wb[0].min(wb[1]).min(wb[2]));
+    let mut out = vec![0; scene.width * scene.height];
+    out.par_chunks_mut(scene.width).enumerate().for_each(|(y, row)| {
+        for (x, (level, p)) in row.iter_mut().zip(scene.row(y).chunks_exact(3)).enumerate() {
+            let gain = order.iter().find(|f| f.inside[y].contains(&x)).unwrap().exposure;
+            let neutral = (p[0] * wb[0]).min(p[1] * wb[1]).min(p[2] * wb[2]);
+            *level = (neutral * gain * scale + 0.5) as u16;
+        }
+    });
+    out
+}
+
 pub(super) fn picture<T: Copy + Default + Send>(
-    fusion: &Fusion, fitted: bool, encode: impl Fn(f32) -> T + Sync,
+    fusion: &Fusion, fitted: bool, light: &[u16], encode: impl Fn(f32) -> T + Sync,
 ) -> Rgb<T> {
     let source = fusion.picture(0, |v| (v * 128.0 + 0.5) as u16);
     let (w, h) = (source.width, source.height);
@@ -63,9 +81,17 @@ pub(super) fn picture<T: Copy + Default + Send>(
                     let saturation = 0.035 + 0.105 * ((peak - 110.0) / 90.0).clamp(0.0, 1.0);
                     for v in &mut value { *v += saturation * (*v - peak) - lift; }
                 }
+                // In a large white patch the fusion pyramid can put the middle
+                // below its rim. Return to measured light at the top of the
+                // range. Its last stop occupies sixteen display levels.
+                let q = light[(start + dy) * w + x] as f32 / WHITE;
+                let t = ((q - 0.30) / 0.50).clamp(0.0, 1.0);
+                let use_light = t * t * (3.0 - 2.0 * t);
+                let white = 255.0 - 32.0 * (1.0 - q);
                 for c in 0..3 {
                     let high = if fitted { (value[c] - 222.0).max(0.0) } else { 0.0 };
-                    pixel[c] = encode(value[c] - high * high / (high + 90.0));
+                    let fused = value[c] - high * high / (high + 90.0);
+                    pixel[c] = encode(fused + use_light * (white - fused));
                 }
             }
         }
