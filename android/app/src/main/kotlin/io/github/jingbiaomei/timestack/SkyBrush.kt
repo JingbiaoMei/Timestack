@@ -6,6 +6,9 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculateCentroid
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -36,11 +39,12 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -127,39 +131,62 @@ private fun SkyBrush(entry: HistoryEntry, close: () -> Unit, saved: (HistoryEntr
             Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                 val overlay = image
                 if (overlay != null) {
-                    Box(Modifier.aspectRatio(overlay.width.toFloat() / overlay.height)) {
-                        Image(overlay, null, Modifier.fillMaxSize())
-                        Canvas(Modifier.fillMaxSize().pointerInput(sky, busy) {
+                    var zoom by remember { mutableStateOf(1f) }
+                    var pan by remember { mutableStateOf(Offset.Zero) }
+                    Box(Modifier.aspectRatio(overlay.width.toFloat() / overlay.height).clipToBounds()
+                        .pointerInput(sky, busy) {
                             if (busy) return@pointerInput
                             awaitEachGesture {
                                 val first = awaitFirstDown()
                                 first.consume()
                                 val stroke = Stroke(sky, slider.value)
                                 strokes.add(stroke)
-                                fun add(p: Offset) {
+                                val centre = Offset(size.width / 2f, size.height / 2f)
+                                fun add(touch: Offset) {
+                                    val p = centre + (touch - centre - pan) / zoom
                                     stroke.points.add(Offset((p.x / size.width).coerceIn(0f, 1f), (p.y / size.height).coerceIn(0f, 1f)))
                                 }
                                 add(first.position)
+                                var moving = false
                                 while (true) {
-                                    val change = awaitPointerEvent().changes.firstOrNull { it.id == first.id } ?: break
-                                    if (!change.pressed) break
-                                    add(change.position)
-                                    change.consume()
+                                    val event = awaitPointerEvent()
+                                    if (event.changes.count { it.pressed } > 1) {
+                                        // Two fingers move the view. Discard the mark that the
+                                        // first finger started and wait for both to lift.
+                                        if (!moving) strokes.remove(stroke)
+                                        moving = true
+                                        val scale = (zoom * event.calculateZoom()).coerceIn(1f, 10f)
+                                        val focus = event.calculateCentroid() - centre
+                                        val shift = focus - (focus - pan) * (scale / zoom) + event.calculatePan()
+                                        val bound = centre * (scale - 1f)
+                                        pan = Offset(shift.x.coerceIn(-bound.x, bound.x), shift.y.coerceIn(-bound.y, bound.y))
+                                        zoom = scale
+                                    } else if (!moving) {
+                                        val change = event.changes.firstOrNull { it.id == first.id } ?: break
+                                        add(change.position)
+                                    }
+                                    event.changes.forEach { it.consume() }
+                                    if (event.changes.none { it.pressed }) break
                                 }
                             }
+                        }.graphicsLayer {
+                            scaleX = zoom
+                            scaleY = zoom
+                            translationX = pan.x
+                            translationY = pan.y
                         }) {
-                            clipRect {
-                                for (stroke in strokes) {
-                                    val tint = if (stroke.sky) Color(0xB3249FFF) else Color(0xB3F09F36)
-                                    val r = stroke.radius * size.maxDimension
-                                    var last: Offset? = null
-                                    for (p in stroke.points) {
-                                        val at = Offset(p.x * size.width, p.y * size.height)
-                                        val from = last
-                                        if (from == null) drawCircle(tint, r, at)
-                                        else drawLine(tint, from, at, 2 * r, StrokeCap.Round)
-                                        last = at
-                                    }
+                        Image(overlay, null, Modifier.fillMaxSize())
+                        Canvas(Modifier.fillMaxSize()) {
+                            for (stroke in strokes) {
+                                val tint = if (stroke.sky) Color(0xB3249FFF) else Color(0xB3F09F36)
+                                val r = stroke.radius * size.maxDimension
+                                var last: Offset? = null
+                                for (p in stroke.points) {
+                                    val at = Offset(p.x * size.width, p.y * size.height)
+                                    val from = last
+                                    if (from == null) drawCircle(tint, r, at)
+                                    else drawLine(tint, from, at, 2 * r, StrokeCap.Round)
+                                    last = at
                                 }
                             }
                         }
