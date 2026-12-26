@@ -104,6 +104,7 @@ val stackKinds = listOf(
     StackKind("comet", R.string.kind_comet, R.string.kind_comet_text),
     StackKind("mean", R.string.kind_average, R.string.kind_average_text),
     StackKind("median", R.string.kind_median, R.string.kind_median_text),
+    StackKind(NIGHT, R.string.kind_nightscape, R.string.kind_nightscape_text),
     StackKind("hdr", R.string.kind_hdr, R.string.kind_hdr_text),
     StackKind("darken", R.string.kind_darkest, R.string.kind_darkest_text),
 )
@@ -151,11 +152,12 @@ class NewStackViewModel(app: Application, val make: Make) : AndroidViewModel(app
     private var grants: List<Uri> = emptyList()
 
     val timeLapse get() = make == Make.TimeLapse
-    val kinds = when (make) {
-        Make.Stack -> stackKinds
+    var raw by mutableStateOf(false)
+    val kinds get() = when (make) {
+        Make.Stack -> if (raw) stackKinds.filter { it.mode == NIGHT } else stackKinds
         Make.TimeLapse -> timeLapseStyles
         // A few exposures of one view make no time lapse.
-        Make.Both -> stackKinds.filter { it.mode != "hdr" }
+        Make.Both -> stackKinds.filter { it.mode != "hdr" && it.mode != NIGHT }
     }
     val stepTitles = if (timeLapse) {
         listOf(R.string.step_photos, R.string.step_style, R.string.step_video)
@@ -178,7 +180,7 @@ class NewStackViewModel(app: Application, val make: Make) : AndroidViewModel(app
     val videoIsPlain get() = plainVideo || buildingUp(mode) == null
     val holdSeconds get() = StackJob.holdSeconds(mode, plain = make == Make.Both && videoIsPlain)
     /** More photos are chosen than the kind of stack can take. */
-    val tooMany get() = mode == "median" && kept.size > StackJob.MAX_MEDIAN_PHOTOS
+    val tooMany get() = (mode == "median" || mode == NIGHT) && kept.size > StackJob.MAX_MEDIAN_PHOTOS
 
     val kept: List<StackInput> get() = inputs.filter { it.uri !in leftOut }
     val keptMb: Double get() = kept.sumOf { sizes[it.uri] ?: 0L } / 1e6
@@ -187,7 +189,7 @@ class NewStackViewModel(app: Application, val make: Make) : AndroidViewModel(app
         quietly { resolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
     }
 
-    /** Every JPEG in the folder, in name order. */
+    /** Every photo of the chosen type in the folder, in name order. */
     fun chooseFolder(tree: Uri?) {
         tree ?: return
         keep(tree)
@@ -209,7 +211,8 @@ class NewStackViewModel(app: Application, val make: Make) : AndroidViewModel(app
                         val name = c.getString(1) ?: continue
                         val mime = c.getString(2) ?: ""
                         if (mime == DocumentsContract.Document.MIME_TYPE_DIR) continue
-                        if (mime == "image/jpeg" || name.lowercase().let { it.endsWith(".jpg") || it.endsWith(".jpeg") }) {
+                        val jpeg = mime == "image/jpeg" || name.lowercase().let { it.endsWith(".jpg") || it.endsWith(".jpeg") }
+                        if (if (raw) rawPhoto(name) else jpeg) {
                             val uri = DocumentsContract.buildDocumentUriUsingTree(tree, c.getString(0))
                             found += StackInput(uri, name)
                             bytes[uri] = c.getLong(3)
@@ -221,13 +224,13 @@ class NewStackViewModel(app: Application, val make: Make) : AndroidViewModel(app
             }
             withContext(Dispatchers.Main) {
                 setInputs(found, bytes, listOf(tree))
-                otherFiles = others
+                otherFiles = if (raw && found.isNotEmpty()) 0 else others
                 listing = false
             }
         }
     }
 
-    /** The chosen JPEGs, in name order. */
+    /** The chosen photos, in name order. */
     fun chooseFiles(uris: List<Uri>) {
         if (uris.isEmpty()) return
         uris.forEach(::keep)
@@ -247,8 +250,9 @@ class NewStackViewModel(app: Application, val make: Make) : AndroidViewModel(app
                 StackInput(uri, name)
             }
             withContext(Dispatchers.Main) {
-                setInputs(found, bytes, uris)
-                otherFiles = 0
+                val chosen = if (raw) found.filter { rawPhoto(it.name) } else found
+                setInputs(chosen, bytes, uris)
+                otherFiles = if (chosen.isEmpty()) found.size else 0
                 listing = false
             }
         }
@@ -257,6 +261,7 @@ class NewStackViewModel(app: Application, val make: Make) : AndroidViewModel(app
     private fun setInputs(found: List<StackInput>, bytes: Map<Uri, Long>, newGrants: List<Uri>) {
         release(grants - newGrants.toSet())
         grants = newGrants
+        if (raw) mode = NIGHT
         inputs = found.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.name })
         sizes = bytes
         leftOut = emptySet()
@@ -410,7 +415,7 @@ fun NewStackScreen(nav: Navigator, make: Make) {
             label = "step",
         ) { step ->
             when (step) {
-                0 -> PhotosStep(vm, onFolder = { folderPicker.launch(null) }, onFiles = { filePicker.launch(arrayOf("image/jpeg")) })
+                0 -> PhotosStep(vm, onFolder = { folderPicker.launch(null) }, onFiles = { filePicker.launch(arrayOf(if (vm.raw) "*/*" else "image/jpeg")) })
                 1 -> KindStep(vm)
                 else -> if (make == Make.TimeLapse) VideoStep(vm) else SaveStep(vm)
             }
@@ -479,29 +484,37 @@ private fun PhotosStep(vm: NewStackViewModel, onFolder: () -> Unit, onFiles: () 
             Spacer(Modifier.height(16.dp))
             Text(stringResource(R.string.reading_folder))
         }
-        vm.inputs.isEmpty() -> ChooseSource(vm.otherFiles, onFolder, onFiles)
+        vm.inputs.isEmpty() -> ChooseSource(vm, onFolder, onFiles)
         else -> PhotoGrid(vm)
     }
 }
 
 @Composable
-private fun ChooseSource(otherFiles: Int, onFolder: () -> Unit, onFiles: () -> Unit) {
+private fun ChooseSource(vm: NewStackViewModel, onFolder: () -> Unit, onFiles: () -> Unit) {
     LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
             Text(stringResource(R.string.choose_photos), style = MaterialTheme.typography.headlineSmall)
             Spacer(Modifier.height(4.dp))
             Text(
-                stringResource(R.string.choose_photos_text),
+                stringResource(if (vm.raw) R.string.kind_nightscape_text else R.string.choose_photos_text),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        item {
-            BigChoice(AppIcons.Folder, stringResource(R.string.a_folder), stringResource(R.string.a_folder_text), onFolder)
+        if (vm.make == Make.Stack) item {
+            Row(Modifier.fillMaxWidth().toggleable(vm.raw, role = Role.Switch) { vm.raw = it },
+                verticalAlignment = Alignment.CenterVertically) {
+                Text(stringResource(R.string.night_raw), Modifier.weight(1f))
+                Switch(vm.raw, onCheckedChange = null)
+            }
         }
-        item { BigChoice(AppIcons.Photos, stringResource(R.string.some_photos), stringResource(R.string.some_photos_text), onFiles) }
-        if (otherFiles > 0) {
-            item { Text(stringResource(R.string.folder_no_jpegs), color = MaterialTheme.colorScheme.tertiary) }
+        item {
+            BigChoice(AppIcons.Folder, stringResource(R.string.a_folder),
+                if (vm.raw) "ARW, DNG, NEF, CR2…" else stringResource(R.string.a_folder_text), onFolder)
+        }
+        item { BigChoice(AppIcons.Photos, stringResource(R.string.some_photos), if (vm.raw) "ARW, DNG, NEF, CR2…" else stringResource(R.string.some_photos_text), onFiles) }
+        if (vm.otherFiles > 0) {
+            item { Text(stringResource(if (vm.raw) R.string.night_raw_none else R.string.folder_no_jpegs), color = MaterialTheme.colorScheme.tertiary) }
         }
     }
 }
