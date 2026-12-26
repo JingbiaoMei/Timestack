@@ -4,6 +4,9 @@
 
 mod merge;
 mod save;
+mod style;
+
+use style::Style;
 
 use std::path::Path;
 use rayon::prelude::*;
@@ -58,6 +61,7 @@ pub struct RawHdr {
     stops: Option<f64>,
     first: Option<Camera>,
     exif: Vec<u8>,
+    style: Style,
     frames: Vec<Frame>,
     fitted: Vec<Fitted>,
     preview: Option<Rgb<u8>>,
@@ -77,7 +81,7 @@ impl RawHdr {
     pub fn new(dir: &Path, line_up: bool) -> Result<Self, String> {
         Ok(Self {
             file: FrameFile::create(dir)?, line_up, reference: None, near: None,
-            samples: Vec::new(), stops: None, first: None, exif: Vec::new(),
+            samples: Vec::new(), stops: None, first: None, exif: Vec::new(), style: Style::default(),
             frames: Vec::new(), fitted: Vec::new(), preview: None,
             linear: Rgb::new(0, 0), rows: 0, fusion: None, rendered: 0,
         })
@@ -107,6 +111,9 @@ impl RawHdr {
     pub fn add(&mut self, bytes: &[u8]) -> Result<(), String> {
         let (photo, exposure) = decode(bytes)?;
         let first = self.frames.is_empty();
+        if first {
+            self.style = Style::camera(&photo, bytes).unwrap_or_default();
+        }
         self.add_frame(photo, exposure)?;
         if first {
             self.exif = metadata::stack_exif(bytes, "", "");
@@ -212,7 +219,7 @@ impl RawHdr {
         } else if !linear_only && self.rendered < count {
             let first = self.first.as_ref().unwrap();
             let look = Look::camera(first.white_balance, first.xyz_to_camera.as_ref(), self.frames[self.rendered].exposure);
-            let image = render(&self.linear, &look);
+            let image = self.style.render(&self.linear, &look);
             self.fusion.get_or_insert_with(|| Fusion::new(w, h)).add(&image, None, None);
             self.rendered += 1;
             if self.rendered == count {
@@ -284,23 +291,7 @@ fn small<T: Copy + Into<f32> + Sync>(image: &Rgb<T>, look: &Look, side: usize) -
 }
 
 fn render(image: &Rgb<f32>, look: &Look) -> Rgb<u8> {
-    let curve: Vec<u8> = (0..=65535).map(|i| (srgb_curve(i as f32 / WHITE) * 255.0 + 0.5) as u8).collect();
-    let mut m = look.matrix;
-    for row in &mut m {
-        for c in 0..3 {
-            row[c] *= look.white_balance[c] * look.gain;
-        }
-    }
-    let mut out = Rgb::new(image.width, image.height);
-    out.data.par_chunks_mut(3 * 4096).zip(image.data.par_chunks(3 * 4096)).for_each(|(o, i)| {
-        for (dst, src) in o.chunks_exact_mut(3).zip(i.chunks_exact(3)) {
-            for c in 0..3 {
-                let v = m[c][0] * src[0] + m[c][1] * src[1] + m[c][2] * src[2];
-                dst[c] = curve[(v as u16) as usize];
-            }
-        }
-    });
-    out
+    Style::default().render(image, look)
 }
 
 #[cfg(test)]
