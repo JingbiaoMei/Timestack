@@ -15,7 +15,7 @@ struct Working: View {
                     .accessibilityLabel(word(flow.running?.choices.picture == false ? "video_so_far" : "stack_so_far"))
                     .accessibilityIdentifier("preview")
             } else {
-                ProgressView(word("reading_first_photos"))
+                ProgressView(word("reading_first_photos")).tint(.white).foregroundStyle(.white)
             }
         }
         .safeAreaInset(edge: .bottom) {
@@ -30,10 +30,10 @@ struct Working: View {
                     }
                     if update.skipped > 0 { Text(countWord("skipped", update.skipped)) }
                 }
-                Text(word("stay_open")).font(.footnote).foregroundStyle(.secondary)
+                Text(word("stay_open")).font(.footnote).foregroundStyle(.white.opacity(0.8))
                 Button(word("cancel"), role: .destructive) { stop = true }
                     .buttonStyle(.bordered).accessibilityIdentifier("stop")
-            }.padding()
+            }.foregroundStyle(.white).padding().background(.black)
         }
         .navigationTitle(flow.running?.choices.title ?? "")
         .navigationBarTitleDisplayMode(.inline)
@@ -82,7 +82,6 @@ struct ResultView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(hidden ? .hidden : .visible, for: .navigationBar)
         .toolbarColorScheme(.dark, for: .navigationBar)
-        .environment(\.colorScheme, .dark)
         .toolbar {
             if !hidden {
                 ToolbarItem(placement: .topBarTrailing) {
@@ -107,17 +106,18 @@ struct ResultView: View {
         .safeAreaInset(edge: .bottom) {
             if !hidden {
                 VStack(spacing: 12) {
-                    Text(entry.choices.summary(entry.frames)).font(.subheadline)
+                    Text(entry.choices.summary(entry.frames)).font(.subheadline).foregroundStyle(.white)
                     if entry.videoError != nil || entry.videoSize != entry.requestedSize || !entry.skipped.isEmpty || !entry.blurred.isEmpty {
                         Button { details = true } label: {
                             Label(entry.skipped.isEmpty ? word("about") : countWord("photos_skipped", entry.skipped.count),
                                   systemImage: "exclamationmark.triangle")
-                        }.tint(.orange)
+                        }.foregroundStyle(.orange)
                     }
                     actions
-                }.padding().disabled(saving)
+                }.padding().background(.black).disabled(saving)
             }
         }
+        .environment(\.colorScheme, .dark)
         .sheet(isPresented: $exporting) { ExportPicker(files: urls) }
         .sheet(isPresented: $details) { Details(entry: entry) }
         .sheet(isPresented: $playing) {
@@ -128,7 +128,7 @@ struct ResultView: View {
     private var actions: some View {
         HStack(spacing: 30) {
             if entry.picture != nil, entry.movie != nil {
-                Button { playing = true } label: { Label(word("play"), systemImage: "play.fill") }
+                Button { playing = true } label: { Label(word("play"), systemImage: "play.fill").foregroundStyle(.white) }
                     .accessibilityIdentifier("play")
             }
             Menu {
@@ -141,17 +141,17 @@ struct ResultView: View {
                     }
                 }
                 Button(word("save_files")) { exporting = true }
-            } label: { Label(word("step_save"), systemImage: "square.and.arrow.down") }
+            } label: { Label(word("step_save"), systemImage: "square.and.arrow.down").foregroundStyle(.white) }
             .accessibilityIdentifier("export")
             if let first = urls.first, urls.count == 1 {
-                ShareLink(item: first) { Label(word("share"), systemImage: "square.and.arrow.up") }
+                ShareLink(item: first) { Label(word("share"), systemImage: "square.and.arrow.up").foregroundStyle(.white) }
             } else {
                 Menu {
                     ForEach(urls, id: \.self) { url in ShareLink(item: url) { Text(url.lastPathComponent) } }
-                } label: { Label(word("share"), systemImage: "square.and.arrow.up") }
+                } label: { Label(word("share"), systemImage: "square.and.arrow.up").foregroundStyle(.white) }
             }
         }
-        .buttonStyle(.bordered).labelStyle(.iconOnly).controlSize(.large).tint(.white)
+        .buttonStyle(.bordered).labelStyle(.iconOnly).controlSize(.large)
     }
 }
 

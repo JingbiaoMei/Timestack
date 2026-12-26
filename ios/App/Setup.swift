@@ -38,12 +38,27 @@ struct Setup: View {
     }
 
     var body: some View {
-        Group {
-            switch step {
-            case 0: photos
-            case 1: modes
-            default: save
+        // Keep the entire scroll viewport above the controls, even when Next wraps.
+        VStack(spacing: 0) {
+            Group {
+                switch step {
+                case 0: photos
+                case 1: modes
+                default: save
+                }
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .clipped()
+            VStack(spacing: 10) {
+                ProgressView(value: Double(step + 1), total: 3)
+                    .accessibilityIdentifier("steps")
+                    .accessibilityLabel(word(["step_photos", choices.picture ? "step_stack" : "step_style",
+                                              choices.picture ? "step_save" : "step_video"][step]))
+                Button { advance() } label: { Text(next).frame(maxWidth: .infinity) }
+                    .buttonStyle(.borderedProminent).controlSize(.large)
+                    .disabled(importing || count < 2 || tooMany).accessibilityIdentifier("advance")
+            }
+            .padding().background(.bar)
         }
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
@@ -54,17 +69,6 @@ struct Setup: View {
                     Button { step -= 1 } label: { Label(word("back"), systemImage: "chevron.left") }
                 }
             }
-        }
-        .safeAreaInset(edge: .bottom) {
-            VStack(spacing: 10) {
-                ProgressView(value: Double(step + 1), total: 3)
-                    .accessibilityLabel(word(["step_photos", choices.picture ? "step_stack" : "step_style",
-                                              choices.picture ? "step_save" : "step_video"][step]))
-                Button { advance() } label: { Text(next).frame(maxWidth: .infinity) }
-                    .buttonStyle(.borderedProminent).controlSize(.large)
-                    .disabled(importing || count < 2 || tooMany).accessibilityIdentifier("advance")
-            }
-            .padding().background(.bar)
         }
         .sheet(isPresented: $picking) {
             PhotoPicker { results in
@@ -198,6 +202,7 @@ struct Setup: View {
                         }.contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
+                    .accessibilityElement(children: .combine)
                     .accessibilityAddTraits(selected ? .isSelected : [])
                     .accessibilityIdentifier("mode-" + mode.rawValue)
                     if selected && choices.canLineUp {
@@ -224,7 +229,7 @@ struct Setup: View {
                         Text(word("jpeg")).tag(false)
                         Text(word("tiff")).tag(true).accessibilityIdentifier("tiff")
                     }
-                    .pickerStyle(.inline)
+                    .pickerStyle(.inline).labelsHidden()
                     if choices.tiff && (choices.mode == .mean || choices.mode == .median) {
                         Text(word("best_for_average")).font(.subheadline.bold())
                     }
