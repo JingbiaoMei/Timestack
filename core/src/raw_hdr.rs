@@ -242,3 +242,6 @@ fn render(image: &Rgb<f32>, look: &Look) -> Rgb<u8> {
     });
     out
 }
+
+#[cfg(test)]
+mod tests;

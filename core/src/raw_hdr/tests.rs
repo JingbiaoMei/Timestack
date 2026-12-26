@@ -1,0 +1,129 @@
+use super::*;
+use crate::decode::decode_jpeg;
+use crate::develop::{Area, HotPixels, Mosaic, demosaic};
+use crate::output::encode_jpeg;
+use crate::stack::{Mode, Stacker};
+
+const W: usize = 960;
+const H: usize = 640;
+const WB: [f32; 3] = [2.0, 1.0, 1.6];
+const LIGHT: [f32; 5] = [1.0, 0.125, 0.37, 2.9, 8.0];
+const SHIFT: [(f32, f32); 5] = [(0.0, 0.0), (6.2, -3.4), (-3.7, 4.0), (5.0, 2.0), (-6.5, 1.3)];
+
+/// Camera RGB at the middle exposure. A coloured sky rising through each sensor limit,
+/// a much brighter sun, a dark textured foreground and one moving red subject.
+fn scene(x: f32, y: f32, frame: usize) -> [f32; 3] {
+    if y < 200.0 {
+        let r2 = (x - 301.0).powi(2) + (y - 128.0).powi(2);
+        let sun = 6.2 * (-r2 / 1300.0).exp();
+        let sky = 0.18 + 1.45 * (x / W as f32).powi(2);
+        return [(sky * 0.82 + sun) / WB[0], sky + sun, (sky * 1.24 + sun) / WB[2]];
+    }
+    let subject = 120.0 + 130.0 * frame as f32;
+    if (subject..subject + 50.0).contains(&x) && (355.0..423.0).contains(&y) {
+        return [0.35, 0.07, 0.02];
+    }
+    let tile = ((x / 39.0).floor() * 7.3 + (y / 24.0).floor() * 2.3).sin();
+    let v = (0.008 + 0.09 * (x / W as f32).powi(2)) * (1.0 + 0.45 * tile + 0.15 * (x * 0.19 + y * 0.07).cos());
+    [v * 0.48, v, v * 0.54]
+}
+
+fn capture(i: usize) -> Developed {
+    let (dx, dy) = SHIFT[i];
+    let pattern = [[0, 1], [1, 2]];
+    let mut seed = i as u32 + 998231;
+    let mut uniform = || {
+        seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
+        (seed >> 8) as f32 / 16777216.0
+    };
+    let data: Vec<u16> = (0..W * H).map(|p| {
+        let (x, y) = (p % W, p / W);
+        let c = pattern[y % 2][x % 2];
+        let signal = scene(x as f32 - dx, y as f32 - dy, i)[c] * LIGHT[i] * 15000.0;
+        let noise = ((0..12).map(|_| uniform()).sum::<f32>() - 6.0) * (signal * 0.5 + 16.0).sqrt();
+        (512.0 + signal + noise).round().min(15512.0) as u16
+    }).collect();
+    let active = Area { x: 0, y: 0, width: W, height: H };
+    let mosaic = Mosaic { data: &data, width: W, height: H, pattern, black: [[512.0; 2]; 2], white: [[15512.0; 2]; 2], active };
+    Developed {
+        image: demosaic(&mosaic, active, WB, &HotPixels::default()), white_balance: WB,
+        xyz_to_camera: None, orientation: 1, make: "Camera".into(), model: "Test".into(),
+    }
+}
+
+fn display(image: &Rgb<f32>, gain: f32) -> Rgb<u8> {
+    render(image, &Look::camera(WB, None, gain))
+}
+
+#[test]
+fn handheld_bayer_bracket() {
+    let exact = Rgb {
+        width: W, height: H,
+        data: (0..W * H).flat_map(|i| scene((i % W) as f32, (i / W) as f32, 0).map(|v| v * WHITE)).collect(),
+    };
+    let mut oracle = Fusion::new(W, H);
+    let mut jpeg = Stacker::new(Mode::Hdr);
+    jpeg.set_line_up(true);
+    let mut hdr = RawHdr::new(&std::env::temp_dir(), true).unwrap();
+    let mut single = Vec::new();
+    for (i, &gain) in LIGHT.iter().enumerate() {
+        let raw = capture(i);
+        oracle.add(&display(&exact, gain), None, None);
+        let pixels = Rgb { width: W, height: H, data: raw.image.data.iter().map(|&v| v as f32).collect() };
+        let encoded = encode_jpeg(&display(&pixels, 1.0), 95, None, None).unwrap();
+        jpeg.add(&decode_jpeg(&encoded).unwrap()).unwrap();
+        single.push(pixels);
+        // Shutter times rounded in EXIF. The photo should correct them.
+        hdr.add_frame(raw, Some((gain.log2() * 2.0).round() as f64 / 2.0)).unwrap();
+        assert!((hdr.frames[i].exposure / gain - 1.0).abs() < 0.035, "frame {i}: {}", hdr.frames[i].exposure);
+    }
+    let finish = |h: &mut RawHdr, linear| loop {
+        let (done, all) = h.finish_step(linear).unwrap();
+        if done == all { break; }
+    };
+    finish(&mut hdr, true);
+    // Compare log light in the common field. Give each single the known movement and
+    // exposure, even where the merge had to recover them from noisy photos.
+    let error = |image: &Rgb<f32>, gain: f32, (dx, dy): (f32, f32)| {
+        let mut sum = 0.0f64;
+        for y in 10..H - 10 {
+            for x in 10..W - 10 {
+                for c in 0..3 {
+                    let v = image.row((y as f32 + dy).round() as usize)[(x as f32 + dx).round() as usize * 3 + c] / gain;
+                    let want = exact.row(y)[3 * x + c];
+                    sum += ((v + 32.0) / (want + 32.0)).log2().abs() as f64;
+                }
+            }
+        }
+        sum / ((W - 20) * (H - 20) * 3) as f64
+    };
+    let merged = error(&hdr.linear, 1.0, SHIFT[0]);
+    let singles: Vec<_> = (0..5).map(|i| error(&single[i], LIGHT[i], SHIFT[i])).collect();
+    eprintln!("Mean absolute error in stops: {merged:.4}, singles {singles:.4?}");
+    assert!(singles.iter().all(|&e| merged < e));
+    // No second subject. Check every position, including the reference, away from the border.
+    for i in 0..5 {
+        for y in 361..416 {
+            for x in 126 + 130 * i..164 + 130 * i {
+                let red = hdr.linear.row(y)[3 * x] / WHITE;
+                assert_eq!(red > 0.2, i == 0, "red {red} at {x},{y}");
+            }
+        }
+    }
+    // Colour through the clipping transitions, including the sun. Compare averaged
+    // RGB ratios over small patches with the known sky.
+    for x in (20..W - 20).step_by(5) {
+        let patch = |img: &Rgb<f32>, c| (122..135).map(|y| img.row(y)[3 * x + c]).sum::<f32>();
+        for c in [0, 2] {
+            let ratio = |img| patch(img, c) / patch(img, 1);
+            let d = ratio(&hdr.linear) / ratio(&exact) - 1.0;
+            assert!(d.abs() < 0.05, "colour {c} at {x}: {d}");
+        }
+    }
+    finish(&mut hdr, false);
+    let target = oracle.result_u8();
+    let distance = |p: Rgb<u8>| p.data.iter().zip(&target.data).map(|(a, b)| a.abs_diff(*b) as f64).sum::<f64>() / target.data.len() as f64;
+    let (raw, jpeg) = (distance(hdr.result_u8().unwrap()), distance(jpeg.result_u8().unwrap()));
+    eprintln!("Mean display error: raw {raw:.3}, JPEG {jpeg:.3}");
+    assert!(raw < jpeg);
+}
