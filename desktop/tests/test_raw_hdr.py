@@ -4,6 +4,7 @@ import struct
 import numpy as np
 import pytest
 from PIL import Image
+from PIL.TiffImagePlugin import ImageFileDirectory_v2
 
 from timelapse_studio import stacking as S
 from timelapse_studio.__main__ import main
@@ -45,6 +46,20 @@ def test_raw_hdr_formats(tmp_path):
         r = S.stack(photos, "hdr", out, preview=tmp_path / "preview.jpg")
         assert r.frames == 3 and not r.skipped and r.orientation == 6
         if ext == ".dng":
+            # The shortest exposure sets the stored scale. One stop of baseline
+            # exposure brings it back to the middle photo when an editor opens it.
+            with out.open("rb") as f:
+                tags = ImageFileDirectory_v2(f.read(8))
+                f.seek(tags.next)
+                tags.load(f)
+                assert tags[262] == 34892 and tags[274] == 6
+                assert tags[50730] == pytest.approx(1.0)
+                assert tags[50728] == (0.5, 1.0, 0.5)
+                assert tags[50721] == tuple(np.eye(3).ravel())
+                f.seek(tags[273][0])
+                pixels = np.frombuffer(f.read(tags[279][0]), dtype="<u2").reshape(96, 128, 3)
+                # The longest exposure saturated green here.
+                assert tuple(pixels[20, 100]) == (12000, 24000, 12000)
             # Round-trip the linear result with no JPEG available.
             assert S.stack([out, out], "hdr", tmp_path / "again.jpg").frames == 2
         else:
