@@ -169,3 +169,27 @@ fn resample(data: &[u16], lo: usize, t: &Homography, start: usize, end: usize, m
     });
     (values, have)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_half_pixel_star_keeps_more_of_its_peak() {
+        let (w, h) = (32, 32);
+        let mut samples = vec![0; 3 * w * h];
+        for (p, rgb) in samples.chunks_exact_mut(3).enumerate() {
+            let d2 = (p as f32 % 32.0 - 15.5).powi(2) + ((p / w) as f32 - 15.5).powi(2);
+            rgb.fill((30000.0 * (-d2 / (2.0 * 1.35f32.powi(2))).exp()) as u16);
+        }
+        let t = Homography::similarity(1.0, 0.0, 0.5, 0.5);
+        let mut mask = Plane { width: w, height: h, data: vec![255; w * h] };
+        let p = 15 * w + 15;
+        let linear = warp_rows(&samples, 0, w, h, &t, 0, h).0[3 * p];
+        let cubic = resample(&samples, 0, &t, 0, h, &mask, &footprint(&mask)).0[3 * p];
+        eprintln!("half-pixel star peak 30000, bilinear {linear}, cubic {cubic}");
+        assert!(cubic > linear + 2000 && cubic <= 30000);
+        mask.data[p + 2] = 0;
+        assert!(!resample(&samples, 0, &t, 0, h, &mask, &footprint(&mask)).1[p]);
+    }
+}
