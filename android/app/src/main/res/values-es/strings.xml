@@ -286,8 +286,9 @@
 
     <string name="kind_nightscape">Paisaje nocturno</string>
     <string name="kind_nightscape_text">Estrellas y suelo nítidos. Usa de 10 a 30 fotos RAW o JPEG tomadas con trípode y la misma exposición.</string>
-    <string name="night_raw">Archivos RAW para Paisaje nocturno</string>
-    <string name="night_raw_none">No se encontraron archivos RAW compatibles.</string>
+    <string name="night_raw_files">Para Paisaje nocturno, elige archivos RAW como ARW o DNG, o fotos JPEG.</string>
+    <string name="night_file_types">Elige solo archivos RAW o solo fotos JPEG.</string>
+    <string name="night_check_border">Revisa el límite entre el cielo y el suelo.</string>
     <string name="night_edit">Corregir el cielo</string>
     <string name="night_hint">El azul marca el cielo. Pinta sobre los errores.</string>
     <string name="night_sky">Cielo</string>

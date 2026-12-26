@@ -300,8 +300,9 @@
 
     <string name="kind_nightscape">星野</string>
     <string name="kind_nightscape_text">星点和地景都清晰。用三脚架以相同曝光拍摄 10 到 30 张 RAW 或 JPEG 照片。</string>
-    <string name="night_raw">用 RAW 照片合成星野</string>
-    <string name="night_raw_none">未找到支持的 RAW 文件。</string>
+    <string name="night_raw_files">星野堆栈可选择 ARW、DNG 等 RAW 文件或 JPEG 照片。</string>
+    <string name="night_file_types">请只选 RAW 文件或只选 JPEG 照片。</string>
+    <string name="night_check_border">请检查天空与地景的交界处。</string>
     <string name="night_edit">修正天空</string>
     <string name="night_hint">蓝色表示天空。涂抹需要修正的区域。</string>
     <string name="night_sky">天空</string>

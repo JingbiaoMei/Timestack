@@ -14,7 +14,14 @@ internal const val NIGHT = "nightscape"
 internal fun rawPhoto(name: String) = name.substringAfterLast('.', "").lowercase() in
     setOf("arw", "sr2", "nef", "nrw", "dng", "cr2", "pef", "srw", "3fr", "erf", "iiq")
 
+internal fun nightInputError(inputs: List<StackInput>): Int? {
+    val raw = inputs.count { rawPhoto(it.name) }
+    val jpeg = inputs.count { it.name.endsWith(".jpg", true) || it.name.endsWith(".jpeg", true) }
+    return if (raw + jpeg != inputs.size || (raw > 0 && jpeg > 0)) R.string.night_file_types else null
+}
+
 internal fun nightWarning(code: String): Int = when (code) {
+    "border" -> R.string.night_check_border
     "few" -> R.string.night_few
     "moved" -> R.string.night_moved
     "clouds" -> R.string.night_clouds
@@ -80,7 +87,7 @@ internal suspend fun runNight(
         val picture = publishNight(context, work, name, tiff)
         val entry = HistoryEntry(
             now.toString(), now, NIGHT, 0f, count, emptyList(), (SystemClock.elapsedRealtime() - clock) / 1000.0,
-            picture, null, null, nightWarning = warning,
+            picture, null, null, nightWarning = warning ?: "border".takeIf { result.optBoolean("check_border") },
         )
         History.add(context, entry, BitmapFactory.decodeFile(File(work, "preview.jpg").path))
         // Retain at most one pair of full-size layers. They may also be evicted
@@ -111,7 +118,7 @@ internal fun saveNightCopy(context: Context, entry: HistoryEntry, strokes: Strin
     val stem = entry.picture!!.location.substringAfterLast('/').substringBeforeLast('.')
     val saved = publishNight(context, work, stem, entry.isTiff)
     val now = System.currentTimeMillis()
-    val copy = entry.copy(id = now.toString(), finished = now, picture = saved)
+    val copy = entry.copy(id = now.toString(), finished = now, picture = saved, nightWarning = null)
     History.add(context, copy, BitmapFactory.decodeFile(File(work, "preview.jpg").path))
     File(work, "strokes.json").writeText(strokes)
     work.renameTo(nightFolder(context, copy.id))

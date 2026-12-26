@@ -87,7 +87,8 @@ internal fun NightControls(nav: Navigator, entry: HistoryEntry) {
     var editing by remember(entry.id) { mutableStateOf(false) }
     if (entry.nightWarning != null) {
         Text(stringResource(nightWarning(entry.nightWarning)), color = MaterialTheme.colorScheme.tertiary)
-    } else if (File(folder, "overlay.jpg").isFile && File(folder, "sky").isFile) {
+    }
+    if (File(folder, "overlay.jpg").isFile && File(folder, "sky").isFile) {
         OutlinedButton(onClick = { editing = true }) { Text(stringResource(R.string.night_edit)) }
     }
     if (editing) {

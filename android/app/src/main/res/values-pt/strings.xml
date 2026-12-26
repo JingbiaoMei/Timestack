@@ -334,8 +334,9 @@
 
     <string name="kind_nightscape">Paisagem noturna</string>
     <string name="kind_nightscape_text">Estrelas e solo nítidos. Use de 10 a 30 fotos RAW ou JPEG tiradas com tripé e a mesma exposição.</string>
-    <string name="night_raw">Arquivos RAW para Paisagem noturna</string>
-    <string name="night_raw_none">Nenhum arquivo RAW compatível encontrado.</string>
+    <string name="night_raw_files">Para Paisagem noturna, escolha arquivos RAW como ARW ou DNG, ou fotos JPEG.</string>
+    <string name="night_file_types">Escolha só arquivos RAW ou só fotos JPEG.</string>
+    <string name="night_check_border">Confira o limite entre o céu e o chão.</string>
     <string name="night_edit">Corrigir o céu</string>
     <string name="night_hint">O azul indica o céu. Pinte sobre os erros.</string>
     <string name="night_sky">Céu</string>

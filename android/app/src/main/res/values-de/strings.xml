@@ -321,8 +321,9 @@
 
     <string name="kind_nightscape">Nachtlandschaft</string>
     <string name="kind_nightscape_text">Scharfe Sterne und scharfer Vordergrund. Wähle 10 bis 30 RAW- oder JPEG-Fotos vom Stativ mit gleicher Belichtung.</string>
-    <string name="night_raw">RAW-Fotos für Nachtlandschaft</string>
-    <string name="night_raw_none">Keine unterstützten RAW-Dateien gefunden.</string>
+    <string name="night_raw_files">Für Nachtlandschaft kannst du RAW-Dateien wie ARW oder DNG oder JPEG-Fotos wählen.</string>
+    <string name="night_file_types">Wähle nur RAW-Dateien oder nur JPEG-Fotos.</string>
+    <string name="night_check_border">Prüfe die Grenze zwischen Himmel und Boden.</string>
     <string name="night_edit">Himmel korrigieren</string>
     <string name="night_hint">Blau markiert den Himmel. Übermale die Fehler.</string>
     <string name="night_sky">Himmel</string>

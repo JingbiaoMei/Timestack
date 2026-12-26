@@ -305,8 +305,9 @@
 
     <string name="kind_nightscape">Ночной пейзаж</string>
     <string name="kind_nightscape_text">Резкие звёзды и передний план. Выберите от 10 до 30 кадров RAW или JPEG, снятых со штатива с одинаковой экспозицией.</string>
-    <string name="night_raw">Файлы RAW для ночного пейзажа</string>
-    <string name="night_raw_none">Поддерживаемые файлы RAW не найдены.</string>
+    <string name="night_raw_files">Для ночного пейзажа выберите файлы RAW, например ARW или DNG, либо снимки JPEG.</string>
+    <string name="night_file_types">Выберите только файлы RAW или только снимки JPEG.</string>
+    <string name="night_check_border">Проверьте границу между небом и землёй.</string>
     <string name="night_edit">Исправить небо</string>
     <string name="night_hint">Небо отмечено синим. Закрасьте ошибки.</string>
     <string name="night_sky">Небо</string>

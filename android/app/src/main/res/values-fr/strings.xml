@@ -292,8 +292,9 @@
 
     <string name="kind_nightscape">Paysage nocturne</string>
     <string name="kind_nightscape_text">Étoiles et sol nets. Utilisez 10 à 30 photos RAW ou JPEG prises sur trépied avec la même exposition.</string>
-    <string name="night_raw">Fichiers RAW pour Paysage nocturne</string>
-    <string name="night_raw_none">Aucun fichier RAW compatible trouvé.</string>
+    <string name="night_raw_files">Pour Paysage nocturne, choisissez des fichiers RAW comme ARW ou DNG, ou des photos JPEG.</string>
+    <string name="night_file_types">Choisissez uniquement des fichiers RAW ou uniquement des photos JPEG.</string>
+    <string name="night_check_border">Vérifiez la limite entre le ciel et le sol.</string>
     <string name="night_edit">Corriger le ciel</string>
     <string name="night_hint">Le bleu indique le ciel. Peignez sur les erreurs.</string>
     <string name="night_sky">Ciel</string>
