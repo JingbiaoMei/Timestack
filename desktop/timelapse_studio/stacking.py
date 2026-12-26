@@ -44,6 +44,8 @@ KINDS = {
                     "stars, car lights, planes. For photos from a tripod.", "trails"),
     "comet": Kind("Comet trails", "Trails that fade behind whatever made them, like comets. For photos from a tripod.",
                   "comet"),
+    "nightscape": Kind("Nightscape", "Keep both stars and ground sharp. Choose 10 to 30 raw files or JPEGs from "
+                       "a tripod, all at the same exposure.", "nightscape"),
     "darken": Kind("Darkest", "Keeps the darkest value of each pixel: lights passing through disappear. For photos "
                    "from a tripod.", "darkest"),
 }
@@ -125,7 +127,7 @@ def engine_version() -> str:
     return _talk({"do": "version"})["version"]
 
 
-def find_photos(paths) -> list[Path]:
+def find_photos(paths, *, nightscape=False) -> list[Path]:
     """The JPEGs and raw files among `paths` and directly inside the folders among them, in name order. Of a photo
     saved both ways, the JPEG is taken. Stacks made earlier are left out of a folder."""
     found: dict[Path, None] = {}
@@ -135,6 +137,9 @@ def find_photos(paths) -> list[Path]:
                 continue
             if f.suffix.lower() in JPEG_EXTS | RAW_EXTS and not f.name.startswith(".") and f.is_file():
                 found[f] = None
+    if nightscape and any(f.suffix.lower() in RAW_EXTS for f in found):
+        # A camera set to RAW + JPEG gives one of each for every exposure.
+        return sorted((f for f in found if f.suffix.lower() in RAW_EXTS), key=lambda f: (natural_key(f.name), str(f)))
     jpegs = {(f.parent, f.stem) for f in found if f.suffix.lower() in JPEG_EXTS}
     photos = [f for f in found if f.suffix.lower() in JPEG_EXTS or (f.parent, f.stem) not in jpegs]
     return sorted(photos, key=lambda f: (natural_key(f.name), str(f)))
@@ -174,17 +179,26 @@ class Result:
     skipped: list = field(default_factory=list)     # (name, reason)
     blurred: list = field(default_factory=list)     # names: HDR photos blurred by camera shake
     seconds: float = 0.0
+    warning: str | None = None
+    layers: Path | None = None
+    strokes: list = field(default_factory=list)
 
     def notes(self) -> list[str]:
         """What there is to say about it, in sentences."""
         out = [f"Left out {name}: {reason}." for name, reason in self.skipped]
+        if self.warning:
+            reason = {"few": "Too few photos. Try 10 to 30.",
+                      "stars": "Too few stars are visible. Try a clearer sky.",
+                      "clouds": "The stars did not line up. Clouds may have hidden them.",
+                      "moved": "The camera moved. Use a steady tripod."}
+            out.append(reason[self.warning] + " Only the ground was stacked.")
         if self.blurred:
             out.append(f"Blurred by camera shake, so they count for less: {', '.join(self.blurred)}.")
         return out
 
 
 def stack(photos: list[Path], mode: str, out: Path, *, line_up: bool = True, comet_length: float = 30, quality: int = 95,
-          preview: Path | None = None, on_event=None, cancel=None) -> Result:
+          preview: Path | None = None, on_event=None, cancel=None, layers: Path | None = None) -> Result:
     """Makes one picture from `photos`: a 16-bit TIFF if `out` ends in .tif, else a JPEG. Raises Cancelled, or
     RuntimeError with the reason."""
     if len(photos) < 2:
@@ -195,19 +209,35 @@ def stack(photos: list[Path], mode: str, out: Path, *, line_up: bool = True, com
     out.parent.mkdir(parents=True, exist_ok=True)
     # Removing passers-by keeps every photo while it works, uncompressed: beside the result, where there is
     # room for photos, rather than on a small system disk.
-    needs_room = mode == "median"
+    needs_room = mode in ("median", "nightscape")
     work = tempfile.mkdtemp(prefix=".stacking-", dir=out.parent) if needs_room else None
+    keep = False
     try:
         done = _talk({"do": "stack", "files": [str(p) for p in photos], "mode": mode, "line_up": line_up,
                       "comet_length": comet_length, "out": str(out), "quality": quality, "work": work,
                       "preview": str(preview) if preview else None, "description": KINDS[mode].title,
                       "software": f"Timelapse Studio {VERSION}"}, on_event, cancel)
+        if mode == "nightscape" and layers and not done.get("warning"):
+            shutil.move(work, layers)
+            keep = True
     finally:
-        if work:
+        if work and not keep:
             shutil.rmtree(work, ignore_errors=True)
         out.with_suffix(".partial").unlink(missing_ok=True)
     return Result(Path(done["out"]), done["frames"], done["width"], done["height"], done["orientation"],
-                  [(s["file"], s["reason"]) for s in done["skipped"]], done["blurred"], done["seconds"])
+                  [(s["file"], s["reason"]) for s in done["skipped"]], done["blurred"], done["seconds"],
+                  done.get("warning"), layers if keep else None)
+
+
+def rejoin(result: Result, strokes: list, out: Path, preview: Path, cancel=None):
+    """Render a corrected copy without reopening any of the photos."""
+    if not result.layers:
+        raise RuntimeError("The sky and ground are no longer available.")
+    try:
+        _talk({"do": "rejoin", "work": str(result.layers), "out": str(out), "preview": str(preview),
+               "strokes": strokes}, cancel=cancel)
+    finally:
+        out.with_suffix(".partial").unlink(missing_ok=True)
 
 
 def main(paths, mode: str, *, line_up=True, comet_length=30.0, fmt="jpeg", out_dir=None) -> int:
@@ -222,7 +252,7 @@ def main(paths, mode: str, *, line_up=True, comet_length=30.0, fmt="jpeg", out_d
             failures += 1
     files = [p for p in files if p.exists()]
     for source in [[f] for f in folders] + ([files] if files else []):
-        photos = find_photos(source)
+        photos = find_photos(source, nightscape=mode == "nightscape")
         print(f"\n=== {source[0] if len(source) == 1 else f'{len(source)} files'}: {len(photos)} photos")
         jobs = [photos]
         if mode == "hdr" and photos:

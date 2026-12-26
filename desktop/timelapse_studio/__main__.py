@@ -151,9 +151,9 @@ def main(argv=None) -> int:
     ap.add_argument("folders", nargs="*", help="image-sequence folder(s)")
     ap.add_argument("--version", action="version", version=f"Timelapse Studio {__version__}")
     ap.add_argument("--batch", action="store_true", help="process the folders without the GUI")
-    ap.add_argument("--stack", choices=["hdr", "mean", "median", "lighten", "comet", "darken"], metavar="KIND",
+    ap.add_argument("--stack", choices=["hdr", "mean", "median", "lighten", "comet", "darken", "nightscape"], metavar="KIND",
                     help="stack the photos of each folder (or the files given) into one picture without the GUI: hdr, "
-                         "mean (average), median (without passers-by), lighten (trails), comet or darken (darkest)")
+                         "mean (average), median (without passers-by), lighten (trails), comet, darken (darkest) or nightscape")
     ap.add_argument("--self-test", action="store_true",
                     help="render a small synthetic sequence with every codec and check the result")
     ap.add_argument("--keep", metavar="DIR", help=argparse.SUPPRESS)          # self-test: keep files in DIR
