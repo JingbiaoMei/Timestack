@@ -1,5 +1,6 @@
 #if os(iOS)
 import AVFoundation
+import CoreVideo
 import Foundation
 
 // The engine supplies limited-range BT.709. Write into the encoder's two planes

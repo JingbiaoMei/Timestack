@@ -1,4 +1,5 @@
 #if os(iOS)
+import CoreGraphics
 import Foundation
 import ImageIO
 import UniformTypeIdentifiers
@@ -49,7 +50,7 @@ struct AppleDevice: Device {
                                             kCGImageSourceCreateThumbnailFromImageAlways: true]
             let data = NSMutableData()
             guard let small = CGImageSourceCreateThumbnailAtIndex(input, 0, options as CFDictionary),
-                  let dest = CGImageDestinationCreateWithData(data, UTType.jpeg.identifier as CFString, 1, nil)
+                  let dest = CGImageDestinationCreateWithData(data as CFMutableData, UTType.jpeg.identifier as CFString, 1, nil)
             else { throw Problem.unreadable }
             CGImageDestinationAddImage(dest, small, metadata as CFDictionary)
             guard CGImageDestinationFinalize(dest) else { throw Problem.unreadable }
