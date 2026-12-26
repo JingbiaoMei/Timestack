@@ -11,6 +11,8 @@ object Native {
 
     external fun version(): String
 
+    external fun nightscape(folder: String, count: Int, tiff: Boolean, edits: String, progress: NightProgress): String
+
     /** Worker threads the engine uses. */
     external fun threads(): Int
 
