@@ -131,10 +131,10 @@ fn handheld_bayer_bracket() {
 #[test]
 fn no_magenta_when_even_the_shortest_exposure_clips() {
     let frame = |exposure| Frame { exposure, sharp: 1.0, noise: [(1.0, 4.0); 3], inside: vec![0..1] };
-    let (a, b) = (frame(1.0), frame(0.25));
+    let frames = [frame(1.0), frame(0.25)];
     let mut pixel = [0.0; 3];
     for shortest in [[45000, 65535, 56250], [65535; 3]] {
-        merge::row(&mut pixel, 0, &[(&a, &[65535; 3]), (&b, &shortest)], WB);
+        merge::strip(&mut pixel, 1, &frames, &[vec![65535; 3], shortest.to_vec()], 0, 0, WB);
         for c in 0..3 {
             assert!((pixel[c] * WB[c] - WHITE * 4.0).abs() < 1.0, "{pixel:?}");
         }
@@ -154,4 +154,88 @@ fn invalid_inputs_and_cancellation_leave_no_cache() {
     assert!(cache.exists());
     drop(hdr);
     assert!(!cache.exists());
+}
+
+/// Sample a branch after a small optical blur. Supplying camera RGB directly leaves
+/// a known residual error after alignment, independent of the feature matcher.
+#[test]
+fn branches_against_a_clipped_sky() {
+    let (w, h) = (384, 160);
+    let branch = |x: usize, y: usize, shift: f32| {
+        if y >= 128 { return 0.06; }
+        let k = x / 32;
+        let width = 1 + k % 6;
+        let wind = if k % 2 == 0 { shift * 0.6 } else { 0.0 };
+        let d = (x % 32) as f32 - 16.0 - 4.0 * (y as f32 * 0.05).sin() + shift + wind;
+        let edge = |d: f32| 0.5 + 0.5 * (1.25 * d).tanh();
+        let coverage = edge(d + width as f32 * 0.5) - edge(d - width as f32 * 0.5);
+        2.25 - 2.20 * coverage
+    };
+    let scene = |shift| Rgb {
+        width: w, height: h,
+        data: (0..w * h).flat_map(|i| WB.map(|v| branch(i % w, i / w, shift) * WHITE / v)).collect(),
+    };
+    let exact = scene(0.0);
+    let mut hdr = RawHdr::new(&std::env::temp_dir(), false).unwrap();
+    let mut oracle = Fusion::new(w, h);
+    for (gain, shift) in [(1.0f32, 0.0), (0.125, -0.5), (0.375, 0.3), (2.5, -0.7), (8.0, 0.4)] {
+        let image = Rgb { width: w, height: h, data: scene(shift).data.iter().map(|v| (v * gain).round() as u16).collect() };
+        hdr.add_frame(Developed {
+            image, white_balance: WB, xyz_to_camera: None, orientation: 1,
+            make: "Camera".into(), model: "Branches".into(),
+        }, Some(gain.log2() as f64)).unwrap();
+        oracle.add(&display(&exact, gain), None, None);
+    }
+    let finish = |hdr: &mut RawHdr, linear| loop {
+        let (done, total) = hdr.finish_step(linear).unwrap();
+        if done == total { break; }
+    };
+    finish(&mut hdr, true);
+    let mut error = 0.0;
+    let mut cast = 0.0f32;
+    let mut samples = 0;
+    let mut holes = 0;
+    for y in 4..120 {
+        for x in 0..w {
+            let at = (y * w + x)*3;
+            let p = &hdr.linear.data[at..at + 3];
+            let want = exact.data[at + 1];
+            if want > 2.1 * WHITE && p[1] < 1.4 * WHITE { holes += 1; }
+            if (0.08 * WHITE..2.24 * WHITE).contains(&want) {
+                error += (p[1] - want).abs() / WHITE;
+                samples += 1;
+            }
+            for c in [0, 2] {
+                cast = cast.max((p[c]*WB[c] - p[1]).abs() / WHITE);
+            }
+        }
+    }
+    finish(&mut hdr, false);
+    let got = hdr.result_u8().unwrap();
+    let want = oracle.result_u8();
+    let n = 120 * w * 3;
+    let display = got.data[..n].iter().zip(&want.data).map(|(a,b)| a.abs_diff(*b) as f32).sum::<f32>() / n as f32;
+    let fringe = got.data[..n].chunks_exact(3).map(|p| p[0].abs_diff(p[1]).max(p[2].abs_diff(p[1]))).max().unwrap();
+    let error = error / samples as f32;
+    eprintln!("Branch rims: {holes} holes, linear MAE {error:.4}, peak cast {cast:.4}, display MAE {display:.3}, peak fringe {fringe}");
+    assert_eq!(holes, 0);
+    assert!(error < 0.28);
+    assert!(cast < 0.015);
+    assert!(display < 8.0);
+    assert!(fringe <= 3);
+}
+
+#[test]
+fn motion_uses_the_longest_clear_exposure_if_the_reference_clips() {
+    // All three measurements disagree. The middle exposure has lost just green.
+    let mut hdr = RawHdr::new(&std::env::temp_dir(), false).unwrap();
+    for (ev, rgb) in [(0.0, [50000, 65535, 56000]), (-2.0, [7000, 9000, 7000]), (-1.0, [24000, 40000, 25000])] {
+        let image = Rgb { width: 32, height: 32, data: rgb.repeat(32 * 32) };
+        hdr.add_frame(Developed {
+            image, white_balance: WB, xyz_to_camera: None, orientation: 1,
+            make: "Camera".into(), model: "Motion".into(),
+        }, Some(ev)).unwrap();
+    }
+    hdr.finish_step(true).unwrap();
+    assert_eq!(&hdr.linear.row(16)[48..51], &[48000.0, 80000.0, 50000.0]);
 }

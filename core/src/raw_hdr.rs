@@ -195,17 +195,19 @@ impl RawHdr {
             }
             let wb = self.first.as_ref().unwrap().white_balance;
             let y0 = self.rows;
-            let y1 = h.min(y0 + ((128 << 20) / (count * w * 6)).max(1));
+            // Read overlapping strips so both the motion mask and the highlight handover
+            // see exactly the same neighbours on either side of a strip boundary.
+            let rows = ((128 << 20) / (count * w * 6)).saturating_sub(2 * merge::BORDER).max(1);
+            let y1 = h.min(y0 + rows);
+            let top = y0.saturating_sub(merge::BORDER);
+            let end = (y1 + merge::BORDER).min(h);
             let strips = (0..count).into_par_iter().map(|i| {
-                let mut strip = vec![0u16; (y1 - y0) * w * 3];
-                let offset = (i as u64 * h as u64 + y0 as u64) * (w * 6) as u64;
+                let mut strip = vec![0u16; (end - top) * w * 3];
+                let offset = (i as u64 * h as u64 + top as u64) * (w * 6) as u64;
                 self.file.read_at(bytes_of(&mut strip), offset).map_err(|e| format!("reading a raw photo: {e}"))?;
                 Ok(strip)
             }).collect::<Result<Vec<_>, String>>()?;
-            self.linear.data[y0 * w * 3..y1 * w * 3].par_chunks_mut(w * 3).enumerate().for_each(|(y, row)| {
-                let inputs: Vec<_> = self.frames.iter().zip(&strips).map(|(f, s)| (f, &s[y * w * 3..][..w * 3])).collect();
-                merge::row(row, y0 + y, &inputs, wb);
-            });
+            merge::strip(&mut self.linear.data[y0 * w * 3..y1 * w * 3], w, &self.frames, &strips, top, y0, wb);
             self.rows = y1;
         } else if !linear_only && self.rendered < count {
             let first = self.first.as_ref().unwrap();

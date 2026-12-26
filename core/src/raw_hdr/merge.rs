@@ -84,66 +84,170 @@ impl Frame {
     }
 }
 
-/// One output row. Clipping is censored data: both readings are compared at the lower ceiling.
-/// A significant difference in any colour selects the reference for the entire pixel.
-pub(super) fn row(out: &mut [f32], y: usize, frame_rows: &[(&Frame, &[u16])], wb: [f32; 3]) {
-    let (first, reference) = frame_rows[0];
+/// One pixel for the subpixel test and two for spatial support.
+pub(super) const BORDER: usize = 3;
+
+fn ramp(t: f32) -> f32 {
+    let t = t.clamp(0.0, 1.0);
+    t * t * (3.0 - 2.0 * t)
+}
+
+/// A residual on a slope can be a fraction of a pixel of registration error. Compare
+/// the reference with the range within one pixel in the other frame before voting.
+/// In both comparisons the lower clipping ceiling is the last observable value.
+fn motion(frames: &[Frame], strips: &[Vec<u16>], w: usize, top: usize) -> Vec<u8> {
+    let h = strips[0].len() / (w * 3);
+    let mut votes = vec![0u8; w*h];
+    votes.par_chunks_mut(w).enumerate().for_each(|(y, row)| {
+        let first = &frames[0];
+        let reference = &strips[0][y * w * 3..];
+        for (f, data) in frames[1..].iter().zip(&strips[1..]) {
+            let scale = f.exposure.recip();
+            let ceiling = CLIP * scale.min(1.0);
+            let inside = &f.inside[top+y];
+            for x in inside.clone() {
+                if row[x] != 0 { continue; }
+                for c in 0..3 {
+                    let i = x * 3 + c;
+                    let level = reference[i] as f32;
+                    let target = level.min(ceiling);
+                    let other = (data[y*w*3+i] as f32 * scale).min(ceiling);
+                    let delta = other - target;
+                    let tolerance = 0.14 * target;
+                    let limit = 36.0 * (f.variance(c, level) + first.variance(c, level)) + tolerance * tolerance;
+                    if delta * delta <= limit { continue; }
+                    let mut lo = other;
+                    let mut hi = other;
+                    for yy in y.saturating_sub(1)..=(y+1).min(h-1) {
+                        let range = &f.inside[top+yy];
+                        for xx in x.saturating_sub(1).max(range.start)..(x+2).min(range.end) {
+                            let v = (data[(yy*w+xx)*3+c] as f32 * scale).min(ceiling);
+                            lo = lo.min(v);
+                            hi = hi.max(v);
+                        }
+                    }
+                    let d = target - target.clamp(lo, hi);
+                    if d*d > limit {
+                        row[x] = 1;
+                        break;
+                    }
+                }
+            }
+        }
+    });
+    let mut horizontal = vec![0u8; w*h];
+    horizontal.par_chunks_mut(w).zip(votes.par_chunks(w)).for_each(|(out, row)| {
+        for (x, v) in out.iter_mut().enumerate() {
+            *v = row[x.saturating_sub(2)..(x+3).min(w)].iter().sum();
+        }
+    });
+    votes.par_chunks_mut(w).enumerate().for_each(|(y, row)| {
+        row.fill(0);
+        for yy in y.saturating_sub(2)..=(y+2).min(h-1) {
+            for (dst, src) in row.iter_mut().zip(&horizontal[yy*w..]) { *dst += src; }
+        }
+    });
+    votes
+}
+
+/// A clipped site also spoils the demosaiced colours around it. Give the exposure
+/// less weight throughout the support of the demosaic, including on the dark side.
+fn peaks(data: &[u16], w: usize) -> Vec<u16> {
+    let mut horizontal = vec![0u16; data.len()/3];
+    horizontal.par_chunks_mut(w).zip(data.par_chunks(w*3)).for_each(|(out, row)| {
+        for (x, p) in out.iter_mut().enumerate() {
+            *p = *row[x.saturating_sub(2)*3..(x+3).min(w)*3].iter().max().unwrap();
+        }
+    });
+    let h = horizontal.len()/w;
+    let mut out = vec![0u16; w*h];
+    out.par_chunks_mut(w).enumerate().for_each(|(y, row)| {
+        for yy in y.saturating_sub(2)..=(y+2).min(h-1) {
+            for (dst, &src) in row.iter_mut().zip(&horizontal[yy*w..]) { *dst = (*dst).max(src); }
+        }
+    });
+    out
+}
+
+pub(super) fn strip(
+    out: &mut [f32], w: usize, frames: &[Frame], strips: &[Vec<u16>], top: usize, y0: usize, wb: [f32; 3],
+) {
+    let votes = motion(frames, strips, w, top);
+    let maxima: Vec<_> = strips.iter().map(|s| peaks(s, w)).collect();
+    out.par_chunks_mut(w * 3).enumerate().for_each(|(y, dst)| {
+        let k = (y0 + y - top) * w;
+        let inputs: Vec<_> = frames.iter().zip(strips).zip(&maxima)
+            .map(|((f, s), m)| (f, &s[k*3..(k+w)*3], &m[k..k+w])).collect();
+        row(dst, y0 + y, &inputs, &votes[k..k+w], wb);
+    });
+}
+
+fn row(out: &mut [f32], y: usize, inputs: &[(&Frame, &[u16], &[u16])], votes: &[u8], wb: [f32; 3]) {
     for (x, pixel) in out.as_chunks_mut::<3>().0.iter_mut().enumerate() {
         let i = x * 3;
-        let base: [f32; 3] = std::array::from_fn(|c| reference[i + c] as f32);
+        let base: [f32; 3] = std::array::from_fn(|c| inputs[0].1[i+c] as f32);
         let mut total = [0.0; 3];
         let mut weight = [0.0; 3];
         let mut shortest = 1.0;
         let mut fallback = base;
-        let mut moved = false;
-        for &(f, samples) in frame_rows {
-            if !f.inside[y].contains(&x) {
-                continue;
-            }
+        let mut clear = 0.0;
+        let mut single = base;
+        for &(f, samples, peaks) in inputs {
+            if !f.inside[y].contains(&x) { continue; }
             let scale = f.exposure.recip();
-            let ceiling = CLIP * scale.min(1.0);
-            let px = &samples[i..i + 3];
+            let px = &samples[i..i+3];
+            let peak = px[0].max(px[1]).max(px[2]) as f32;
             if f.exposure < shortest {
                 shortest = f.exposure;
                 fallback = std::array::from_fn(|c| px[c] as f32 * scale);
             }
+            if peak < CLIP && f.exposure > clear {
+                clear = f.exposure;
+                single = std::array::from_fn(|c| px[c] as f32 * scale);
+            }
+            let reliability = ramp((CLIP - peaks[x] as f32) / (0.16 * WHITE));
+            if reliability == 0.0 { continue; }
             for c in 0..3 {
                 let v = px[c] as f32;
-                let light = v * scale;
-                let variance = f.variance(c, base[c]);
-                let delta = light.min(ceiling) - base[c].min(ceiling);
-                // Allow small registration errors at edges and variation in shutter timing.
-                let tolerance = 0.14 * base[c].min(ceiling);
-                if delta * delta > 36.0 * (variance + first.variance(c, base[c])) + tolerance * tolerance {
-                    moved = true;
-                    break;
-                }
-                let t = ((CLIP - v) / (0.16 * WHITE)).clamp(0.0, 1.0);
-                let w = f.sharp * t * t * (3.0 - 2.0 * t) / variance;
-                total[c] += light * w;
+                let w = f.sharp * reliability / f.variance(c, base[c]);
+                total[c] += v * scale * w;
                 weight[c] += w;
             }
-            if moved {
-                break;
+        }
+        // Prefer the reference instant for moving objects, except where that would
+        // discard measured highlight detail. A lone disagreement cannot move a pixel.
+        if base.iter().all(|&v| v < CLIP) { single = base; }
+        if clear > 0.0 {
+            let blend = ramp((votes[x] as f32 - 3.0) / 8.0);
+            for c in 0..3 {
+                let mean = if weight[c] > 0.0 { total[c] / weight[c] } else { single[c] };
+                pixel[c] = mean + blend * (single[c] - mean);
+            }
+            continue;
+        }
+        // No entire RGB triplet survived. Take the longest real reading of each
+        // channel separately. Only missing channels need the shortest frame's limit.
+        let mut best = [0.0; 3];
+        *pixel = fallback;
+        for &(f, samples, _) in inputs {
+            if !f.inside[y].contains(&x) { continue; }
+            for c in 0..3 {
+                let v = samples[i+c] as f32;
+                if v < CLIP && f.exposure > best[c] {
+                    best[c] = f.exposure;
+                    pixel[c] = v / f.exposure;
+                }
             }
         }
-        *pixel = if moved { base } else {
-            std::array::from_fn(|c| if weight[c] > 0.0 { total[c] / weight[c] } else { fallback[c] })
-        };
-        // At the last available exposure there may be no measurement left for a
-        // channel. White balance would turn a blown sun magenta. Fade those nearly
-        // white highlights to the camera neutral, leaving saturated colours alone.
-        let limit = if moved { WHITE } else { WHITE / shortest };
-        let peak = pixel[0].max(pixel[1]).max(pixel[2]);
-        if peak > 0.94 * limit && frame_rows.len() > 1 {
-            let balanced: [f32; 3] = std::array::from_fn(|c| pixel[c] * wb[c]);
-            let high = balanced[0].max(balanced[1]).max(balanced[2]);
-            let low = balanced[0].min(balanced[1]).min(balanced[2]);
-            let fade = ((peak / limit - 0.94) / 0.035).min(1.0) * ((low / high - 0.2) / 0.2).clamp(0.0, 1.0);
-            let white = high.min(limit * wb[0].min(wb[1]).min(wb[2]));
-            for c in 0..3 {
-                pixel[c] += fade * (white / wb[c] - pixel[c]);
-            }
+        if inputs.len() == 1 || !best.contains(&0.0) { continue; }
+        let limit = WHITE / shortest;
+        let balanced: [f32; 3] = std::array::from_fn(|c| pixel[c] * wb[c]);
+        let high = balanced[0].max(balanced[1]).max(balanced[2]);
+        let low = balanced[0].min(balanced[1]).min(balanced[2]);
+        let fade = ramp((low / high - 0.2) / 0.2);
+        let white = high.min(limit * wb[0].min(wb[1]).min(wb[2]));
+        for c in 0..3 {
+            pixel[c] += fade * (white / wb[c] - pixel[c]);
         }
     }
 }
