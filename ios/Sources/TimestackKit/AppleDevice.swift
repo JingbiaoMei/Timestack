@@ -1,11 +1,20 @@
 #if os(iOS)
 import CoreGraphics
+import Darwin
 import Foundation
 import ImageIO
 import UniformTypeIdentifiers
 import os
 
 struct AppleDevice: Device {
+    var fastCores: Int {
+        // Performance level zero is the fastest. Some runtimes omit the key.
+        var cores: Int32 = 0
+        var size = MemoryLayout.size(ofValue: cores)
+        guard sysctlbyname("hw.perflevel0.physicalcpu", &cores, &size, nil, 0) == 0 else { return 1 }
+        return max(1, min(Int(cores), ProcessInfo.processInfo.activeProcessorCount))
+    }
+
     var available: Int {
         #if targetEnvironment(simulator)
         // The simulator may give no per-process limit.

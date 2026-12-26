@@ -3,6 +3,7 @@ import XCTest
 @testable import TimestackKit
 
 private struct TestDevice: Device {
+    var fastCores = 3
     var available = 2 << 30
     var movie: TestMovie?
     var space: Int64 = 10_000_000_000
@@ -17,7 +18,8 @@ private struct TestDevice: Device {
     }
 }
 
-private final class TestMovie: Movie {
+// Only the serial job calls the movie, never a decoding worker.
+private final class TestMovie: Movie, @unchecked Sendable {
     var frames = 0
     var cancelled = false
     func append(_ engine: Engine) throws { frames += 1 }

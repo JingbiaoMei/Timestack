@@ -5,6 +5,15 @@ use timestack_core::{decode, image::Rgb, metadata, output, stack::{Mode, Stacker
 fn main() {
     let dir = PathBuf::from(env::args_os().nth(1).expect("output directory"));
     fs::write(dir.join("colour.icc"), timestack_core::profile::adobe_rgb()).unwrap();
+    if env::var("IOS_BENCH").as_deref() == Ok("1") {
+        let (width, height) = (3000, 2000);
+        let data = (0..width*height*3).map(|j| {
+            let (x, y) = (j/3 % width, j/3 / width);
+            ((x ^ y) + j%3 * 30) as u8
+        }).collect();
+        let jpeg = output::encode_jpeg(&Rgb { width, height, data }, 94, None, None).unwrap();
+        fs::write(dir.join("large.jpg"), jpeg).unwrap();
+    }
     let (width, height) = (531, 517);
     let photos: Vec<_> = (0..4).map(|i| {
         let data = (0..width*height*3).map(|j| {

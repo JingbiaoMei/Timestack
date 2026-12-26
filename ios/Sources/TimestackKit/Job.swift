@@ -15,11 +15,16 @@ public final class Control: @unchecked Sendable {
     private let lock = NSLock()
     private var stop: Problem?
     private var save = false
+    private var lowMemory = false
     public init() {}
 
     public func cancel() { lock.withLock { stop = .stopped } }
     public func pause() { lock.withLock { if stop == nil { stop = .paused } } }
     public func checkpoint() { lock.withLock { save = true } }
+
+    public func memoryWarning() { lock.withLock { lowMemory = true } }
+    var conserveMemory: Bool { lock.withLock { lowMemory } }
+    var stopping: Bool { lock.withLock { stop != nil } }
 
     func poll() -> (Problem?, Bool) {
         lock.withLock {
@@ -35,7 +40,8 @@ protocol Movie: AnyObject {
     func cancel()
 }
 
-protocol Device {
+protocol Device: Sendable {
+    var fastCores: Int { get }
     var available: Int { get }
     func diskSpace(at url: URL) throws -> Int64
     func dimensions(_ url: URL) throws -> Dimensions
@@ -74,30 +80,6 @@ struct Job {
         let file = try FileHandle(forReadingFrom: url(photo))
         defer { try? file.close() }
         return try file.read(upToCount: 256 << 10) ?? Data()
-    }
-
-    private func load(_ photo: Photo, into stack: Engine) throws {
-        let path = url(photo)
-        let size = try device.dimensions(path)
-        guard size.width > 0, size.height > 0, size.width <= 65535, size.height <= 65535 else {
-            throw Problem.unreadable
-        }
-        // Leave headroom for the aligner, codec and UI. Only the first add also
-        // needs space for the accumulator. HEIC can briefly need two RGBA copies.
-        let accumulator = switch choices.mode {
-        case .mean: 12
-        case .median, .comet: 6
-        case .hdr: 14
-        default: 3
-        }
-        let work = (photo.jpeg ? 4 : 11) + (choices.aligned ? 4 : 0) + (choices.mode == .hdr ? 10 : 0)
-        let required = (work + (stack.frames == 0 ? accumulator : 0)) * size.width * size.height
-        guard device.available > required + (96 << 20) else { throw Problem.memory }
-        if photo.jpeg {
-            try stack.add(Decoded(jpeg: Data(contentsOf: path, options: .mappedIfSafe)))
-        } else {
-            try stack.add(Decoded(pixels: device.pixels(path)))
-        }
     }
 
     private func open() throws -> (Engine, Cursor) {
@@ -213,6 +195,8 @@ struct Job {
             throw Problem.video(wanted.width, wanted.height, choices.fps)
         }
 
+        let reads = Decoding(device: device, control: control, directory: library.inputs, choices: choices)
+        defer { reads.drain() }
         var checkedSpace = false
         try report()
         while cursor.done < photos.count {
@@ -221,14 +205,17 @@ struct Job {
             let photo = photos[index]
             do {
                 let first = stack.frames == 0
+                let decoded = try reads.next(photos, at: index, first: first)
+                if control.stopping { continue }
                 let metadata = first ? try header(photo) : Data()
-                try load(photo, into: stack)
+                try stack.add(decoded)
                 if first {
                     cursor.first = index
                     source = metadata
                 }
             } catch Problem.memory { throw Problem.memory }
             catch {
+                if control.stopping { continue }
                 let reason: String
                 if case Problem.engine(let message) = error { reason = message }
                 else { reason = error is Problem ? "" : error.localizedDescription }

@@ -124,6 +124,9 @@ struct TimestackApp: App {
             }
             #endif
             .preferredColorScheme(theme == "light" ? .light : theme == "dark" ? .dark : nil)
+            .onReceive(NotificationCenter.default.publisher(for: UIApplication.didReceiveMemoryWarningNotification)) { _ in
+                flow.control?.memoryWarning()
+            }
             .onChange(of: phase) { _, value in
                 if value == .background { flow.control?.checkpoint() }
             }
