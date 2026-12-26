@@ -21,6 +21,12 @@ use crate::image::{Plane, Rgb};
 use crate::integrate::{MAX_FRAMES, Noise, robust_mean};
 use crate::stars::{self, Star};
 
+mod mask;
+mod join;
+#[cfg(test)]
+mod scenes;
+pub use join::{Layers, integrate};
+
 #[derive(Clone, Debug)]
 pub struct Settings {
     /// Stars are found on the luminance binned by this much.
@@ -64,7 +70,12 @@ pub fn prepare(raw: &[u8], cache: &Path, s: &Settings, hot: &HotPixels) -> Resul
 /// As [`prepare`], for a frame already developed.
 pub fn prepare_developed(dev: Developed, cache: &Path, s: &Settings) -> Result<Prepared, String> {
     let lum = stars::luminance(&dev.image, s.bin);
-    let found = stars::detect(&lum, &s.stars).iter().map(|st| stars::unbin(st, s.bin)).collect();
+    // A tile spanning much of a small sky measures cloud gradients as noise.
+    let mut params = s.stars.clone();
+    if params.tile == stars::Params::default().tile {
+        params.tile = params.tile.min((lum.height / 16).max(16));
+    }
+    let found = stars::detect(&lum, &params).iter().map(|st| stars::unbin(st, s.bin)).collect();
     drop(lum);
     write_cache(&dev.image, cache)?;
     Ok(Prepared {
@@ -299,10 +310,10 @@ mod tests {
     use crate::stars::tests::{Rng, add_star};
 
     /// A scratch folder for one test, removed when dropped.
-    struct Scratch(PathBuf);
+    pub(super) struct Scratch(pub(super) PathBuf);
 
     impl Scratch {
-        fn new(name: &str) -> Scratch {
+        pub(super) fn new(name: &str) -> Scratch {
             let dir = std::env::temp_dir().join(format!("timestack-{name}-{}", std::process::id()));
             std::fs::create_dir_all(&dir).unwrap();
             Scratch(dir)
@@ -474,7 +485,7 @@ mod tests {
 
     /// The sky turning by `degrees` about a pole up and to the left, through a lens of focal length
     /// `f` pixels centred on `(cx, cy)`: K R K^-1.
-    fn sky_turn(degrees: f64, f: f64, cx: f64, cy: f64) -> Homography {
+    pub(super) fn sky_turn(degrees: f64, f: f64, cx: f64, cy: f64) -> Homography {
         let (ax, ay, az) = (-0.35f64, -0.6f64, 0.72f64);
         let norm = (ax * ax + ay * ay + az * az).sqrt();
         let (x, y, z) = (ax / norm, ay / norm, az / norm);

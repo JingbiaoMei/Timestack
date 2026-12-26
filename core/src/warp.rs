@@ -66,7 +66,7 @@ pub fn warp_bilinear(src: &Rgb<u16>, t: &Affine, out: &mut Rgb<u16>) {
 }
 
 /// Weights of the four samples around a position `f` (0 to 1) past the second (Catmull and Rom's cubic).
-fn cubic(f: f32) -> [f32; 4] {
+pub(crate) fn cubic(f: f32) -> [f32; 4] {
     let (f2, f3) = (f * f, f * f * f);
     [(-f3 + 2.0 * f2 - f) / 2.0, (3.0 * f3 - 5.0 * f2 + 2.0) / 2.0, (-3.0 * f3 + 4.0 * f2 + f) / 2.0, (f3 - f2) / 2.0]
 }
