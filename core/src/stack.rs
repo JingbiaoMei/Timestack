@@ -265,6 +265,11 @@ pub struct Fitted {
     pub detail: Option<f32>,
 }
 
+pub(crate) fn blurred(fits: &[Fitted]) -> Vec<usize> {
+    let best = fits.iter().filter_map(|f| f.detail).fold(0.0, f32::max);
+    (0..fits.len()).filter(|&i| fits[i].detail.is_some_and(|d| d < BLURRED * best)).collect()
+}
+
 pub struct Stacker {
     mode: Mode,
     /// Comet mode: each frame multiplies the stack by `decay / 65536`.
@@ -342,8 +347,7 @@ impl Stacker {
 
     /// HDR: the frames (by number, from 0) blurred by camera shake, compared with the sharpest.
     pub fn blurred(&self) -> Vec<usize> {
-        let best = self.fitted.iter().filter_map(|f| f.detail).fold(0.0, f32::max);
-        (0..self.fitted.len()).filter(|&i| self.fitted[i].detail.is_some_and(|d| d < BLURRED * best)).collect()
+        blurred(&self.fitted)
     }
 
     /// Sets the folder where a stack that removes passers-by keeps its frames (the system's
@@ -816,7 +820,7 @@ fn trust(fit: &Match, detail: f32) -> Plane<f32> {
 
 /// A small copy, at most `max_side` pixels wide and high, of a picture whose samples `sample` gives, in 1/256
 /// steps of an 8-bit level. Each pixel is the average of a square block.
-fn shrunk(width: usize, height: usize, max_side: usize, sample: impl Fn(usize) -> u64 + Sync) -> Rgb<u8> {
+pub(crate) fn shrunk(width: usize, height: usize, max_side: usize, sample: impl Fn(usize) -> u64 + Sync) -> Rgb<u8> {
     let factor = width.max(height).div_ceil(max_side.max(1)).max(1);
     let (pw, ph) = ((width / factor).max(1), (height / factor).max(1));
     let (bw, bh) = (factor.min(width), factor.min(height));
