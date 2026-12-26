@@ -521,6 +521,7 @@ class StackWindow(QMainWindow):
 
         def finished(_):
             result.path, result.strokes = out, strokes
+            result.check_border = False
             self._made("made", result, (small, 1), group)
             self._all_made([])
 

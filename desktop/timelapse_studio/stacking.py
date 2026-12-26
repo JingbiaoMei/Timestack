@@ -183,6 +183,7 @@ class Result:
     warning: str | None = None
     layers: Path | None = None
     strokes: list = field(default_factory=list)
+    check_border: bool = False
 
     def notes(self) -> list[str]:
         """What there is to say about it, in sentences."""
@@ -193,6 +194,8 @@ class Result:
                       "clouds": "The stars did not line up. Clouds may have hidden them.",
                       "moved": "The camera moved. Use a steady tripod."}
             out.append(reason[self.warning] + " Only the ground was stacked.")
+        elif self.check_border:
+            out.append("Check the border between sky and ground.")
         if self.blurred:
             out.append(f"Blurred by camera shake, so they count for less: {', '.join(self.blurred)}.")
         return out
@@ -228,7 +231,7 @@ def stack(photos: list[Path], mode: str, out: Path, *, line_up: bool = True, com
         out.with_suffix(".partial").unlink(missing_ok=True)
     return Result(Path(done["out"]), done["frames"], done["width"], done["height"], done["orientation"],
                   [(s["file"], s["reason"]) for s in done["skipped"]], done["blurred"], done["seconds"],
-                  done.get("warning"), layers if keep else None)
+                  done.get("warning"), layers if keep else None, check_border=done.get("check_border", False))
 
 
 def rejoin(result: Result, strokes: list, out: Path, preview: Path, cancel=None):

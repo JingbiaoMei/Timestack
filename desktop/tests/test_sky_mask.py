@@ -55,6 +55,18 @@ def test_too_many_photos_before_reading_any_files(tmp_path):
         S.stack([tmp_path / "unused.dng"] * 257, "nightscape", tmp_path / "result.tif")
 
 
+def test_uncertain_sky_still_allows_correction(tmp_path, monkeypatch):
+    def finished(request, *_):
+        return dict(out=request["out"], width=300, height=200, frames=5, orientation=1,
+                    skipped=[], blurred=[], seconds=1, check_border=True)
+
+    monkeypatch.setattr(S, "_talk", finished)
+    layers = tmp_path / "layers"
+    result = S.stack([tmp_path / "photo.jpg"] * 5, "nightscape", tmp_path / "joined.jpg", layers=layers)
+    assert result.notes() == ["Check the border between sky and ground."]
+    assert not result.warning and result.layers == layers and layers.exists()
+
+
 def test_paint_sky_and_ground_then_undo(tmp_path):
     pytest.importorskip("PySide6.QtWidgets")
     from PySide6.QtCore import QPoint, Qt
