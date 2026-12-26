@@ -370,3 +370,70 @@ fn burnt_sun_has_a_white_centre_and_retains_steps() {
     assert!(steps[0] >= 253 && steps.windows(2).all(|pair| pair[0] > pair[1]), "{steps:?}");
     assert!(centre[3 * 400..3 * 720].iter().all(|&v| v <= steps[0]));
 }
+
+#[test]
+fn a_spiky_sun_fades_smoothly_into_its_glow() {
+    // In the shortest exposure only the star clips. The middle exposure
+    // loses the whole glow, whose light falls gently away from the star.
+    let side = 1024;
+    let centre = side / 2;
+    let draw = |spikes: bool| {
+        let scene: Vec<_> = (0..side * side).map(|i| {
+            let x = (i % side) as f32 - centre as f32;
+            let y = (i / side) as f32 - centre as f32;
+            let r = x.hypot(y);
+            let glow = (0.75 - r / 800.0).max(0.06);
+            if !spikes { return glow; }
+            let edge = 72.0 + 100.0 * (4.0 * y.atan2(x)).cos().powi(16);
+            glow + 2.0 * ((edge - r) / 16.0).clamp(0.0, 1.0)
+        }).collect();
+        let mut hdr = RawHdr::new(&std::env::temp_dir(), false).unwrap();
+        for gain in [1.0f32, 0.1, 0.316, 3.16, 10.0] {
+            let data = scene.iter().flat_map(|&v| {
+                WB.map(|w| (10.0 * gain * v * WHITE / w).round() as u16)
+            }).collect();
+            hdr.add_frame(Developed {
+                image: Rgb { width: side, height: side, data }, white_balance: WB,
+                xyz_to_camera: None, orientation: 1, make: "Camera".into(), model: "Sun".into(),
+            }, Some(gain.log2() as f64)).unwrap();
+        }
+        hdr.style = Some(Style::default());
+        loop {
+            let (done, total) = hdr.finish_step(false).unwrap();
+            if done == total { break; }
+        }
+        hdr.result_u8().unwrap()
+    };
+    let picture = draw(true);
+    let plain = draw(false);
+    let mut lo = [255; 51];
+    let mut hi = [0; 51];
+    for ray in 0..32 {
+        let (dy, dx) = (ray as f32 * std::f32::consts::TAU / 32.0).sin_cos();
+        let sample = |image: &Rgb<u8>| -> [u8; 51] {
+            std::array::from_fn(|i| {
+                let at = |d: f32| (centre as f32 + d * (i * 8) as f32).round() as usize;
+                image.row(at(dy))[3 * at(dx) + 1]
+            })
+        };
+        let levels = sample(&picture);
+        let reference = sample(&plain);
+        assert_eq!(levels[0], 255);
+        assert!(levels[50] < 253);
+        assert!(levels.windows(2).all(|p| p[0] >= p[1]), "{ray} {levels:?}");
+        for (i, &v) in levels.iter().enumerate() {
+            lo[i] = lo[i].min(v);
+            hi[i] = hi[i].max(v);
+            // Compare with the same slope without the star. Allow one
+            // extra level per eight pixels, plus one for quantisation.
+            for step in [1, 3] {
+                if i < step { continue; }
+                let fall = levels[i - step] - v;
+                let natural = reference[i - step].saturating_sub(reference[i]);
+                assert!(fall <= natural + step as u8 + 1, "{ray} {i} {fall} {natural}");
+            }
+        }
+    }
+    // A spike and the gap beside it should have much the same brightness.
+    for i in 0..=50 { assert!(hi[i] - lo[i] <= 3, "{i} {hi:?} {lo:?}"); }
+}
