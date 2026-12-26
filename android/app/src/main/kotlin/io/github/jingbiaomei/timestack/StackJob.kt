@@ -301,8 +301,9 @@ object StackJob {
         if (spec.mode == NIGHT) {
             val night = spec
             try {
+                val preview = Thumbnails(context).load(night.inputs[total / 2].uri)
                 val entry = runNight(context, night) { done, fraction, saving ->
-                    _state.value = running(night, done, 0.0, null, 0, saving, fraction)
+                    _state.value = running(night, done, 0.0, preview, 0, saving, fraction)
                     onProgress(done, total)
                 }
                 clearFiles(context)
