@@ -120,7 +120,7 @@ public struct Preferences: Codable, Sendable {
 }
 
 public enum Problem: Error, Equatable, Sendable {
-    case tooFew, tooMany(Int), invalid, memory, stopped, paused, unreadable
+    case tooFew, tooMany(Int), invalid, memory, stopped, paused, unreadable, photosDenied
     case noRoom(Int64, Int64)
     case video(Int, Int, Int)
     case engine(String)
