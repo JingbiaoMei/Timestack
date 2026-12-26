@@ -3,7 +3,7 @@
 2026-12-26
 
 **No real nightscape has been tried.** The three available raw files show stars
-and can check speed, memory and star alignment only. We need consecutive tripod exposures with
+and allow checks of sky coverage, star alignment, speed and memory. We need consecutive tripod exposures with
 ground, unchanged framing and exposure, ideally 10–30 each at 14 and 35 mm. Please include a dark
 ridge, a tree against the sky, windows, haze, moonlight and some low stars passing behind the ridge.
 
@@ -30,13 +30,14 @@ snow was brighter than the sky. All four snow cases now run alongside the origin
 The original core suite and a TIFF round trip passed. The first drawn skies showed two problems.
 On small frames, brightness changes across a cloud dominated the star detector's noise estimate.
 Measuring it in smaller tiles let all four sets line up. Following only the largest drop in light
-could put a whole patch of visible sky below a twig. The path now checks that the darker side
-stays dark, and a second pass tests individual pixels around branches.
+put a whole patch of visible sky below a twig. The first fix checked whether the darker side
+stayed dark. The snow test showed why that rule needed to change.
 
 ## Mask and join
 
 The stationary clipped mean gives the edge detail. On up to six small copies we compare each
-place with the middle frame, both as taken and moved by the matching stars. The 500 brightest detections still determine the transforms. We then search up to 30,000
+place with the middle frame, both as taken and moved by the matching stars. The 500 brightest
+detections still determine the transforms. We then search up to 30,000
 detections per frame for tracks, because the brightest stars can cluster in part of the frame.
 A track supports sky in its column and nearby columns. Stationary lights and accidental
 matches along rough edges need to be distinguished from actual motion.
@@ -45,7 +46,9 @@ A path across the upright view scores the regions above and below each possible 
 steps in either direction and changes of colour support a boundary. A change that quickly
 reverses may be a twig, so we compare the regions farther away too. A tall vertical cut costs
 more wherever the image has no corresponding edge. This removed the wall on the real frames.
-The path can reach the top or bottom. A full-size pass searches for the local edge, separates
+The path can reach the top or bottom. A reflection can briefly follow a star near the horizon.
+We reduce the cost of crossing such a track at a strong stationary boundary. A street lamp
+can be as small as a star. Its core stays bright in the same place across the sampled frames. A full-size pass searches for the local edge, separates
 dark twigs from the gaps between them and protects matched centres. Uncertain borders keep both
 layers and the brush. The result says “Check the border between sky and ground.” when track
 coverage is sparse, there is a conflict, or a substantial part of the cut or view lacks support.
@@ -63,7 +66,7 @@ frame's error. No broad feather across the skyline.
 Run `cargo test --release --locked -p timestack-core --lib nightscape::scenes -- --nocapture`.
 Set NIGHTSCAPE_DRAWINGS to an existing directory to inspect the drawn pictures and error maps.
 Each has 408,000 pixels, including 1,383 branch pixels. Every frame matched. The masks agreed
-with at least 99.98% of the pixels, and every error was within three pixels of the boundary.
+with at least 99.97% of the pixels, and every error was within three pixels of the boundary.
 The bands are the five pixels on each side including
 the branches. Bias is the signed difference of total white-balanced linear light against the
 noise-free middle image through the same Bayer filters and demosaic. Noise is green RMS error
@@ -72,10 +75,18 @@ FWHM in the upper sky, in pixels. The populations of detected stars can differ.
 
 | Lens and sky | Frames | Wrong | Branches missed | Bias sky / ground | Width single / stack | Noise sky / ground |
 |---|---:|---:|---:|---|---|---|
-| 14 mm thin cloud | 12 | 70 | 5 | −0.08% / +0.46% | 3.05 / 2.78 | 0.280 / 0.297 |
-| 35 mm thin cloud | 12 | 80 | 5 | −0.32% / +0.45% | 2.86 / 2.67 | 0.288 / 0.304 |
-| 14 mm moonlight | 16 | 62 | 7 | +0.03% / +0.56% | 4.04 / 3.02 | 0.233 / 0.253 |
-| 35 mm moonlight | 16 | 63 | 7 | −0.06% / +0.56% | 3.79 / 3.12 | 0.239 / 0.256 |
+| 14 mm thin cloud | 12 | 73 | 5 | −0.08% / +0.46% | 3.05 / 2.78 | 0.280 / 0.297 |
+| 35 mm thin cloud | 12 | 75 | 5 | −0.31% / +0.45% | 2.86 / 2.67 | 0.288 / 0.304 |
+| 14 mm moonlight | 16 | 108 | 7 | +0.02% / +0.56% | 4.04 / 3.02 | 0.233 / 0.253 |
+| 35 mm moonlight | 16 | 94 | 7 | −0.06% / +0.56% | 3.79 / 3.12 | 0.239 / 0.256 |
+| 14 mm thin cloud, snow | 12 | 78 | 5 | −0.02% / +0.09% | 3.05 / 2.79 | 0.280 / 0.288 |
+| 35 mm thin cloud, snow | 12 | 82 | 5 | −0.23% / +0.09% | 2.86 / 2.64 | 0.289 / 0.297 |
+| 14 mm moonlight, snow | 16 | 73 | 7 | +0.04% / +0.09% | 4.04 / 3.03 | 0.233 / 0.255 |
+| 35 mm moonlight, snow | 16 | 77 | 7 | −0.03% / +0.09% | 3.81 / 3.14 | 0.239 / 0.256 |
+
+Compared with the first version, the original four error counts went from 70, 80, 62 and
+63 to 73, 75, 108 and 94. The broader search for either edge direction cost some accuracy
+on the moonlit dark ridge. The same number of fine branches was missed.
 
 The drawn ridge looks single and the window stays bright. There are small coloured specks along
 the finest diagonal branches. These scenes informed the thresholds. A bright skyline, moving
@@ -83,8 +94,20 @@ leaves, or foreground and sky of the same colour and brightness may need paintin
 
 ## Separate scenes
 
-The development range is 120–167. The reserved range is **4008–4055**. Each block of twelve
-contains clear foreground-free sky, a corner, a cliff, a lake with mirrored star motion, snow,
+The initial development range was 120–167. The first independent range was 4008–4055.
+On the frozen version at `ceb01ce`, 46 of 48 pictures reached 99%. The median agreement was
+99.66%. Six pictures carried the warning, including the only one below 95%. Seed 4023 (lake)
+scored 90.22%. The path went below part of the shore and included a block of reflected stars.
+Seed 4055 (lit buildings) scored 98.85%. It lost a strip of sky beside a roof. Inspection of
+seed 4027 also showed several street lamps drawn out into short streaks. The numbers passed
+the target, but these defects prompted another revision. I then treated 4008–4055 as development
+data and reserved **7200–7247** for the next independent evaluation.
+
+On retesting after the change, the lake had 40 wrong pixels (99.98%). A few false matches
+remain on the water. The lamps in 4027 look round, although the gap between a tree and a
+building is still cut off. These retests do not count towards the independent score.
+
+Each block of twelve contains clear foreground-free sky, a corner, a cliff, a lake with mirrored star motion, snow,
 rock, grass, a town, a group of trees, ground matching the sky in green at the ridge, sand and
 lit buildings. The equal-level case retains a colour difference. The generator varies the
 ridge, tree sizes, lights, sky glow, haze, clouds, moonlight, lens, count and camera orientation.
@@ -94,7 +117,7 @@ fixed scenes above also test hot pixels and trails from a satellite and a plane.
 
 ```bash
 mkdir -p output/drawn
-NIGHTSCAPE_FIRST=4008 NIGHTSCAPE_COUNT=48 NIGHTSCAPE_DRAWINGS="$PWD/output/drawn" \
+NIGHTSCAPE_FIRST=7200 NIGHTSCAPE_COUNT=48 NIGHTSCAPE_DRAWINGS="$PWD/output/drawn" \
   cargo test --release --locked -p timestack-core --lib nightscape::varied -- --nocapture
 ```
 
@@ -161,9 +184,33 @@ again without the limit.
 cargo run --release --locked -p timestack-core --example nightscape -- --check-join --out output/check *.ARW
 ```
 
+### Three real star frames
+
+Both JPEGs used the middle frame’s colour conversion, the same exposure gain, and quality
+95. I inverted the sRGB curve on green, binned 2 × 2 and ran the same star detector with its
+usual five-sigma threshold and no count limit. Detections can include false positives. Reducing
+noise also changes the threshold, so this is not a census of physical stars.
+
+| Image | Left third | Centre | Right third | Whole picture | Median width |
+|---|---:|---:|---:|---:|---:|
+| Middle exposure | 5,784 | 10,126 | 3,520 | 19,430 | 4.281 px |
+| Finished JPEG | 6,906 | 14,285 | 5,465 | 26,656 | 4.242 px |
+
+The new mask covers **99.7649%**. The largest change in sky coverage from one column to
+the next is 244 rows. The wall is gone. Of the 234 bright stars matched within two pixels in
+all three inputs, all were sky. Repeating the check with the same transforms and **no limit**
+on the number of raw detections found 13,372 matches in every frame, all inside the mask.
+
+I also checked the reported upper-right problem area numerically in a window 4% of the
+picture width and height around it. Of the ten brightest unsaturated local maxima in the
+single exposure, two retained half their contrast in the old JPEG and seven in the new one.
+Median retained contrast rose from 22% to 74%. This uses the maximum within one pixel over
+the local 13 × 13 median in linear green. Some peaks still lose contrast. The three photos
+do not establish how well a real skyline joins. No private image was viewed.
+
 ### Twenty full-size photos
 
-The final Studio engine ran on the three local raw files repeated to 20, with all 20 matched
+Before the mask revision, the Studio engine ran on the three local raw files repeated to 20, with all 20 matched
 both times. The computer was shared, with no build or test running alongside in this checkout.
 Both times were under a minute. I could not arrange an exclusively idle computer. Times below
 are seconds from launch through each stage, with a separate edit after the JPEG. Peak resident
@@ -218,6 +265,14 @@ the layers is timed separately. The test repeats the input list and does no dedu
   ten drawn JPEGs produced a TIFF with 16 bits per channel and a Nightscape description.
 - No phone, Android UI, Android document provider, Windows or macOS run. No native speaker
   review of the ten language versions. No account is needed.
+
+## Merging the picker
+
+The direct picker accepts ARW and DNG and checks file types before continuing. This checkout
+has no raw HDR engine. When merging the two picker changes, keep the shared file selection and
+MIME fallback, offer both HDR and Nightscape for ARW or DNG, and retain Nightscape for the
+other supported raw extensions. Keep the DNG output choice specific to HDR. When changing to
+Nightscape, reset a DNG output choice to JPEG or TIFF. No changes were made to HDR processing.
 
 ## Suggested release text
 

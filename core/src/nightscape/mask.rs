@@ -284,14 +284,39 @@ impl Samples {
             *values.select_nth_unstable_by(q, f32::total_cmp).1
         }).collect();
 
-        // Refine the coarse edge on the full-resolution stationary image. Require
-        // support from other dark pixels for fine detail away from the main ridge.
-        let mut dark = vec![false; w * h];
-        dark.par_chunks_mut(w).enumerate().for_each(|(y, row)| {
+        // A street lamp can have the same size and peak as a star. Look
+        // for bright cores that persist in the same bin across the sequence,
+        // then follow the bright outline on the full-resolution picture.
+        let mut lights = vec![false; small.w * small.h];
+        for y in 0..small.h {
+            for x in 0..small.w {
+                let i = small.index(x, y);
+                let local = light[y / 8 * tw + x / 8];
+                if local == 0.0 || guide.data[i] < 3.0 * local { continue; }
+                let mut low = f32::MAX;
+                let mut high = 0.0f32;
+                for (_, p) in &self.pictures {
+                    low = low.min(p.data[i]);
+                    high = high.max(p.data[i]);
+                }
+                if low > 0.7 * high && low > 2.5 * local {
+                    for j in y.saturating_sub(1)..=(y + 1).min(small.h - 1) {
+                        lights[j * small.w + x.saturating_sub(1)..=j * small.w + (x + 1).min(small.w - 1)].fill(true);
+                    }
+                }
+            }
+        }
+
+        // Require neighbouring support for fine detail above the main ridge.
+        let mut detail = vec![false; w * h];
+        detail.par_chunks_mut(w).enumerate().for_each(|(y, row)| {
             for (x, v) in row.iter_mut().enumerate() {
-                let edge = path[(x / b).min(small.w - 1)] * b;
+                let column = (x / b).min(small.w - 1);
+                let edge = path[column] * b;
                 let local = light[(y / tile) * tw + x / tile];
-                *v = y > edge + 4 * b || level(x, y) < local * 0.68;
+                let lamp = lights[(y / b).min(small.h - 1) * small.w + column];
+                let value = level(x, y);
+                *v = y > edge + 4 * b || value < local * 0.68 || (lamp && value > local * 1.65);
             }
         });
         let mut skyline = Vec::with_capacity(w);
@@ -326,9 +351,9 @@ impl Samples {
                 if l.abs_diff(r) <= 5 && last.abs_diff((l + r) / 2) > 2 { (l + r) / 2 } else { last }
             } else { last };
             for y in 0..last {
-                if dark[y * w + x] {
+                if detail[y * w + x] {
                     let support = (y.saturating_sub(2)..=(y + 2).min(h - 1)).map(|j| {
-                        dark[j * w + x.saturating_sub(2)..=j * w + (x + 2).min(w - 1)].iter().filter(|&&d| d).count()
+                        detail[j * w + x.saturating_sub(2)..=j * w + (x + 2).min(w - 1)].iter().filter(|&&d| d).count()
                     }).sum::<usize>();
                     if support >= 3 || y + 1 == last { continue; }
                 }
@@ -397,7 +422,13 @@ fn horizon(view: View, guide: &Plane<f32>, edges: &Plane<f32>, motion: &Plane<f3
             }
             from[x * (h + 1) + y] = pred;
             let step = if y == h { 0.65 } else if y == 0 { 0.16 } else { edges.at(x, y) * 2.5 };
-            next[y] = score + evidence + step - if y < depth[x] { 18.0 } else if y < cover[x] { 0.6 } else { 0.0 };
+            // A reflection can briefly follow a star near the horizon.
+            // A single track should not force a cut through an entire
+            // stationary shoreline. Keep its centre and flag the conflict.
+            let penalty = if y < depth[x] {
+                if y < h && edges.at(x, y) > 0.6 { 3.0 } else { 18.0 }
+            } else if y < cover[x] { 0.6 } else { 0.0 };
+            next[y] = score + evidence + step - penalty;
             if y < h {
                 let vote = motion.data[view.index(x, y)];
                 evidence += 0.025 * vote.clamp(-1.0, 1.0) * (160.0 / h as f32).min(1.0);
