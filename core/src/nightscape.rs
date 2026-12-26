@@ -27,6 +27,8 @@ mod picture;
 pub use picture::{make, save, Progress};
 #[cfg(test)]
 mod scenes;
+#[cfg(test)]
+mod varied;
 pub use join::{Layers, integrate};
 
 #[derive(Clone, Debug)]

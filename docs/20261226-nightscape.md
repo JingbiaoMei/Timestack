@@ -12,6 +12,19 @@ one raw file at a time. Two finished layers and a mask allow quick corrections. 
 unchanged. The older example still accepts a mask file for manual comparisons. The existing
 tripod stack modes keep their previous processing paths.
 
+## Failures found in review
+
+The first mask covered only 67.68% of the real star frames. One pair of adjacent columns
+differed in sky coverage by 6,289 of 6,336 rows. In the rest of the sky the stationary stack
+removed stars. My first comparison sampled stars inside the estimated sky. That excluded the
+failure, so the numbers from that comparison are withdrawn. The new check runs on the whole
+finished JPEG and the middle exposure developed and encoded with the same settings. Only after
+detection does it consult the mask to audit matched star positions.
+
+Adding 45 pixels of snow to the ridge reproduced all four reported errors (34,417, 32,876,
+38,998 and 35,295 wrong pixels). A second edge within the ground could win simply because the
+snow was brighter than the sky. All four snow cases now run alongside the original four.
+
 ## First checks
 
 The original core suite and a TIFF round trip passed. The first drawn skies showed two problems.
@@ -23,10 +36,19 @@ stays dark, and a second pass tests individual pixels around branches.
 ## Mask and join
 
 The stationary clipped mean gives the edge detail. On up to six small copies we compare each
-place with the middle frame, both as taken and moved by the matching stars. A path across the
-upright view favours a persistent drop in brightness and puts moving detail above still detail.
-A local estimate of the sky at each height lets a second pass separate twigs from the light
-between them. Lit windows below the roof stay on the ground.
+place with the middle frame, both as taken and moved by the matching stars. The 500 brightest detections still determine the transforms. We then search up to 30,000
+detections per frame for tracks, because the brightest stars can cluster in part of the frame.
+A track supports sky in its column and nearby columns. Stationary lights and accidental
+matches along rough edges need to be distinguished from actual motion.
+
+A path across the upright view scores the regions above and below each possible cut. Persistent
+steps in either direction and changes of colour support a boundary. A change that quickly
+reverses may be a twig, so we compare the regions farther away too. A tall vertical cut costs
+more wherever the image has no corresponding edge. This removed the wall on the real frames.
+The path can reach the top or bottom. A full-size pass searches for the local edge, separates
+dark twigs from the gaps between them and protects matched centres. Uncertain borders keep both
+layers and the brush. The result says “Check the border between sky and ground.” when track
+coverage is sparse, there is a conflict, or a substantial part of the cut or view lacks support.
 
 The second pass over the files rejects a warped sample if its cubic footprint
 or a one-pixel margin touches ground. The reference needs no interpolation and can be the only
@@ -59,6 +81,23 @@ The drawn ridge looks single and the window stays bright. There are small colour
 the finest diagonal branches. These scenes informed the thresholds. A bright skyline, moving
 leaves, or foreground and sky of the same colour and brightness may need painting.
 
+## Separate scenes
+
+The development range is 120–167. The reserved range is **4008–4055**. Each block of twelve
+contains clear foreground-free sky, a corner, a cliff, a lake with mirrored star motion, snow,
+rock, grass, a town, a group of trees, ground matching the sky in green at the ridge, sand and
+lit buildings. The equal-level case retains a colour difference. The generator varies the
+ridge, tree sizes, lights, sky glow, haze, clouds, moonlight, lens, count and camera orientation.
+It draws through a Bayer mosaic with noise and compares every pixel of the upright result at
+540 × 360 against the known layout. The truth uses its own orientation mapping. The eight
+fixed scenes above also test hot pixels and trails from a satellite and a plane.
+
+```bash
+mkdir -p output/drawn
+NIGHTSCAPE_FIRST=4008 NIGHTSCAPE_COUNT=48 NIGHTSCAPE_DRAWINGS="$PWD/output/drawn" \
+  cargo test --release --locked -p timestack-core --lib nightscape::varied -- --nocapture
+```
+
 ## Rendering and Studio
 
 Nightscape is a still picture. Raw files use the camera white balance and colour matrix. Aim
@@ -79,8 +118,9 @@ JPEGs for this kind. Studio now ships the existing rawler decoder and its licenc
 
 ## Android
 
-Under Stack, enable **Raw files for Nightscape** before picking a folder or individual files.
-For JPEGs choose photos as usual, then Nightscape. Pick JPEG or TIFF and tap Stack. The existing
+Under Stack, choose raw files or JPEGs directly. The picker accepts ARW and DNG files even
+from providers using generic file types. Folders with both formats keep the existing JPEG
+behaviour. Select the raw files directly on such cards. Pick JPEG or TIFF and tap Stack. The existing
 foreground service copies the selected streams to private cache because a provider may only
 read forwards. It removes each copy after development, checks free space, and reports photos
 and strip progress with the reference thumbnail when available. Cancel stops between reads,
@@ -112,18 +152,14 @@ bands, or one band for a larger rotation. Reusing the buffers cut peak resident 
 20 inputs from 1,846,876 to 1,240,944 KiB. These are host measurements. Memory on a phone,
 especially for other types of sensor, is still unmeasured.
 
-All three real inputs matched. The final three-frame JPEG took 14.92 s including detection of hot
-pixels. Numerical checks only, with the green channel converted back to linear light and the
-display gain removed. The middle photo was also developed twice as a stationary control. An
-initial check on 1,042 isolated bright peaks gave a median half-height diameter of 3.57 px in
-the control and 3.39 px in the sky layer. The median ratio of stacked to single peak was 0.93.
+Run the whole-picture check on a raw sequence with the following command. The output folder
+retains a full-size JPEG. The checker reports counts across the sensor and by thirds, and
+verifies the positions matched across every exposure using the original bright list and
+again without the limit.
 
-For the final build I measured the widths directly along the row and column through each
-peak, averaging those two widths. I used 13 × 13 patches fully inside the sky mask, with
-an unclipped peak in both images within one pixel of centre. I subtracted the median of the
-outer ring and interpolated the half-height crossings. For 5,736 matched peaks the median
-width was 2.94 px in the control and 2.78 px in the stack. The median paired peak ratio was
-0.91. Both checks concern stars alone and say nothing about how well a real skyline would join.
+```bash
+cargo run --release --locked -p timestack-core --example nightscape -- --check-join --out output/check *.ARW
+```
 
 ### Twenty full-size photos
 
@@ -196,8 +232,7 @@ TIFF without stacking again.
 For a quieter night sky, shoot 10 to 30 photos on a tripod at one exposure. Use a shutter speed
 that keeps stars round. Choose Nightscape under Stack on Android or in Timelapse Studio. Use
 Correct the sky to paint around branches or rooftops. Keep plenty of space free for temporary
-files. On Android, choose Raw files for Nightscape before picking raw photos. Nightscape makes
-a still picture only.
+files. On Android you can select ARW and DNG files directly. Nightscape makes a still picture only.
 
 **Building**
 
