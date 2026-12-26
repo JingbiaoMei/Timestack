@@ -15,7 +15,7 @@ Run the commands from `desktop/`. The workflows are in `.github/workflows/` at t
    ```
 
 4. The **Timelapse Studio release** workflow (`.github/workflows/desktop-release.yml`) then:
-   - builds the apps on `windows-latest`, `macos-15` (Apple Silicon), `macos-15-intel` and `ubuntu-22.04`,
+   - builds the stacking engine (Rust, `desktop/engine/`) and the apps on `windows-latest`, `macos-15` (Apple Silicon), `macos-15-intel` and `ubuntu-22.04`,
    - runs `tlstudio --self-test` and the GUI smoke test **on each frozen app**,
    - builds the wheel and sdist,
    - creates a **draft** GitHub Release. The notes are the CHANGELOG section plus
@@ -57,11 +57,13 @@ Unsigned downloads work but show a warning on first start (documented in the REA
 ## Licence obligations for the downloads
 
 The app code is MIT. The standalone downloads bundle third-party components; `THIRD_PARTY_NOTICES.md` is
-copied into every download and lists them. Two need attention:
+copied into every download and lists them. Three need attention:
 
 - **Qt / PySide6 (LGPL-3.0):** satisfied by shipping the unmodified shared libraries as separate,
   replaceable files (PyInstaller's one-folder mode, which we use) and including the notice.
   Don't switch to PyInstaller `--onefile` without re-checking this.
+- **The stacking engine's crates:** listed with their licences in `ENGINE_LICENSES.txt`, written by
+  `../scripts/licenses.py` (CI checks that it is current).
 - **FFmpeg (GPL-3.0):** we redistribute the unmodified executable from the `imageio-ffmpeg` wheels and
   run it as a separate process, so the GPL does not extend to our code. Redistributing the binary does
   oblige us to make its corresponding source available. `THIRD_PARTY_NOTICES.md` points to the upstream

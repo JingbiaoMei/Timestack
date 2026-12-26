@@ -9,6 +9,8 @@ __pycache__/
 *.py[cod]
 .pytest_cache/
 .ruff_cache/
+# the stacking engine (scripts/build_engine.py)
+/timelapse_studio/bin/
 # per-folder data the app writes next to image sequences
 _timelapse_studio/
 # local secrets, never committed

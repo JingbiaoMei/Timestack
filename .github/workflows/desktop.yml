@@ -3,9 +3,9 @@ name: Timelapse Studio
 on:
   push:
     branches: [main]
-    paths: ["desktop/**", ".github/workflows/desktop.yml"]
+    paths: ["desktop/**", "core/**", "Cargo.*", ".cargo/**", ".github/workflows/desktop.yml"]
   pull_request:
-    paths: ["desktop/**", ".github/workflows/desktop.yml"]
+    paths: ["desktop/**", "core/**", "Cargo.*", ".cargo/**", ".github/workflows/desktop.yml"]
   workflow_dispatch:
 
 permissions:
@@ -44,6 +44,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     env:
       QT_QPA_PLATFORM: offscreen
+      REQUIRE_ENGINE: "1"           # without it, the tests that need the engine are skipped
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
@@ -53,5 +54,10 @@ jobs:
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libegl1 libgl1 libxkbcommon0 libfontconfig1 libdbus-1-3
       - run: pip install -e ".[test]"
+      - name: Stacking engine
+        run: |
+          rustup toolchain install stable --profile minimal && rustup default stable
+          cargo test --release --locked -p timestack-engine
+          python scripts/build_engine.py
       - run: pytest
       - run: tlstudio --self-test

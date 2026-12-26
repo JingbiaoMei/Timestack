@@ -4,6 +4,7 @@ Timelapse Studio entry point.
     python -m timelapse_studio                       open the GUI
     python -m timelapse_studio "E:\\folder"          open the GUI on a folder
     python -m timelapse_studio --batch F1 F2 ...     process folders without the GUI
+    python -m timelapse_studio --stack hdr F1 ...    stack the photos in folders into one picture each
     python -m timelapse_studio --self-test           check the installation end to end
 
 Installed with pip, the same commands are `timelapse-studio` (GUI, no console window on Windows)
@@ -150,13 +151,21 @@ def main(argv=None) -> int:
     ap.add_argument("folders", nargs="*", help="image-sequence folder(s)")
     ap.add_argument("--version", action="version", version=f"Timelapse Studio {__version__}")
     ap.add_argument("--batch", action="store_true", help="process the folders without the GUI")
+    ap.add_argument("--stack", choices=["hdr", "mean", "median", "lighten", "comet", "darken"], metavar="KIND",
+                    help="stack the photos of each folder (or the files given) into one picture without the GUI: hdr, "
+                         "mean (average), median (without passers-by), lighten (trails), comet or darken (darkest)")
     ap.add_argument("--self-test", action="store_true",
                     help="render a small synthetic sequence with every codec and check the result")
     ap.add_argument("--keep", metavar="DIR", help=argparse.SUPPRESS)          # self-test: keep files in DIR
     ap.add_argument("--gui-smoke-test", action="store_true", help=argparse.SUPPRESS)
     ap.add_argument("--force", action="store_true", help="render even if a check fails")
     ap.add_argument("--ignore-saved", action="store_true", help="ignore settings saved in the GUI")
-    ap.add_argument("--out-dir", help="put all videos in this folder")
+    ap.add_argument("--out-dir", help="put all videos or stacked pictures in this folder")
+    g = ap.add_argument_group("stacking")
+    g.add_argument("--no-line-up", action="store_true",
+                   help="use the photos as they are; hdr, mean and median line up photos taken by hand")
+    g.add_argument("--tiff", action="store_true", help="save a 16-bit TIFF instead of a JPEG")
+    g.add_argument("--comet-length", type=float, default=30, help="photos a comet trail takes to fade (default 30)")
     g = ap.add_argument_group("curve")
     g.add_argument("--smooth", type=float, help="smoothness window in frames (default 120)")
     g.add_argument("--monotonic", type=float, help="0-100 (default 50)")
@@ -177,11 +186,17 @@ def main(argv=None) -> int:
     g.add_argument("--ratio", help="aspect ratio to check, e.g. 16:9 or Any")
     g.add_argument("--order", choices=["name", "time"])
     args = ap.parse_args(argv)
-    gui = not (args.batch or args.self_test)
+    gui = not (args.batch or args.self_test or args.stack)
     try:
         if args.self_test:
             from .selftest import run_self_test
             return run_self_test(args.keep)
+        if args.stack:
+            if not args.folders:
+                ap.error("--stack needs at least one folder, or the photos")
+            from . import stacking
+            return stacking.main(args.folders, args.stack, line_up=not args.no_line_up, comet_length=args.comet_length,
+                                 fmt="tiff" if args.tiff else "jpeg", out_dir=args.out_dir)
         if args.batch:
             if not args.folders:
                 ap.error("--batch needs at least one folder")

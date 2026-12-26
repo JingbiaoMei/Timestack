@@ -20,6 +20,7 @@ inspect or replace any of them.
 | SciPy | BSD-3-Clause; bundled libraries as for NumPy | https://github.com/scipy/scipy |
 | Pillow | MIT-CMU; bundled libjpeg-turbo (IJG / BSD-3-Clause / zlib), libpng, zlib, libtiff, Little CMS (MIT), FreeType (FTL), libwebp (BSD-3-Clause), OpenJPEG (BSD-2-Clause) | https://github.com/python-pillow/Pillow |
 | pyqtgraph | MIT | https://github.com/pyqtgraph/pyqtgraph |
+| The stacking engine's libraries (zune-jpeg, jpeg-encoder, rayon and others) | MIT, and the IJG licence for jpeg-encoder; this software is based in part on the work of the Independent JPEG Group | every library with its licence: [ENGINE_LICENSES.txt](ENGINE_LICENSES.txt) |
 
 ## Qt / PySide6 (LGPL-3.0)
 

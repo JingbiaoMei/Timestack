@@ -45,6 +45,8 @@ jobs:
           v=$(python -c "import re;print(re.search(r'\"(.+)\"', open('timelapse_studio/_version.py').read())[1])")
           [ "desktop-v$v" = "${GITHUB_REF_NAME}" ] || { echo "tag ${GITHUB_REF_NAME} != version desktop-v$v"; exit 1; }
       - run: pip install -r requirements.txt "pyinstaller>=6.10"
+      - name: Rust, for the stacking engine
+        run: rustup toolchain install stable --profile minimal && rustup default stable
       - name: Build, test the frozen app, archive
         run: python scripts/build_app.py --label ${{ matrix.label }}
       - uses: actions/upload-artifact@v7

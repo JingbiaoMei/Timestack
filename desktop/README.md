@@ -7,7 +7,8 @@ Deflicker a timelapse image sequence and export it as a video. An interactive br
 measured brightness of every frame and the smooth target curve; you tune the curve with a few sliders or
 by dragging anchors, check the result in a before / after preview, and render H.264, H.265 or ProRes.
 Built for large backlogs: settings are saved per folder and whole lists of folders render from the
-command line.
+command line. It also [stacks photos into one picture](#stacking-photos): HDR, average, without passers-by, star
+trails.
 
 ![Timelapse Studio](docs/screenshot.png)
 
@@ -19,12 +20,11 @@ command line.
   numbering, colour profile (Adobe RGB / Display P3 frames are converted to sRGB, also camera files that only say Adobe RGB in their EXIF).
 - **Runs on** Windows, macOS and Linux.
 
-Part of the [Timestack](../README.md) family, which makes star trails and other stacks in the browser and on
-Android.
+Part of the [Timestack](../README.md) family, which makes the same stacks in the browser and on Android.
 
 ## Download
 
-Get the latest version, [**0.2.1**](https://github.com/JingbiaoMei/Timestack/releases/tag/desktop-v0.2.1). No Python needed:
+Get the latest version, [**0.3.0**](https://github.com/JingbiaoMei/Timestack/releases/tag/desktop-v0.3.0). No Python needed:
 
 | System | Download | First start |
 |---|---|---|
@@ -47,10 +47,10 @@ On macOS it is inside the app: `/Applications/TimelapseStudio.app/Contents/MacOS
 
 ### Install with pip (any system with Python 3.10+)
 
-Not on PyPI yet. Install the wheel from the [release](https://github.com/JingbiaoMei/Timestack/releases/tag/desktop-v0.2.1):
+Not on PyPI yet. Install the wheel from the [release](https://github.com/JingbiaoMei/Timestack/releases/tag/desktop-v0.3.0):
 
 ```
-pipx install https://github.com/JingbiaoMei/Timestack/releases/download/desktop-v0.2.1/timelapse_studio-0.2.1-py3-none-any.whl
+pipx install https://github.com/JingbiaoMei/Timestack/releases/download/desktop-v0.3.0/timelapse_studio-0.3.0-py3-none-any.whl
 timelapse-studio                     # the app
 tlstudio --help                      # batch rendering, self-test
 ```
@@ -69,7 +69,9 @@ cd Timestack/desktop
   that folder directly.
 - **macOS / Linux:** `./run.sh` (creates `.venv-darwin` / `.venv-linux` the same way).
 
-ffmpeg is included through the `imageio-ffmpeg` package; you don't need to install it.
+ffmpeg is included through the `imageio-ffmpeg` package; you don't need to install it. Stacking photos needs one
+more step, as its engine is written in Rust: install [Rust](https://rustup.rs) and run
+`python scripts/build_engine.py`. The same goes for an install with pip; the ready-made downloads have it inside.
 
 ---
 
@@ -112,6 +114,42 @@ Choose **ProRes 422 HQ** if you will grade or edit the clip further in Premiere 
 from a 16-bit pipeline into 10-bit video. 16-bit TIFF / PNG frames are corrected in floating point for every
 codec. If the frames' aspect ratio differs from the output, choose crop to fill, fit with black bars, or
 stretch. Optionally also save the corrected frames as JPEGs.
+
+---
+
+## Stacking photos
+
+![Five exposures of a valley, merged into one HDR picture](docs/stacking.png)
+
+**File → Stack photos** (or the button on the start page) turns many photos into one picture:
+
+| Kind | What it does |
+|---|---|
+| **HDR** | Different exposures of the same view in one natural-looking picture. |
+| **Average** | Less noise, silky water, smooth clouds. |
+| **Without passers-by** | Keeps what most of the photos show, so people and cars disappear. Up to 256 photos. |
+| **Trails**, **Comet trails** | Stars and lights draw their paths; comet trails fade. |
+| **Darkest** | Passing lights disappear. |
+
+- **Drop photos or a folder** on the window: JPEGs, or raw files (ARW, NEF, CR2, DNG, PEF and others built like
+  them). Of a raw file, the full-size JPEG that the camera put inside is used.
+- **For HDR, a whole folder can hold many sets.** Photos shot with exposure bracketing are sorted into their sets,
+  and each becomes a picture. Untick a set, or a photo in it, to leave it out.
+- **Line up the photos** fits photos taken by hand to each other. A photo that shows something else is left out. Photos
+  from a tripod stay exactly as they are.
+- The result says which photos were left out and why, and which were blurred by camera shake.
+- Pictures are JPEGs, or 16-bit TIFFs for further editing, with the camera's details and colour profile. Nothing is
+  overwritten.
+
+Five handheld photos of 61 megapixels take about 5 seconds on a 12-core computer, and about 3 GB of memory.
+
+From the command line, each folder is one job:
+
+```
+tlstudio --stack hdr "E:\trip\day1"                 every set of exposures in the folder
+tlstudio --stack mean "E:\river" "E:\lake" --tiff    one 16-bit picture per folder
+tlstudio --stack lighten "E:\stars" --out-dir "E:\pictures"
+```
 
 ---
 
@@ -190,6 +228,8 @@ More detail, including measured accuracy on real footage: [docs/deflicker-algori
   `tlstudio --self-test` and the log file (**Help → Open log folder**).
 
 ## Building the apps yourself
+
+Building needs Rust as well as Python, for the stacking engine.
 
 - **Windows:** `build_exe.bat` → `dist\TimelapseStudio\` and a zip.
 - **macOS / Linux:** `scripts/build_app.sh` → `dist/TimelapseStudio.app` (macOS) or `dist/TimelapseStudio/`

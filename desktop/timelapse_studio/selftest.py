@@ -1,8 +1,8 @@
 """Built-in end-to-end check: `tlstudio --self-test`.
 
 Generates a small flickering sequence, analyzes it, renders H.264 / H.265 / ProRes with the bundled
-ffmpeg and reads the videos back. Also checks that 16-bit TIFF / PNG frames decode at full precision
-and that the render sidecar (.tls.json) is written. Used by the release builds on every platform and handy in bug
+ffmpeg and reads the videos back. Also stacks three exposures into an HDR picture, and checks that 16-bit
+TIFF / PNG frames decode at full precision and that the render sidecar (.tls.json) is written. Used by the release builds on every platform and handy in bug
 reports (it prints the versions of everything involved).
 """
 from __future__ import annotations
@@ -18,6 +18,7 @@ from pathlib import Path
 
 import numpy as np
 from PIL import Image
+from PIL.TiffImagePlugin import IFDRational
 
 
 def make_sequence(folder, n: int = 48, size=(480, 270), seed: int = 0) -> Path:
@@ -66,7 +67,33 @@ def versions() -> dict:
         v["ffmpeg"] = (out.splitlines() or ["?"])[0].replace("ffmpeg version ", "")
     except Exception as e:
         v["ffmpeg"] = f"unavailable ({e})"
+    try:
+        from . import stacking
+        v["stacking engine"] = stacking.engine_version()
+    except Exception as e:
+        v["stacking engine"] = f"unavailable ({str(e).splitlines()[0]})"
     return v
+
+
+def make_bracket(folder, stops=(0, -2, 2), size=(640, 480), start=1) -> Path:
+    """Photos of one view at different exposures, each a little moved, as if taken by hand."""
+    folder = Path(folder)
+    folder.mkdir(parents=True, exist_ok=True)
+    rng = np.random.default_rng(5)
+    w, h = size
+    edge = 24
+    blocks = np.kron(rng.uniform(0.02, 0.9, ((h + 2 * edge) // 16 + 1, (w + 2 * edge) // 16 + 1, 3)), np.ones((16, 16, 1)))
+    light = blocks[:h + 2 * edge, :w + 2 * edge]
+    light[:, : (w + 2 * edge) // 2] *= 0.12                  # half in the shade
+    for i, ev in enumerate(stops):
+        dx, dy = (0, 0) if i == 0 else rng.integers(-9, 10, 2)
+        view = light[edge + dy: edge + dy + h, edge + dx: edge + dx + w] * 2.0 ** ev
+        exif = Image.Exif()
+        exif.get_ifd(0x8769).update({0x829A: IFDRational(round(2.0 ** ev * 1000), 100000), 0x829D: IFDRational(8),
+                                     0x8827: 100, 0x9003: f"2026:10:20 17:{start:02d}:{i:02d}"})
+        img = Image.fromarray((np.clip(view, 0, 1) ** (1 / 2.2) * 255).astype(np.uint8))
+        img.save(folder / f"B{start + i:04d}.jpg", quality=95, subsampling=0, exif=exif)
+    return folder
 
 
 def run_self_test(keep: str | None = None, codecs=("h264", "h265", "prores")) -> int:
@@ -121,6 +148,17 @@ def run_self_test(keep: str | None = None, codecs=("h264", "h265", "prores")) ->
                     check("render sidecar", False, f"{e.__class__.__name__}: {e}")
         finally:
             an.close()
+        try:
+            from . import stacking
+            photos = stacking.find_photos([make_bracket(tmp / "bracket")])
+            sets = stacking.find_sets(photos)
+            r = stacking.stack(sets[0], "hdr", stacking.result_path(sets[0], "hdr", "jpeg"))
+            with Image.open(r.path) as im:
+                ok = im.size == (640, 480) and "HDR" in str(im.getexif().get(0x010E))
+            check("stacking (HDR)", ok and r.frames == 3 and not r.skipped, f"{len(sets)} set, {r.frames} photos lined up")
+        except Exception as e:
+            missing = e.__class__.__name__ == "EngineMissing" and not getattr(sys, "frozen", False)
+            check("stacking (HDR)", missing, "not checked: " + str(e).split(".")[0] if missing else str(e))
         # 16-bit frames: Pillow would keep only the high byte (0x1234 -> 18); these must stay exact
         deep = tmp / "deep"
         deep.mkdir()

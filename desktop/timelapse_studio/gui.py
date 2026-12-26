@@ -2,7 +2,7 @@
 Timelapse Studio - desktop GUI (PySide6 + pyqtgraph).
 
 Layout
-    start   : drop a folder, choose one, or open a recent one
+    start   : drop a folder, choose one, or open a recent one; or stack photos (stack_window.py)
     top     : the folder
     left    : brightness chart (original, target, anchors, outliers) + correction (EV) chart,
               before/after preview with playback
@@ -241,6 +241,7 @@ class MainWindow(QMainWindow):
         self._syncing = False
         self._history: list = []            # curve settings for undo; _history_at is the one in use
         self._history_at = -1
+        self.stack_window = None
         self.theme = str(self.qs.value("theme", "system"))
         self.c = T.colors(self.theme)
 
@@ -312,6 +313,8 @@ class MainWindow(QMainWindow):
         m.addAction(a)
         self.recent_menu = m.addMenu("Open recent")
         self.recent_menu.aboutToShow.connect(self._fill_recent_menu)
+        m.addAction(QAction("Stack photos...", self, shortcut="Ctrl+Shift+S", triggered=self.open_stacking))
+        m.addSeparator()
         m.addAction(QAction("Render video", self, shortcut="Ctrl+R", triggered=self.start_render))
         m.addAction(QAction("Export chart image...", self, triggered=self.export_chart))
         m.addSeparator()
@@ -378,7 +381,10 @@ class MainWindow(QMainWindow):
         self.btn_start = QPushButton("Choose folder...")
         self.btn_start.setObjectName("primary")
         self.btn_start.clicked.connect(self.browse_input)
-        for wd in (icon, title, hint, self.btn_start):
+        self.btn_stack = QPushButton("Stack photos into one picture...")
+        self.btn_stack.setToolTip("HDR from different exposures, average, without passers-by, star trails")
+        self.btn_stack.clicked.connect(self.open_stacking)
+        for wd in (icon, title, hint, self.btn_start, self.btn_stack):
             v.addWidget(wd, 0, Qt.AlignmentFlag.AlignHCenter)
         self.recent_box = QVBoxLayout()
         self.recent_box.setSpacing(4)
@@ -391,6 +397,15 @@ class MainWindow(QMainWindow):
         outer.addStretch(1)
         self._fill_recent()
         return page
+
+    def open_stacking(self):
+        from .stack_window import StackWindow
+        if self.stack_window is None or not self.stack_window.isVisible():
+            self.stack_window = StackWindow()
+            self.stack_window.setStyleSheet(T.stylesheet(self.c))
+        self.stack_window.show()
+        self.stack_window.raise_()
+        self.stack_window.activateWindow()
 
     # ---------------------------------------------------------------- recent folders, drag and drop
     def recent(self) -> list[str]:
@@ -463,6 +478,8 @@ class MainWindow(QMainWindow):
         self.c = c = T.colors(self.theme)
         QApplication.instance().setPalette(T.palette(c))
         self.setStyleSheet(T.stylesheet(c))
+        if self.stack_window is not None:
+            self.stack_window.setStyleSheet(T.stylesheet(c))
         self._color_chart(c)
         self._set_icons()
         self.show_checks()
@@ -1530,6 +1547,9 @@ class MainWindow(QMainWindow):
             self._task[1].set()
             self.status("Cancelling...")
             self.wait_for_task(60)
+        if self.stack_window is not None and self.stack_window.isVisible() and not self.stack_window.close():
+            ev.ignore()
+            return
         self.stop_play()
         self.save_project()
         self.qs.setValue("geometry", self.saveGeometry())
@@ -1604,6 +1624,11 @@ def gui_smoke_test(folder, timeout: float = 120.0) -> int:
         win.refit()
         app.processEvents()
         ok = len(win.get_curve().anchors) == 1
+    win.open_stacking()
+    app.processEvents()
+    if getattr(sys, "frozen", False) and win.stack_window.missing:
+        print(win.stack_window.missing)
+        ok = False
     win.close()
     app.processEvents()
     print(f"GUI smoke test: {'PASS' if ok else 'FAIL'}")

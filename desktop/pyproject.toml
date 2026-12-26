@@ -5,10 +5,10 @@ build-backend = "hatchling.build"
 [project]
 name = "timelapse-studio"
 dynamic = ["version"]
-description = "Deflicker timelapse image sequences with an interactive brightness curve and export H.264 / H.265 / ProRes video."
+description = "Deflicker timelapse image sequences with an interactive brightness curve and export H.264 / H.265 / ProRes video; stack photos (HDR, average, star trails)."
 readme = "README.md"
 license = "MIT"
-license-files = ["LICENSE", "THIRD_PARTY_NOTICES.md"]
+license-files = ["LICENSE", "THIRD_PARTY_NOTICES.md", "ENGINE_LICENSES.txt"]
 requires-python = ">=3.10"
 authors = [{ name = "Jingbiao Mei" }]
 keywords = ["timelapse", "deflicker", "photography", "video", "ffmpeg", "lightroom"]
@@ -59,7 +59,7 @@ path = "timelapse_studio/_version.py"
 packages = ["timelapse_studio"]
 
 [tool.hatch.build.targets.sdist]
-include = ["timelapse_studio", "tests", "README.md", "CHANGELOG.md", "LICENSE", "THIRD_PARTY_NOTICES.md",
+include = ["timelapse_studio", "tests", "README.md", "CHANGELOG.md", "LICENSE", "THIRD_PARTY_NOTICES.md", "ENGINE_LICENSES.txt",
            "requirements.txt", "launch.py"]
 
 [tool.pytest.ini_options]

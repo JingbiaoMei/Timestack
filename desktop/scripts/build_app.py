@@ -1,6 +1,7 @@
 """Build the standalone app for this OS, test the frozen build, and archive it.
 
-Run from the project root (needs `pip install pyinstaller` in the active environment):
+Run from the project root (needs `pip install pyinstaller` in the active environment, and Rust for the
+stacking engine):
 
     python scripts/build_app.py                   # build + test + archive
     python scripts/build_app.py --skip-tests      # build + archive only
@@ -45,7 +46,9 @@ def run(cmd, **kw):
     return subprocess.run([str(c) for c in cmd], check=True, **kw)
 
 
-def build() -> None:
+def build(engine: bool = True) -> None:
+    if engine:
+        run([sys.executable, ROOT / "scripts" / "build_engine.py"])
     for p in (DIST / "TimelapseStudio", DIST / "TimelapseStudio.app"):
         if p.exists():
             shutil.rmtree(p)
@@ -55,7 +58,7 @@ def build() -> None:
     shutil.rmtree(WORK, ignore_errors=True)
     folder = DIST / "TimelapseStudio"
     if folder.exists():
-        for name in ("LICENSE", "THIRD_PARTY_NOTICES.md"):
+        for name in ("LICENSE", "THIRD_PARTY_NOTICES.md", "ENGINE_LICENSES.txt"):
             shutil.copy2(ROOT / name, folder / name)
     if not IS_WIN and not IS_MAC:
         shutil.copy2(ROOT / "timelapse_studio" / "resources" / "icon.png", folder / "timelapse-studio.png")
@@ -112,10 +115,12 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--label", default=default_label(), help="archive suffix, e.g. windows-x64 (default: this machine)")
     ap.add_argument("--skip-tests", action="store_true")
+    ap.add_argument("--keep-engine", action="store_true",
+                    help="use the stacking engine that is already in timelapse_studio/bin")
     ap.add_argument("--no-archive", action="store_true")
     args = ap.parse_args()
     t0 = time.time()
-    build()
+    build(engine=not args.keep_engine)
     if not args.skip_tests:
         test_frozen()
     app = DIST / ("TimelapseStudio.app" if IS_MAC else "TimelapseStudio")

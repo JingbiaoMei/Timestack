@@ -3,9 +3,17 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/),
 and versions follow [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [0.3.0] - 2026-12-25
 
 ### Added
+- **Stack photos into one picture:** File → Stack photos, or the button on the start page. HDR, average, without
+  passers-by, trails, comet trails and darkest, with the same engine as Timestack on Android and in the browser.
+  - **HDR for whole folders:** photos shot with exposure bracketing are sorted into their sets, and each set becomes
+    a picture.
+  - **Line up the photos** taken by hand. Photos that show something else are left out, and the result says so.
+    Photos blurred by camera shake count for less in HDR, and are named.
+  - From JPEGs, or from the full-size JPEG inside raw files (ARW, NEF, CR2, DNG, PEF ...); to JPEG or 16-bit TIFF.
+  - From the command line: `tlstudio --stack hdr FOLDER ...`, and `mean`, `median`, `lighten`, `comet`, `darken`.
 - **Start page:** drop a folder (or a photo from it) anywhere on the window, choose one, or open one of the
   last six.
 - **Undo and redo** (Ctrl+Z, Ctrl+Y) for the curve's settings and anchors.

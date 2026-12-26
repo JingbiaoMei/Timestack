@@ -18,10 +18,15 @@ from timelapse_studio._version import __version__ as VERSION  # noqa: E402
 import imageio_ffmpeg  # noqa: E402
 
 ffmpeg = Path(imageio_ffmpeg.get_ffmpeg_exe())
-binaries = [(str(ffmpeg), "imageio_ffmpeg/binaries")]          # collected as a binary: signed on macOS
+engine = ROOT / "timelapse_studio" / "bin" / ("timestack-engine.exe" if sys.platform == "win32" else "timestack-engine")
+if not engine.is_file():
+    raise SystemExit("Build the stacking engine first: python scripts/build_engine.py")
+binaries = [(str(ffmpeg), "imageio_ffmpeg/binaries"),          # collected as binaries: signed on macOS
+            (str(engine), "timelapse_studio/bin")]
 datas = collect_data_files("pyqtgraph", excludes=["**/examples/**"])
 datas += [(str(ROOT / "timelapse_studio" / "resources"), "timelapse_studio/resources"),
-          (str(ROOT / "LICENSE"), "."), (str(ROOT / "THIRD_PARTY_NOTICES.md"), ".")]
+          (str(ROOT / "LICENSE"), "."), (str(ROOT / "THIRD_PARTY_NOTICES.md"), "."),
+          (str(ROOT / "ENGINE_LICENSES.txt"), ".")]
 
 excludes = [
     "tkinter", "pydoc_data", "pkg_resources", "setuptools", "pytest", "IPython", "matplotlib",
@@ -39,7 +44,7 @@ a = Analysis(
     pathex=[str(ROOT)],
     binaries=binaries,
     datas=datas,
-    hiddenimports=["timelapse_studio.gui", "timelapse_studio.selftest", "pyqtgraph.exporters"],
+    hiddenimports=["timelapse_studio.gui", "timelapse_studio.stacking", "timelapse_studio.stack_window", "timelapse_studio.selftest", "pyqtgraph.exporters"],
     excludes=excludes,
     noarchive=False,
     optimize=0,

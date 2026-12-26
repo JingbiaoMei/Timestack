@@ -11,4 +11,5 @@
 | Linux x64 (glibc 2.35+, e.g. Ubuntu 22.04+) | `TimelapseStudio-*-linux-x64.tar.gz` | Extract, run `./TimelapseStudio`. Optional: `./install-desktop-entry.sh` adds a menu entry. Needs `libxcb-cursor0` on X11. |
 | Any (Python 3.10+) | The `.whl` below: `pipx install <its download link>` (not on PyPI yet) | Commands: `timelapse-studio` (app), `tlstudio` (console). |
 
-Every download includes `tlstudio` for batch rendering (`tlstudio --batch FOLDER ...`) and `tlstudio --self-test`.
+Every download includes `tlstudio` for batch rendering (`tlstudio --batch FOLDER ...`), stacking (`tlstudio --stack hdr
+FOLDER ...`) and `tlstudio --self-test`. The `.whl` has no stacking engine: use one of the apps for stacking.

@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
 """Writes the licences of everything inside the apps: shown under Settings, About on Android, and linked
-from the web app's page.
+from the web app's page. The desktop app's list covers the stacking engine only: the rest is in
+desktop/THIRD_PARTY_NOTICES.md.
 
-    scripts/licenses.py            write android/app/src/main/assets/licenses.txt and web/licenses.txt
+    scripts/licenses.py            write android/app/src/main/assets/licenses.txt, web/licenses.txt and
+                                   desktop/ENGINE_LICENSES.txt
     scripts/licenses.py --check    fail if either is out of date (CI runs this)
 
 The Rust crates and their licence files come from Cargo.lock and the crates' own sources. The
@@ -23,8 +25,9 @@ ROOT = Path(__file__).resolve().parent.parent
 APPS = [
     (ROOT / "android/app/src/main/assets/licenses.txt", "timestack-jni", "aarch64-linux-android"),
     (ROOT / "web/licenses.txt", "timestack-web", "wasm32-unknown-unknown"),
+    (ROOT / "desktop/ENGINE_LICENSES.txt", "timestack-engine", "x86_64-pc-windows-msvc"),
 ]
-OWN = {"timestack-core", "timestack-jni", "timestack-web"}
+OWN = {"timestack-core", "timestack-jni", "timestack-web", "timestack-engine"}
 # Crates without a licence file of their own, and the crate of the same project that has it.
 SAME_AS = {"alloc-stdlib": "alloc-no-stdlib"}
 # The Apache License's text is taken from this crate.
