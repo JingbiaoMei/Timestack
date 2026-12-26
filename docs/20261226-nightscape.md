@@ -54,3 +54,23 @@ FWHM in the upper sky, in pixels. The populations of detected stars can differ.
 The drawn ridge looks single and the window stays bright. There are small coloured specks along
 the finest diagonal branches. These scenes informed the thresholds. A bright skyline, moving
 leaves, or foreground and sky of the same colour and brightness may need painting.
+
+## Rendering and Studio
+
+Nightscape is a still picture. Raw files use the camera white balance and colour matrix. Aim
+for 4.4% linear green in the sky, limiting exposure gain to 0.5–64. JPEGs use their existing
+exposure and are converted to linear sRGB first. TIFF and JPEG use the first file's shooting
+details where readable, including raw files built like TIFF. A half-pixel offset from a test
+star of peak 30,000 yielded 28,988 with cubic interpolation and 26,154 with bilinear.
+
+In Studio select Nightscape, then Correct the sky on the finished picture. Blue marks sky.
+Paint either layer, zoom for fine work and undo whole strokes. Save a copy keeps the original.
+The automatic mask is immutable. Only the two display-ready 16-bit layers, mask and details
+are needed for another join. The editor uses the alternate warped layer under predicted ground.
+Painting cannot recover observations already excluded from a stack. Layers last for the window.
+The CLI accepts `--stack nightscape` too. A folder with raw files uses those in preference to
+JPEGs for this kind. Studio now ships the existing rawler decoder and its licence notice.
+
+The first timing on a busy machine took 157.9 s and 1,846,876 KiB peak for 20 full-size inputs
+repeated from three raw files. It included JPEG output. Saving a corrected TIFF took 7.6 s.
+All 20 matched. Removing intermediate cache copies and measuring again is in progress.

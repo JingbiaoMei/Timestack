@@ -15,11 +15,11 @@ pub struct Layers {
     pub aligned: usize,
 }
 
-/// Allow 320 MiB for all the resampled strips together. A 61 MP pair of
+/// Allow 240 MiB for all the resampled strips together. A 61 MP pair of
 /// layers and two byte masks take another 854 MB. Source bands are read in
 /// batches limited separately, including when a rotation spans many rows.
 fn strip(w: usize, n: usize, bin: usize) -> usize {
-    ((320 << 20) / (7 * w * n)).min(384).max(bin) / bin * bin
+    ((240 << 20) / (7 * w * n)).min(384).max(bin) / bin * bin
 }
 
 /// Stacks both layers and finds their mask. Return false from progress to cancel.
@@ -72,7 +72,7 @@ pub fn integrate(frames: &[Prepared], mut progress: impl FnMut(usize, usize) -> 
         let end = (y + rows).min(h);
         let bands: Vec<_> = transforms.iter().map(|t| source(t.as_ref(), y, end, w, h)).collect();
         let largest = bands.iter().map(|&(a, b)| b - a).max().unwrap().max(1);
-        // read_rows uses one byte buffer and one sample buffer.
+        // Up to 128 MiB of source rows, or one band for a very large rotation.
         let batch = ((256 << 20) / (largest * w * 12)).clamp(1, n);
         let mut parts = Vec::with_capacity(n);
         for (k, group) in files.chunks_mut(batch).enumerate() {
