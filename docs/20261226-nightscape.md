@@ -285,20 +285,26 @@ do not establish how well a real skyline joins. No private image was viewed.
 
 ### Twenty full-size photos
 
-Before the mask revision, the Studio engine ran on the three local raw files repeated to 20, with all 20 matched
-both times. The computer was shared, with no build or test running alongside in this checkout.
-Both times were under a minute. I could not arrange an exclusively idle computer. Times below
-are seconds from launch through each stage, with a separate edit after the JPEG. Peak resident
-memory across the runs was **1,270 MB**.
+The Studio engine at `0caf471` ran on the three local raw files repeated to 20. All 20
+matched both times. The computer was shared, with no build or test running alongside
+in this checkout. I could not arrange an exclusively idle computer. Times below are
+seconds from launch through each stage, with a separate edit after the JPEG. Peak
+resident memory across both runs was **1,286 MB**.
 
 | Run | Photos ready | Ground ready | Both stacks | JPEG and preview | CPU seconds to JPEG | Edited TIFF |
 |---|---:|---:|---:|---:|---:|---:|
-| 1 | 22.03 | 26.40 | 46.12 | 48.17 | 101.69 | 1.54 |
-| 2 | 13.48 | 16.18 | 30.32 | 32.70 | 100.21 | 2.40 |
+| 1 | 8.93 | 11.09 | 23.90 | 25.66 | 114.34 | 1.15 |
+| 2 | 9.93 | 12.76 | 27.66 | 29.53 | 116.79 | 1.46 |
 
 These are warm local files. Repeating three photos tests the full amount of development,
 resampling and disk work, with less variety in star motion and noise than 20 distinct photos.
 The times exclude importing files from a camera or a phone's document provider.
+Before review, the same test took 48.17 and 32.70 seconds, with 1,270 MB peak memory.
+The lower elapsed times here do not establish a speedup. Other work on the computer
+varied between runs. CPU time increased from 101.69 and 100.21 seconds. The new mask
+tracks fainter stars and the join processes substantially more of the picture as sky.
+The per-frame star lists also use more memory in very crowded fields. The measurements
+cover the tested sensor and sequence length.
 
 Earlier measurements on the shared machine varied widely. Twenty frames took 157.88 s in
 the first version, 87.03 s after reading strips directly into the RGB buffers, and 96.21 s
@@ -338,6 +344,11 @@ the layers is timed separately. The test repeats the input list and does no dedu
   including the brush, saving an edited copy from the Stack window, and rejoining with the
   source files removed. `ruff check .` passed. A separate `--stack nightscape --tiff` run on
   ten drawn JPEGs produced a TIFF with 16 bits per channel and a Nightscape description.
+- Two additional runs used drawn stars in the upper part of the picture and an otherwise
+  featureless view, with the same background level from top to bottom. Studio displayed
+  the border sentence in the result notes and saved a 16-bit correction after removal of
+  the inputs. The host JNI test with this kind of drawing returned `check_border: true`
+  and passed the same cancellation, brush and undo assertions.
 - No phone, Android UI, Android document provider, Windows or macOS run. No native speaker
   review of the ten language versions. No account is needed.
 
@@ -355,14 +366,15 @@ Nightscape, reset a DNG output choice to JPEG or TIFF. No changes were made to H
 
 Nightscape keeps stars as points and the ground sharp in tripod shots. Android and Timelapse
 Studio can stack raw files or JPEGs, correct the sky with a brush and save a new JPEG or 16-bit
-TIFF without stacking again.
+TIFF without stacking again. If the border is uncertain, the result asks you to check it.
 
 **README and guide**
 
 For a quieter night sky, shoot 10 to 30 photos on a tripod at one exposure. Use a shutter speed
-that keeps stars round. Choose Nightscape under Stack on Android or in Timelapse Studio. Use
-Correct the sky to paint around branches or rooftops. Keep plenty of space free for temporary
-files. On Android you can select ARW and DNG files directly. Nightscape makes a still picture only.
+that keeps stars round. In Stack, choose the photos and select Nightscape. On Android you can
+pick ARW and DNG files directly. Check the gaps between branches and buildings, then use
+Correct the sky to paint over any mistakes. Keep plenty of space free for temporary files.
+Nightscape makes a still picture only.
 
 **Building**
 
