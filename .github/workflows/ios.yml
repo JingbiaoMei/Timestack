@@ -10,10 +10,23 @@ permissions:
   contents: read
 
 jobs:
+  # One Mac per device: a second simulator on the same Mac starts so slowly that it loses taps.
   simulator:
+    name: ${{ matrix.device }}
     runs-on: macos-26
     timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - device: iPhone 17
+            results: Phone
+          - device: iPad (A16)
+            results: Tablet
+            tests: -only-testing:TimestackUITests/Pictures/testLightEnglish
     env:
+      DEVICE: ${{ matrix.device }}
+      RESULTS: ${{ matrix.results }}
       CARGO_BUILD_JOBS: "3"
       RAYON_NUM_THREADS: "3"
       DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
@@ -28,15 +41,17 @@ jobs:
           {
             xcodebuild -version
             xcrun simctl list devices available | tee devices.log
-            # Start the newest phone while the host package and app build.
-            phone=$(awk -F '[()]' '/^    iPhone 17 \(/ { id=$2; state=$4 } END { if (state=="Shutdown") print id }' devices.log)
-            if [[ -n "$phone" ]]; then xcrun simctl boot "$phone"; fi
+            # Start the newest one while the app builds.
+            simulator=$(awk -v name="    $DEVICE (" 'index($0, name) == 1 { split(substr($0, length(name) + 1), part, /[()]/); id=part[1]; state=part[3] }
+                                                     END { if (state=="Shutdown") print id }' devices.log)
+            if [[ -n "$simulator" ]]; then xcrun simctl boot "$simulator"; fi
             xcrun xcresulttool help export attachments
             swift --version
             rustup target add aarch64-apple-ios aarch64-apple-ios-sim
           } 2>&1 | tee tools.log
 
       - name: Catalogs, notices, native library and Swift package
+        if: matrix.results == 'Phone'
         run: |
           {
             python3 scripts/check_strings.py
@@ -45,35 +60,27 @@ jobs:
           } 2>&1 | tee package.log
 
       - name: Build without signing
-        id: build
         run: |
           scripts/build_ios.sh --simulator-build 2>&1 | tee build.log
 
-      - name: Make each picture and video and capture the screens
+      # The iPhone makes each picture and video. The iPad's tour checks its layout.
+      - name: Make pictures and videos and capture the screens
         run: |
-          scripts/build_ios.sh --simulator-test 2>&1 | tee phone.log
-
-      - name: Check the iPad layout
-        if: always() && steps.build.outcome == 'success'
-        run: |
-          DEVICE='iPad (A16)' RESULTS=Tablet scripts/build_ios.sh --simulator-test \
-            -only-testing:TimestackUITests/Pictures/testLightEnglish 2>&1 | tee tablet.log
+          scripts/build_ios.sh --simulator-test ${{ matrix.tests }} 2>&1 | tee simulator.log
 
       - name: Export screenshots
         if: always()
         run: |
           mkdir -p screens
-          for name in Phone Tablet; do
-            if [[ -d "$name.xcresult" ]]; then
-              xcrun xcresulttool export attachments --path "$name.xcresult" --output-path "screens/$name" 2>&1 | tee -a export.log
-              find "screens/$name" -type f \( -iname '*.png' -o -iname '*.jpg' -o -iname '*.heic' \) | grep .
-            fi
-          done
+          if [[ -d "$RESULTS.xcresult" ]]; then
+            xcrun xcresulttool export attachments --path "$RESULTS.xcresult" --output-path "screens/$RESULTS" 2>&1 | tee export.log
+            find "screens/$RESULTS" -type f \( -iname '*.png' -o -iname '*.jpg' -o -iname '*.heic' \) | grep .
+          fi
 
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: simulator-screens-and-logs
+          name: simulator-screens-and-logs-${{ matrix.results }}
           path: |
             screens/
             *.log
@@ -85,7 +92,7 @@ jobs:
         run: |
           # Match diagnostics, not the list of compiler options and build settings.
           pattern='(^|:[0-9]+(:[0-9]+)?: |^xcodebuild: )(fatal )?error(:|\[)|^Test Case .* failed |^--- FAILED|^test .* \.\.\. FAILED|^thread .* panicked|^\*\* .* FAILED \*\*|^(AssertionError|Traceback|Exception|fatal:|Missing in |.* needs scripts/build_ios.sh --words|iOS dependencies differ)'
-          for log in tools package build phone tablet export; do
+          for log in tools package build simulator export; do
             if [[ -f "$log.log" ]]; then
               grep -Hm 12 -E "$pattern" "$log.log" || true
             fi
