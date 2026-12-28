@@ -10,6 +10,7 @@ For Android; not released yet.
 - **Nightscape** (experimental): a new kind of stack with sharp stars and sharp ground, from 10 to 30 raw files or
   JPEGs taken on a tripod at one exposure. The app finds the sky by itself, says when to check the border, and
   **Correct the sky** paints over mistakes without stacking again.
+- Big 16-bit TIFFs are saved about 20 seconds sooner: Android's gallery no longer reads the whole file first.
 
 ## 1.1.0 - 2026-12-26
 

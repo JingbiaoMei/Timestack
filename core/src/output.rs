@@ -59,13 +59,14 @@ pub fn write_tiff16(img: &Rgb<u16>, path: &Path, orientation: u16, profile: Opti
 /// if `None`).
 ///
 /// The strips are compressed on all cores, a batch at a time, and written in order, so memory stays
-/// at a few strips beyond the picture itself.
+/// at a few strips beyond the picture itself. The directory goes before them: Android's gallery
+/// reads a file up to its directory, which took 20 seconds with a big picture in front of it.
 pub fn tiff16_to(out: &mut (impl Write + Seek), img: &Rgb<u16>, orientation: u16, profile: Option<&[u8]>) -> Result<(), String> {
     tiff_with_details(out, img, orientation, profile, &[])
 }
 
 /// The details (from developed_exif or rendered_exif) go first, so that offsets into them stay valid. The final
-/// directory can then point to the same values and subdirectories without moving them.
+/// directory, right after them, can then point to the same values and subdirectories without moving them.
 pub(crate) fn tiff_with_details(
     out: &mut (impl Write + Seek), img: &Rgb<u16>, orientation: u16, profile: Option<&[u8]>, details: &[u8],
 ) -> Result<(), String> {
@@ -77,14 +78,19 @@ pub(crate) fn tiff_with_details(
         return Err(format!("a TIFF cannot hold a {w}x{h} image"));
     }
     let err = |e: std::io::Error| format!("saving the TIFF: {e}");
-    // Header: little-endian, TIFF 42, the directory's offset (filled in at the end).
-    out.write_all(b"II\x2a\x00\x00\x00\x00\x00").map_err(err)?;
-    let mut at: u64 = 8;
+    let details_end = if details.is_empty() { 8 } else { details.len() as u64 };
+    let base = details_end + details_end % 2;
+    let strips = h.div_ceil(STRIP_ROWS);
+    // The directory is as long whatever the strips' sizes: keep its place, and fill it in at the end.
+    let (empty, directory) = tiff_directory(w, h, orientation, profile, details, base, &vec![0; strips], &vec![0; strips])?;
+    // Header: little-endian, TIFF 42, the directory's offset.
+    out.write_all(b"II\x2a\x00").map_err(err)?;
+    out.write_all(&directory.to_le_bytes()).map_err(err)?;
     if !details.is_empty() {
         out.write_all(details.get(8..).ok_or("incomplete picture details")?).map_err(err)?;
-        at = details.len() as u64;
     }
-    let strips = h.div_ceil(STRIP_ROWS);
+    out.write_all(&vec![0; (base - details_end) as usize + empty.len()]).map_err(err)?;
+    let mut at = base + empty.len() as u64;
     let (mut offsets, mut counts) = (Vec::with_capacity(strips), Vec::with_capacity(strips));
     let batch = rayon::current_num_threads().max(1) * 2;
     for first in (0..strips).step_by(batch) {
@@ -96,14 +102,21 @@ pub(crate) fn tiff_with_details(
             at += bytes.len() as u64;
         }
     }
-    // Values too long for a directory entry, then the directory, each on an even offset.
+    let (filled, _) = tiff_directory(w, h, orientation, profile, details, base, &offsets, &counts)?;
+    out.seek(SeekFrom::Start(base)).map_err(err)?;
+    out.write_all(&filled).map_err(err)?;
+    out.seek(SeekFrom::End(0)).map(|_| ()).map_err(err)
+}
+
+/// Values too long for a directory entry, then the directory, each on an even offset, to go at
+/// `base`; and the directory's own offset in the file.
+#[allow(clippy::too_many_arguments)]
+fn tiff_directory(
+    w: usize, h: usize, orientation: u16, profile: Option<&[u8]>, details: &[u8], base: u64, offsets: &[u64], counts: &[u64],
+) -> Result<(Vec<u8>, u32), String> {
+    let strips = offsets.len();
     let too_big = || "saving the TIFF: over 4 GB, too big for a TIFF".to_string();
-    // `tail` is written from `at` on.
     let mut tail = Vec::new();
-    if at % 2 == 1 {
-        tail.push(0);
-    }
-    let base = at;
     let place = |tail: &mut Vec<u8>, bytes: &[u8]| -> u64 {
         let offset = base + tail.len() as u64;
         tail.extend_from_slice(bytes);
@@ -115,8 +128,8 @@ pub(crate) fn tiff_with_details(
     let le32 = |v: &[u64]| -> Option<Vec<u8>> { v.iter().map(|&x| u32::try_from(x).ok().map(u32::to_le_bytes)).collect::<Option<Vec<_>>>().map(|v| v.concat()) };
     let bits = place(&mut tail, &[16, 0, 16, 0, 16, 0]);
     let resolution = place(&mut tail, &[72, 0, 0, 0, 1, 0, 0, 0]);
-    let strip_offsets = if strips == 1 { offsets[0] } else { place(&mut tail, &le32(&offsets).ok_or_else(too_big)?) };
-    let strip_counts = if strips == 1 { counts[0] } else { place(&mut tail, &le32(&counts).ok_or_else(too_big)?) };
+    let strip_offsets = if strips == 1 { offsets[0] } else { place(&mut tail, &le32(offsets).ok_or_else(too_big)?) };
+    let strip_counts = if strips == 1 { counts[0] } else { place(&mut tail, &le32(counts).ok_or_else(too_big)?) };
     // A directory entry holds up to 4 bytes itself; a profile is always longer.
     let profile = profile.filter(|p| p.len() > 4).map(|p| (p.len() as u32, place(&mut tail, p)));
     const SHORT: u16 = 3;
@@ -177,10 +190,10 @@ pub(crate) fn tiff_with_details(
         }
     }
     tail.extend_from_slice(&[0; 4]); // no further directories
-    let directory = u32::try_from(directory).map_err(|_| too_big())?;
-    out.write_all(&tail).map_err(err)?;
-    out.seek(SeekFrom::Start(4)).map_err(err)?;
-    out.write_all(&directory.to_le_bytes()).map_err(err)
+    if tail.len() % 2 == 1 {
+        tail.push(0);
+    }
+    Ok((tail, u32::try_from(directory).map_err(|_| too_big())?))
 }
 
 /// Rows `y0..y1`, each sample replaced by its difference from the one to its left (the TIFF
@@ -249,6 +262,9 @@ mod tests {
             let path = temp_path(&format!("out-{w}x{h}.tif"));
             write_tiff16(&img, &path, orientation, None).unwrap();
             let (rw, rh, ro, data) = read_tiff(&path);
+            // The directory comes before the picture, for Android's gallery.
+            let bytes = std::fs::read(&path).unwrap();
+            assert!(u32::from_le_bytes(bytes[4..8].try_into().unwrap()) < 1000);
             std::fs::remove_file(&path).unwrap();
             assert_eq!((rw, rh), (w as u32, h as u32));
             assert_eq!(ro, (orientation != 1).then_some(orientation as u32));
