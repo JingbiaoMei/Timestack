@@ -1,0 +1,5 @@
+module CTimestack {
+    header "Timestack.h"
+    link "timestack_ios"
+    export *
+}
