@@ -164,7 +164,7 @@ fun ViewerScreen(nav: Navigator, id: String) {
                                 color = MaterialTheme.colorScheme.tertiary,
                             )
                         }
-                        if (entry.isTiff || entry.picture?.mime == "image/x-adobe-dng") {
+                        if (entry.isTiff || entry.isDng) {
                             Text(
                                 stringResource(if (entry.isTiff) R.string.tiff_preview else R.string.hdr_dng_preview),
                                 style = MaterialTheme.typography.bodySmall,

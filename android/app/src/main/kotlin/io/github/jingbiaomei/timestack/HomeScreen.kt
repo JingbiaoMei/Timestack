@@ -272,7 +272,7 @@ private fun HistoryCard(entry: HistoryEntry, onClick: () -> Unit) {
                 Modifier.align(Alignment.TopEnd).padding(6.dp),
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                if (entry.isTiff) Badge { Text("TIFF", style = MaterialTheme.typography.labelSmall) }
+                if (entry.isTiff || entry.isDng) Badge { Text(if (entry.isDng) "DNG" else "TIFF", style = MaterialTheme.typography.labelSmall) }
                 if (entry.video != null) Badge { Icon(AppIcons.Video, stringResource(R.string.with_video), Modifier.size(14.dp)) }
             }
         }

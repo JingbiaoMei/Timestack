@@ -44,6 +44,7 @@ data class HistoryEntry(
     val nightWarning: String? = null,
 ) {
     val isTiff get() = picture?.mime == "image/tiff"
+    val isDng get() = picture?.mime == "image/x-adobe-dng"
     val make get() = when {
         timeLapse -> Make.TimeLapse
         video != null -> Make.Both

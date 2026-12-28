@@ -300,6 +300,7 @@ object StackJob {
         val total = spec.inputs.size
         if (spec.mode == NIGHT) {
             val night = spec
+            log("Stacking $total photos: ${night.mode}")
             try {
                 val preview = Thumbnails(context).load(night.inputs[total / 2].uri)
                 val entry = runNight(context, night) { done, fraction, saving ->
@@ -307,8 +308,12 @@ object StackJob {
                     onProgress(done, total)
                 }
                 clearFiles(context)
+                entry.nightWarning?.let { log("Check the picture: $it") }
+                entry.picture?.let { log("SAVED ${it.location}") }
+                log("DONE frames=$total skipped=0 seconds=%.1f".format(entry.seconds))
                 _state.value = StackState.Finished(entry)
             } catch (e: CancellationException) {
+                log("Cancelled")
                 if (discardOnStop) clearFiles(context)
                 _state.value = StackState.Idle
                 throw e

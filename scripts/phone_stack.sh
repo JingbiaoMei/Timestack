@@ -1,18 +1,19 @@
 #!/usr/bin/env bash
-# Stacks JPEGs on a phone over adb, the same way the app does: installs the APK, copies the JPEGs
+# Stacks photos on a phone over adb, the same way the app does: installs the APK, copies the photos
 # into the app's stack-input folder, stacks them and copies the results back to output/phone/.
 #
-#   scripts/phone_stack.sh [--mode lighten|comet|mean|latest|darken|median|hdr] [--line-up] [--length FRAMES]
-#                          [--format jpeg|tiff]
+#   scripts/phone_stack.sh [--mode lighten|comet|mean|latest|darken|median|hdr|nightscape] [--line-up] [--length FRAMES]
+#                          [--format jpeg|tiff|dng]
 #                          [--video 4k|hd] [--fps N] [--plain] [--time-lapse] [--no-install] [--no-pull]
 #                          [FILE ...]
 #
+# The photos are JPEGs, or raw files for hdr (which can also save a DNG) and nightscape.
 # --line-up moves each photo to fit the others, for photos taken by hand (mean, median and hdr).
 # --video makes a video of the stack building up beside the picture, as the app's Stack and time
 # lapse does; with --plain, of the photos as they are. --time-lapse makes only the video (4K unless
 # --video says otherwise), as the app's Time lapse does. A plain time lapse is --mode latest --time-lapse.
 #
-# Without FILEs, the JPEGs already in the app's stack-input folder are stacked again. The results
+# Without FILEs, the photos already in the app's stack-input folder are stacked again. The results
 # also stay on the phone, in Pictures/Timestack (and Movies/Timestack for --video). With more than
 # one phone connected, choose one with ANDROID_SERIAL. --no-pull leaves the results on the phone only,
 # which helps over a slow wireless connection. Build the APK first: scripts/build_android.sh
@@ -47,7 +48,7 @@ while [ $# -gt 0 ]; do
     --line-up) lineup=1; shift ;;
     --no-install) install=0; shift ;;
     --no-pull) pull=0; shift ;;
-    -h | --help) sed -n 2,18p "$0"; exit 0 ;;
+    -h | --help) sed -n 2,19p "$0"; exit 0 ;;
     *) files+=("$1"); shift ;;
   esac
 done

@@ -52,10 +52,10 @@ class MainActivity : ComponentActivity() {
      * finished.
      *
      * For testing over adb (scripts/phone_test.sh, scripts/phone_stack.sh): the extra `run` is
-     * tests, heat or all (with `heat_seconds`) for the phone test, or stack to stack the JPEGs in
+     * tests, heat or all (with `heat_seconds`) for the phone test, or stack to stack the photos in
      * the app's own stack-input folder (with `mode`, `length`, `format`, `video` 4k or hd with `fps`
      * and `plain` for a video, and `time_lapse` for only the video). In a debug build, new opens the
-     * screen for a new `make` (stack, timelapse or both) with those JPEGs chosen, to test the screens
+     * screen for a new `make` (stack, timelapse or both) with those photos chosen, to test the screens
      * without the system's file picker.
      */
     private fun handle(intent: Intent) {
@@ -80,17 +80,17 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    /** The JPEGs in the app's own stack-input folder, in name order. */
+    /** The JPEGs and raw files in the app's own stack-input folder, in name order. */
     private fun inboxFiles(): List<File> =
         getExternalFilesDir("stack-input")
-            ?.listFiles { f: File -> f.isFile && f.name.lowercase().let { it.endsWith(".jpg") || it.endsWith(".jpeg") } }
+            ?.listFiles { f: File -> f.isFile && f.name.lowercase().let { it.endsWith(".jpg") || it.endsWith(".jpeg") || rawPhoto(it) } }
             ?.sortedBy { it.name.lowercase() }
             .orEmpty()
 
     private fun stackInbox(intent: Intent) {
         val files = inboxFiles()
         if (files.size < 2) {
-            StackJob.hookFailed(this, "fewer than 2 JPEGs in stack-input")
+            StackJob.hookFailed(this, "fewer than 2 photos in stack-input")
             return
         }
         val spec = StackSpec(
