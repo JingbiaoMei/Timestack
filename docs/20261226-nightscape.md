@@ -2,11 +2,24 @@
 
 2026-12-26
 
-**No real nightscape has been tried.** The three available raw files show stars
-and allow checks of sky coverage, star alignment, speed and memory. We need consecutive tripod exposures with
-ground, unchanged framing and exposure, ideally 10–30 each at 14 and 35 mm. Please include dark
-ridges, snow or pale rock, trees, windows, a lake, haze, moonlight and low stars passing behind
-the ridge. An upright shot with a cliff against one side would also be useful.
+## Field tests, 2026-12-29
+
+Seven real sequences, including six with foregrounds, are now available for numerical
+checks. The photographs, masks and results were kept private. No private image was viewed.
+
+The release produced straight vertical runs of up to 1,414 pixels. A single cut per
+column can enclose an entire open space between branches. In addition, the test for
+fine detail above that cut expects a dark branch or a very bright lamp. Stationary
+points on the ground can dominate the bright list when the stars barely move.
+
+On the first 12 JPEGs in the web night sample, 87.62% of the whole mask was correct
+but only 0.97% of the visible far ridge was ground. There was no warning. I used the
+ridge functions in `scripts/demo_frames.py` for the two true boundaries. On the first
+36 new development drawings only 12 reached 99%, with seven silent failures below 95%.
+
+The measurements below from 2026-12-26 describe development before the release.
+
+## Original design
 
 Android and Timelapse Studio share the implementation in `core/src/nightscape/`. The apps read
 one raw file at a time. Two finished layers and a mask allow quick corrections. The web app is
