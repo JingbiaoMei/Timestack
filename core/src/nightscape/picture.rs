@@ -3,7 +3,7 @@
 
 use super::*;
 use super::mask::View;
-use crate::color::{Look, to_srgb16};
+use crate::color::Look;
 use crate::decode::{Kind, decode_jpeg, detect};
 use crate::develop::HotPixelSearch;
 use crate::{metadata, output};
@@ -68,6 +68,7 @@ pub fn make(files: &[PathBuf], dir: &Path, mut progress: impl FnMut(Progress) ->
     let hot = search.finish();
     let mut frames = Vec::new();
     let mut is_jpeg = false;
+    let mut reference = Vec::new();
     for (i, path) in files.iter().enumerate() {
         let bytes = fs::read(path).map_err(storage)?;
         let compressed = detect(&bytes) == Kind::Jpeg;
@@ -81,6 +82,7 @@ pub fn make(files: &[PathBuf], dir: &Path, mut progress: impl FnMut(Progress) ->
             fs::write(dir.join("details"), details).map_err(storage)?;
         }
         drop(bytes);
+        if i == n / 2 && !compressed { reference = highlights::reference(&dev.image); }
         let s = settings(dev.image.height);
         frames.push(prepare_developed(dev, &dir.join(format!("frame-{i}")), &s)?);
         if !progress(Progress::Reading(i + 1, n)) { return Err("Cancelled".into()); }
@@ -92,10 +94,10 @@ pub fn make(files: &[PathBuf], dir: &Path, mut progress: impl FnMut(Progress) ->
     let gain = if is_jpeg { 1.0 } else { brightness(&layers) };
     let look = Look::camera(r.white_balance, r.xyz_to_camera.as_ref(), gain);
     if layers.warning.is_none() {
-        write_cache(&to_srgb16(&layers.sky, &look), &dir.join("sky"))?;
+        write_cache(&highlights::render(&layers.sky, &look, &reference, false), &dir.join("sky"))?;
     }
     drop(layers.sky);
-    write_cache(&to_srgb16(&layers.ground, &look), &dir.join("ground"))?;
+    write_cache(&highlights::render(&layers.ground, &look, &reference, true), &dir.join("ground"))?;
     fs::write(dir.join("mask"), layers.mask.data).map_err(storage)?;
     let info = json!({
         "width": r.width, "height": r.height, "frames": n, "orientation": r.orientation,
