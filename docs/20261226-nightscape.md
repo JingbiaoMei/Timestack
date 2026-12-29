@@ -2,18 +2,514 @@
 
 2026-12-26
 
-**No real nightscape has been tried.** The three available raw files show stars
-and allow checks of sky coverage, star alignment, speed and memory. We need consecutive tripod exposures with
-ground, unchanged framing and exposure, ideally 10–30 each at 14 and 35 mm. Please include dark
-ridges, snow or pale rock, trees, windows, a lake, haze, moonlight and low stars passing behind
-the ridge. An upright shot with a cliff against one side would also be useful.
+## Enclosed foregrounds, 2026-12-29
+
+Four additional ground marks exposed an error in the field revision. It admitted
+a whole smooth patch enclosed by ground if the colour resembled the top of
+the sky. Its light was only 35–41% of the open sky above it. None of the four
+patches contained a matched star. The original marks had missed the problem.
+
+The fix is confined to Nightscape. In the textured foreground pass, collect
+the lowest open sky in each column and the average at each height. A gap
+must pass the colour test and a majority of its samples must also fit the
+light. Allow a quarter below the column reference and a quarter above the
+brighter of the two references, so a glow can get stronger towards the ground.
+A mismatch prompts **Check the border between sky and ground**.
+
+A border sample touches the other side horizontally or vertically. I count
+both sides. A **thread** is a sample that belongs to no solid 2 × 2 square
+of its own side, extending the last pixel at the image edge. This includes
+**dots** with no matching neighbour among the eight around them. Real twigs
+can count as threads too. On the textured mask, if more than one in ten
+interior border samples is a thread before cleanup, ask for a check even
+if the result looks smooth. Only solid neighbours in a 5 × 5 window vote
+at transitions. Remove residual threads on each side in turn. Restore a
+disputed star with its immediate neighbours so its core stays together.
+The mask on small pictures and the brush are unchanged.
+
+### All field marks and borders
+
+The four new ground marks were all 100% in the release. In round 3
+real scene 4 fell to 6.31% and 8.02%, real scene 5 to 8.15% and 13.96%.
+They are **100% again**. Both pictures now request a border check.
+All 48 marks exceed 98%. The lowest was 98.109%. The largest loss was
+0.029 percentage points (real scene 1, eighth mark, 98.509% → 98.480%).
+The longest uninterrupted vertical transition was 46 pixels. Both marked
+sky areas in scene 6 and every pixel in scene 7 were still sky.
+
+Each cell gives isolated dots, total thread pixels including those dots,
+and all border pixels. Counts use the whole mask, including the frame
+edges, before any painting. The last column also gives the thread share.
+
+| Real scene | Release | Round 3 | Round 4 |
+|---|---:|---:|---:|
+| 1 | 3064 / 32949 / 252420 | 554 / 9879 / 130671 | 0 / 13 / 99947 (0.013%) |
+| 2 | 916 / 17975 / 180506 | 398 / 7395 / 123838 | 0 / 17 / 99099 (0.017%) |
+| 3 | 1788 / 28825 / 211035 | 404 / 3392 / 27528 | 0 / 1 / 19254 (0.005%) |
+| 4 | 280 / 5011 / 52094 | 550 / 6513 / 35702 | 0 / 0 / 15516 (0%) |
+| 5 | 389 / 6758 / 59172 | 740 / 7872 / 37424 | 0 / 0 / 15566 (0%) |
+| 6 | 82 / 4300 / 67887 | 177 / 2377 / 25693 | 0 / 0 / 18884 (0%) |
+| 7 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 (no border) |
+
+In the reported strip alone, there were 213 → 1499 → 0 thread pixels
+in real scene 4 and 340 → 2260 → 0 in real scene 5. The revised masks
+still have 309 and 314 border pixels there. The count includes the entire
+strip in all three versions.
+
+Warnings increased from two to five of the seven scenes. The new checks
+flagged real scenes 3, 4 and 5 even though every mark now passes. They
+record doubt about the automatic choice before smoothing.
+
+### A second check in the finished picture
+
+A clean mask can still leave noise where only the middle frame contributes
+to the sky. I counted a **colour spike** when any of R−G, G−B or B−R at a
+border sample was more than eight levels outside the range of its available
+eight neighbours. Values are on a 0–255 scale. I measured both the joined
+16-bit layers and the decoded JPEG, using all borders including the frame
+edges. This test is independent of the thread count.
+
+After the mask change alone, the two 16-bit joins still had 3 and 23 spikes.
+At raw sky pixels touching ground, the new colour pass checks for an isolated
+excursion outside the adjacent sky colours. It moves colour two thirds of
+the way towards their mean, keeping the weighted light level. It skips
+bright peaks, strong colour edges and gaps with fewer than three supporting
+samples. Ground, open sky and JPEG inputs bypass it. It keeps two rows of
+corrections, so a change cannot influence the next row.
+
+| Real scene and output | Release | Round 3 | Round 4 |
+|---|---:|---:|---:|
+| 4, 16-bit | 1335 | 69 | 0 |
+| 4, JPEG | 1121 | 3 | 0 |
+| 5, 16-bit | 1385 | 310 | 0 |
+| 5, JPEG | 953 | 27 | 0 |
+
+The largest excursions remaining were 5.6 and 6.0 levels in 16-bit output,
+4 and 5 in JPEG. These are numerical tests for isolated specks. They cannot
+rule out every visible defect, or distinguish a true coloured point source
+from a speck. Tight gaps and fine branches can lose detail when smoothed.
+Spikes also fell on the other borders. The 16-bit / JPEG counts were
+193 / 102 → 53 / 53 in real scene 1, 66 / 16 → 15 / 8 in scene 2,
+113 / 64 → 54 / 45 in scene 3 and 1 / 0 → 0 / 0 in scene 6.
+
+As a check independent of where the mask puts the border, I repeated the
+test over **all 66,000 pixels** of the same right-edge strip in each
+version. To separate existing colour detail from changes due to joining,
+I also saved the entire picture with the ground brush covering it. I
+counted spikes above eight levels that also exceeded the spike at the
+same point in that ground-only picture by more than eight. Both JPEGs
+used the same quality. The 16-bit counts for release → round 3 → round 4
+were 2 → 23 → 0 and 9 → 151 → 0. For JPEG they were 0 → 0 → 0 and
+1 → 34 → 0. There are still colour extrema within the crop, including
+those already in the stationary picture.
+
+### Drawn regression
+
+The new 1440 × 960 drawings exercise the textured pass directly. They vary
+the light, ground height, tree size, roof, branch spacing and which side
+of the frame contains the foreground. In the example below, the left panel
+is the drawing, the middle shows round 3 errors in red, and the right shows
+the new ones. The round crown and straight wall are now solid. Some tight
+spaces at branch crossings and between the crown and ground still close up.
+
+![Cold side light, previous errors and revised errors](20261226-nightscape/cold-8100.png)
+
+Seed 130 reproduced 70,040 wrong pixels without a warning. I used 130–139
+for development. After adding the separate colour pass, I reserved
+**8100–8139** and **21000–21047** for the final checks at `9133305`.
+In the 40 new cold-lit drawings, 0 of 40 previously reached 99%. All 40
+now do, averaging 99.774%, minimum 99.654% (8117). All 40 requested a
+check because the foreground passed the colour test but failed the light
+test. Across these drawings 10,798 threads including 816 dots out of
+619,210 border samples became zero out of 554,318. These drawings test the
+stationary mask. The short Bayer sequences test development and joining too.
+
+The 48 fresh short sequences (21000–21047) all reached 99%. All 470
+frames aligned. The weakest was 21028 at 99.067% with a warning. In the
+drawing the trunk and horizon look continuous. There are small coloured
+dots on the diagonal twigs. The five lowest scores all came from lit
+branches. These drawings show the linear join, before the raw colour pass.
+
+I repeated the original ranges, the round 3 ranges and the two sets I
+had checked before adding the colour pass. The table counts both sides
+of the border as above. For the small scenes I recovered the mask from
+the green channel of each saved error drawing. Its two values are
+separated by at least 127 levels before compression. I checked that no
+decoded pixel fell in the interval 36–94. In these smaller pictures a
+21-bin window covers too much of the tree to use the texture pass.
+A single-pixel line can be the whole branch. I kept the original mask
+there, including its thin detail.
+
+For every small drawing the dot, thread and border counts were identical
+in rounds 3 and 4. Each row gives those shared counts across the range.
+
+| Drawings | At least 99% | Dots | Threads / border | Thread share |
+|---|---:|---:|---:|---:|
+| Eight original and snow | 8 / 8 | 448 | 2514 / 38795 | 6.48% |
+| 120–167 | 47 / 48 | 445 | 20346 / 134241 | 15.16% |
+| 4008–4055 | 48 / 48 | 269 | 19324 / 124491 | 15.52% |
+| 7200–7247 | 46 / 48 | 498 | 20981 / 131296 | 15.98% |
+| 9600–9671 | 72 / 72 | 568 | 29421 / 186263 | 15.80% |
+| 12000–12035 | 35 / 36 | 4894 | 26754 / 100859 | 26.53% |
+| 15000–15059 | 59 / 60 | 8269 | 44867 / 168531 | 26.62% |
+| 18240–18287 | 48 / 48 | 6387 | 34771 / 133259 | 26.09% |
+| 21000–21047 | 48 / 48 | 6204 | 34214 / 132559 | 25.81% |
+| Controlled ridges | 8 / 12 | 1 | 121 / 13378 | 0.90% |
+
+No random scene fell below 95%. The four controlled 5% ridges still
+needed painting and all four triggered the border warning. The first 12 images of the
+night sample gave 99.943% overall and 99.677% on the visible far ridge.
+On the eight original and snow drawings the largest absolute brightness
+error in the band was 0.561%. All eight star widths decreased. Sky noise
+fell to 23.3–28.9% and ground noise to 25.3–30.4% of one frame.
+
+In the earlier full-size mask tests, all ten development drawings
+(130–139) and all 40 drawings in 6000–6039 reached 99%. Their thread
+counts fell from 2720 / 153334 and 11662 / 611510 to 0 / 136920 and
+0 / 545094 respectively. The old counts included 219 and 996 dots.
+
+```sh
+COLD_FIRST=8100 COLD_COUNT=40 cargo test --release --locked -p timestack-core --lib nightscape::mask::regions::cold -- --nocapture
+SHORT_FIRST=21000 SHORT_COUNT=48 cargo test --release --locked -p timestack-core --lib nightscape::varied::short::short_sequences -- --nocapture
+```
+
+### Cost and verification
+
+I paired the round 3 and round 4 Studio engines on the same four logical
+CPUs with two workers each. Each pair read the original inputs, stacked
+both layers and wrote the result and previews. These are sums of elapsed
+times per process and the maximum resident size for the seven scenes.
+
+| Engine | Elapsed s | Process CPU s | Peak RSS KiB |
+|---|---:|---:|---:|
+| Round 3 | 234.04 | 225.97 | 780,228 |
+| Round 4 | 233.40 | 228.04 | 779,604 |
+
+Elapsed time changed by −0.3%, CPU time by +0.9% and peak memory by −0.1%.
+A separate run of round 4 with five workers took 150.53 s and peaked at
+782,776 KiB. Load varied, so the paired results are more useful.
+
+Real scene 4 took 20.53 → 22.55 s (+9.8%) and scene 5 took
+25.24 → 25.76 s (+2.0%). Repeating those pairs gave 17.15 → 17.31 s
+(+0.9%) and 16.77 → 17.45 s (+4.0%). All repeated masks and decoded JPEG
+channels matched their own version exactly. These measurements cover the
+seven field sequences on the host. I did not repeat the older 61 MP test.
+
+- `cargo test --workspace --release --locked` passed 172 tests, including
+  159 in the core. None were ignored.
+- `scripts/test_nightscape.sh` passed. On real scene 5 and the 12-image
+  sample the Android JNI entry point and Studio engine agreed at every
+  mask pixel and every decoded JPEG channel. This used the host JVM.
+- Studio's engine built, `QT_QPA_PLATFORM=offscreen REQUIRE_ENGINE=1 python -m pytest -q`
+  passed all 104 tests, and `ruff check .` passed.
+- `scripts/build_web.sh`, `scripts/test_web.sh`, both string checks and
+  `scripts/licenses.py --check` passed.
+- `scripts/build_android.sh debug` built the debug APK. No phone or
+  emulator was used.
+
+I inspected only simulated images. The private review set for round 4
+contains seven pairs of result and blue overlay, plus two full-size
+right-edge crops for each of scenes 4 and 5. Check the fine branches,
+tree outline and roofline at full size.
+
+Suggested README wording for this change is “Nightscape keeps dark trees
+and buildings sharper under cool lights. When asked, check the border
+and use **Correct the sky** to paint over mistakes.”
+
+## Round 3 field tests, 2026-12-29
+
+Seven real sequences, including six with foregrounds, are now available for numerical
+checks. The photographs, masks and results were kept private. No private image was viewed.
+
+The release produced straight vertical runs of up to 1,414 pixels. A single cut per
+column can enclose an entire open space between branches. In addition, the test for
+fine detail above that cut expects a dark branch or a very bright lamp. Stationary
+points on the ground can dominate the bright list when the stars barely move.
+
+On the first 12 JPEGs in the web night sample, 87.62% of the whole mask was correct
+but only 0.97% of the visible far ridge was ground. There was no warning. I used the
+ridge functions in `scripts/demo_frames.py` for the two true boundaries. On the first
+36 new development drawings only 12 reached 99%, with seven silent failures below 95%.
+
+### What changed
+
+When a 21-bin patch fits in a small part of the view and the lower part contains
+broad, connected texture, start with the stationary stack. Measure local contrast
+relative to the surrounding light, cap the response of individual stars, and keep
+connected areas of detail. Smooth openings that share the sky's colour can remain
+sky. At the edges, compare full-size pixels with the median sky light and mean
+colour nearby. This lets a column cross several branches. A smooth area enclosed
+by foliage with no clear evidence of sky stays with the ground.
+
+Select bright points for alignment after excluding that foreground and a two-bin
+margin. In real scene 3 the first 500 candidates contained no points clear of this
+foreground. Using these points alone had led to a fit on the ground. The reference
+stars are checked against the other images after the fit, including detections
+outside the bright list. A disputed track prompts a border check.
+
+On simpler horizons, keep the original path and look above it for up to two
+further ridges. A persistent step scores more than a gradual glow or a short
+bright peak. Limit the reward for contrast, charge for sudden changes of height
+and penalise crossing moving stars. A weak, coherent step triggers a warning.
+Repeated short crossings of a bright colour boundary suggest twigs above gaps.
+Check the green samples and colour there. Dark detail against a changing glow
+also needs a local drop unless it is very dark or already close to the ridge.
+
+For raw input, keep one byte per pixel of the weakest channel in the middle
+exposure. Use it and the weakest channel of the linear stack to fade out false
+colour as all three channels clip. A dark stack stays dark when it rejects a
+bright transient. The sky keeps its original colour below the transition.
+A separate correction on bright raw ground subtracts the alternating component
+of a 3 × 3 neighbourhood. The correction vanishes on an ideal straight horizontal
+or vertical step. It can soften true fine diagonal detail. Neither correction
+runs on JPEG input or in the other stacking modes.
+
+### Final field scores
+
+The supplied scoring program and a second pass with four decimal places
+counted all 44 marks. Each entry below gives per-mark agreement in percent
+in the supplied order, ground first. No point was excluded because of the
+automatic mask. The last column is the longest straight vertical transition
+in the entire mask, in pixels. No exemption was needed.
+
+| Real scene | Release | Revised | Vertical, before → after |
+|---|---|---|---:|
+| 1 | 95.44, 7.39, 100, 12.78, 99.99, 100, 100, 99.95, 0.002 | 100, 100, 100, 100, 98.104, 100, 100, 98.51, 99.33 | 777 → 49 |
+| 2 | 93.37, 6.43, 100, 7.35, 100, 100, 100, 100, 0.002 | 100, 99.97, 100, 100, 98.17, 100, 100, 99.05, 99.44 | 1414 → 39 |
+| 3 | 100, 99.69, 13.18, 35.53, 99.47, 99.99, 100, 100 | 100, 100, 100, 100, 99.74, 100, 100, 100 | 120 → 20 |
+| 4 | 100, 87.77, 95.51, 100, 100, 100 | 100, 100, 98.90, 100, 100, 100 | 242 → 16 |
+| 5 | 100, 72.42, 95.66, 100, 100, 100 | 100, 100, 99.00, 100, 100, 100 | 242 → 20 |
+| 6 | 100, 57.46, 100, 100, 100 | 100, 99.96, 100, 100, 100 | 56 → 30 |
+| 7 | 100 | 100 | 0 → 0 |
+
+All marks exceed 98%, including those with a 95% target. The last two
+marks of real scene 6 and every pixel in real scene 7 are sky, exactly.
+The fifth and eighth marks of scenes 1 and 2 **got worse**. The fifth
+lost up to 1.89 percentage points. Opening gaps and testing the colour at
+each edge admits some sky into the foreground. The marks avoid borders.
+There is no full ground truth for these photos and no visual assessment
+of the joins here. I inspected only the drawings.
+
+I also ran the same detector without a count limit over the whole image,
+binning two by two. The middle image is linear sensor RGB. For the finished
+pictures I used the actual joined pixels and undid the sRGB transfer curve.
+Point counts include false positives on the ground, and the detector's
+threshold changes with noise. As a second check I measured median FWHM of
+the brightest 200 detections in the top 30% of each image, fixed independently
+of every mask. These are different populations, so tiny changes in width are
+not necessarily a change in sharpness.
+
+| Real scene | Points, middle / release / revised | FWHM, middle / release / revised | Aligned, release → revised |
+|---|---:|---:|---:|
+| 1 | 5095 / 5822 / 7582 | 3.92 / 5.64 / 3.85 | 11 → 11 |
+| 2 | 2961 / 3980 / 5580 | 4.43 / 4.91 / 4.44 | 14 → 14 |
+| 3 | 7214 / 3090 / 12712 | 3.05 / 3.94 / 3.05 | 9 → 9 |
+| 4 | 1067 / 2144 / 2225 | 6.17 / 6.19 / 6.19 | 11 → 11 |
+| 5 | 1004 / 2042 / 2138 | 6.32 / 6.20 / 6.17 | 13 → 13 |
+| 6 | 3410 / 3589 / 6828 | 3.03 / 3.44 / 2.86 | 19 → 28 |
+| 7 | 11369 / 19695 / 19695 | 3.07 / 3.16 / 3.16 | 8 → 8 |
+
+Only scenes 1 and 2 requested a border check in the revised set. All seven
+finished with both layers.
+
+### Clipping and fine detail
+
+I tested the weakest channel in the linear stationary stack and also the
+middle exposure, independently of the mask. Scene 2 had no pixels with all
+three channels full in the stack. The middle exposure alone contained 41
+fully clipped points. A stack-only check would have missed all of these.
+
+| Input used to select points | All channels at 65535 | All at least 63900 | Largest spread, TIFF | Largest spread, JPEG 100 |
+|---|---:|---:|---:|---:|
+| Real scene 2, middle | 41 | 44 | 0 | 2 |
+| Real scene 3, stationary | 57,921 | 64,735 | 0 | 3 |
+| Real scene 3, middle | 62,352 | 66,934 | 0 | 3 |
+
+Spread is the most separated pair of channels on the 0–255 scale at
+any of the selected points in the saved file. At the middle-exposure points
+in scene 2 the earlier median was (255, 217, 255). In the stationary selection
+in scene 3 it was (255, 229, 255). Both medians are now white. A rejected
+transient can still be grey. Saturated centres in the drawn lamps and a
+clipped test star went white, and the unsaturated coloured test star kept
+its previous channels.
+
+**Lossy output matters.** The 16-bit join is neutral before compression.
+At the apps' default JPEG quality of 95, compression can move the channels
+apart again, especially near edges. The maximum differences in the three
+rows above were 13, 18 and 19. I kept the requested JPEG quality. Use TIFF
+to preserve exact neutrality.
+
+For the mesh I measured the RMS of (top left − top right − bottom left +
+bottom right) / 4 in non-overlapping two-by-two cells on the same 400 × 240
+patch in real scene 3. Within three pixels of a linear channel above 62000,
+the green RMS was 8.82 in the demosaiced middle frame, 8.00 after stationary
+integration and 8.20 after the old rendering. The corresponding signed
+averages were −2.33, −2.26 and −2.72. Away from clipping the single-frame
+signed average was −0.08. This points to Bayer interpolation at clipped
+edges. Neither warping nor the final join is necessary to produce it.
+
+After correction, green RMS was 5.11 and the signed average −0.23. The
+camera JPEG measured 2.23 and 0.01. For dotted edges, I also selected
+24,375 strong horizontal steps in the lower half of the same stationary
+image. I required five adjacent vertical differences two rows apart to
+have the same sign and exceed the 99.5th percentile of magnitude. I
+measured the change between rows of the centre pixel's difference from
+the mean of its left and right neighbours, divided by four. The RGB RMS
+fell from (9.02, 8.55, 12.82) to (5.58, 5.13, 6.84). The camera JPEG
+measured (1.28, 1.29, 1.34). The tone curves differ, and this test selects
+a class of edges without identifying individual lines by eye. **Some mesh
+and dotted edges can remain.** I stopped short of blurring more detail.
+
+### New drawings and regression tests
+
+The short runs use 540 × 360 Bayer images, 86–169 candidate stars before
+cropping and occlusion, and 3–10 pixels of travel at the optical axis. They add
+bright bare twigs, backlit trees with clipped lamps, a bright building under
+a glow, moving green light and two or three ridges. A separate 1440 × 960
+test exercises the connected texture pass directly. In the small drawings
+a texture window would cover too much of a crown, so they exercise the path
+and fine detail passes. Another test fills the bright list with foreground
+lights and requires a faint sky point to survive.
+
+On development seeds 12000–12035, 35 of 36 reached 99%. The code and the
+generator were frozen at `ccfe357` before using **15000–15059**. In the
+independent set **59 of 60** reached 99%, median 99.895%, minimum 98.992%.
+All 609 frames aligned across 16–35 mm and 6–14 frames per scene. No scene
+fell below 95%. The weakest got a warning, as did 26 that reached 99%.
+This is a cost of the new checks. The drawings do not measure how often
+a serious mistake on a real photograph would pass without warning.
+
+| Subject | At least 99% | Minimum | Warnings |
+|---|---:|---:|---:|
+| Layered mountains | 20 / 20 | 99.818% | 14 |
+| Lit branches | 9 / 10 | 98.992% | 3 |
+| Lamps and trees | 10 / 10 | 99.433% | 2 |
+| Northern lights | 10 / 10 | 99.818% | 5 |
+| Building and glow | 10 / 10 | 99.932% | 3 |
+
+The five lowest scores all came from the bright tree. In the drawings the
+trunk stays solid and the open spaces between limbs show sky. I see small
+coloured dots on the diagonal twigs, especially at the tips where a twig
+is only one sample wide. The green arc remains continuous in 15026. In
+15041 the lamp centres are white, with a thin coloured fringe at the edge.
+These drawings show linear stack results with a fixed display gain. The
+test of clipped lamps separately runs the raw finishing step.
+
+| Drawing | Errors | Wrong out of 194,400 | Agreement | Check |
+|---|---|---:|---:|---|
+| ![Seed 15044](20261226-nightscape/seed-15044.jpg) | ![Errors for 15044](20261226-nightscape/seed-15044-errors.jpg) | 1,959 | 98.9923% | yes |
+| ![Seed 15040](20261226-nightscape/seed-15040.jpg) | ![Errors for 15040](20261226-nightscape/seed-15040-errors.jpg) | 1,928 | 99.0082% | no |
+| ![Seed 15032](20261226-nightscape/seed-15032.jpg) | ![Errors for 15032](20261226-nightscape/seed-15032-errors.jpg) | 1,815 | 99.0664% | no |
+| ![Seed 15028](20261226-nightscape/seed-15028.jpg) | ![Errors for 15028](20261226-nightscape/seed-15028-errors.jpg) | 1,776 | 99.0864% | yes |
+| ![Seed 15052](20261226-nightscape/seed-15052.jpg) | ![Errors for 15052](20261226-nightscape/seed-15052-errors.jpg) | 1,766 | 99.0916% | no |
+
+Across the 20 independent mountain scenes at 10% or 20% contrast, at least
+99.75% of the **visible far ridge itself** was ground. In the separate
+controlled tests these are lost far-ridge pixels out of the visible total.
+
+| Contrast | Clean, two | Clean, three | Noisy, two | Noisy, three |
+|---|---:|---:|---:|---:|
+| 20% | 0 / 34,718 | 0 / 29,610 | 13 / 35,480 | 7 / 30,429 |
+| 10% | 1 / 39,600 | 2 / 26,977 | 65 / 46,073 | 16 / 17,599 |
+| 5% | 39,901 / 39,920 | 29,010 / 29,010 | 46,442 / 46,442 | 28,470 / 28,470 |
+
+**At 5% the far ridge still needs painting.** All four cases gave the
+border warning. The method looks for a coherent step across much of the field.
+A short, interrupted or very smooth ridge can still be missed.
+
+The original ranges reached 99% in 47/48 (120–167), 48/48 (4008–4055),
+46/48 (7200–7247) and 72/72 (9600–9671). The last range now has 15
+warnings, up from 11. The eight fixed scenes retained the exact numbers
+in the earlier table, including the errors, widths, noise and the worst
+absolute band bias of 0.56%.
+
+```sh
+SHORT_FIRST=15000 SHORT_COUNT=60 cargo test --release --locked -p timestack-core --lib nightscape::varied::short -- --nocapture
+```
+
+### Time and memory
+
+I compared release builds of the Studio engine at the original checkout and
+at `ccfe357`. Each run redeveloped every file, stacked both layers, wrote
+the editable result, saved a JPEG and made both previews. The same seven
+sets and options were used throughout. No frame or previously stacked
+layer was reused. The machine was busy.
+
+| Run, seven sequences | Elapsed s | Process CPU s | Peak RSS KiB |
+|---|---:|---:|---:|
+| Release, five workers | 488.34 | 494.99 | 751,664 |
+| Revised, five workers | 416.79 | 413.58 | 781,356 |
+| Release, paired | 405.81 | 317.56 | 749,916 |
+| Revised, paired | 413.64 | 327.47 | 779,400 |
+
+Load varied so much that I would not infer a speedup from the first two
+rows. In the paired run I launched both builds together on the same four
+logical CPUs, two Rayon workers apiece, and waited for both before each
+next scene. The totals are the sums of individual process times. Elapsed
+time rose 1.9%, CPU time 3.1%, and peak RSS 3.9%. Keeping the middle
+exposure's clipping information costs one extra byte per pixel.
+
+| Real scene | Release s | Revised s |
+|---|---:|---:|
+| 1 | 29.83 | 30.10 |
+| 2 | 36.39 | 35.05 |
+| 3 | 44.86 | 43.16 |
+| 4 | 56.51 | 53.88 |
+| 5 | 60.66 | 59.56 |
+| 6 | 105.41 | 120.13 |
+| 7 | 72.16 | 71.78 |
+
+**Real scene 6 exceeded 10% in one pair.** It now resamples all 28
+frames, up from 19. The first paired run took 14.0% longer. A separate
+repeat took 75.79 → 82.59 s, up 9.0%. Process CPU for that scene rose
+20.2% and 14.4% respectively. The 10% time budget held for the complete
+set. It is not a guarantee for a sequence where more frames can be aligned.
+The older 61 MP numbers below were measured before this round.
+
+### Checks on the field revision
+
+- `cargo test --workspace --release --locked` passed 169 tests, including
+  156 in the core. No tests were ignored.
+- `scripts/test_nightscape.sh` passed on the host JVM. I also ran the Android
+  JNI entry point and the Studio engine on the 12-image web sample and real
+  scene 3. Both comparisons gave zero differing mask pixels and a maximum
+  absolute decoded JPEG channel difference of zero.
+- `scripts/build_android.sh debug` built the debug APK. No phone or emulator
+  was used. The JNI comparison does not test device memory or the Android UI.
+- In `desktop/`, `python scripts/build_engine.py` succeeded,
+  `QT_QPA_PLATFORM=offscreen REQUIRE_ENGINE=1 python -m pytest -q` passed
+  all 104 tests and `ruff check .` passed.
+- `scripts/build_web.sh` and `scripts/test_web.sh` passed. Both runs of
+  `scripts/check_strings.py` (default and `web/res`) and
+  `scripts/licenses.py --check` passed.
+
+The private review set contains seven side-by-side previews and three
+one-to-one crops with a blue sky overlay beside the result. Review the
+finest gaps and clipped edges at full size. Further testing needs a real
+sequence with several faint mountains and a long run behind thin branches.
+No accounts are needed.
+
+### Suggested README text
+
+Nightscape is experimental. It now keeps more stars sharp between branches
+and follows distant ridges more closely. Check the border, especially where
+a faint ridge blends into the sky. Use **Correct the sky** to paint over
+mistakes without stacking again. Save a 16-bit TIFF to keep clipped lights
+neutral.
+
+## Earlier development and release notes
+
+The following sections record the earlier measurements, known issues and merge
+notes for the release. The field results above supersede the earlier limitations.
+
+### Original design
 
 Android and Timelapse Studio share the implementation in `core/src/nightscape/`. The apps read
 one raw file at a time. Two finished layers and a mask allow quick corrections. The web app is
 unchanged. The older example still accepts a mask file for manual comparisons. The existing
 tripod stack modes keep their previous processing paths.
 
-## Failures found in review
+### Failures found in review
 
 The first mask covered only 67.68% of the real star frames. One pair of adjacent columns
 differed in sky coverage by 6,289 of 6,336 rows. In the rest of the sky the stationary stack
@@ -26,7 +522,7 @@ Adding 45 pixels of snow to the ridge reproduced all four reported errors (34,41
 38,998 and 35,295 wrong pixels). A second edge within the ground could win simply because the
 snow was brighter than the sky. All four snow cases now run alongside the original four.
 
-## First checks
+### First checks
 
 The original core suite and a TIFF round trip passed. The first drawn skies showed two problems.
 On small frames, brightness changes across a cloud dominated the star detector's noise estimate.
@@ -34,7 +530,7 @@ Measuring it in smaller tiles let all four sets line up. Following only the larg
 put a whole patch of visible sky below a twig. The first fix checked whether the darker side
 stayed dark. The snow test showed why that rule needed to change.
 
-## Mask and join
+### Mask and join
 
 The stationary clipped mean gives the edge detail. On up to six small copies we compare each
 place with the middle frame, both as taken and moved by the matching stars. We subtract the
@@ -70,7 +566,7 @@ We estimate the broad change in glow against the middle frame from median
 brightness ratios in tiles. This reduced the error in cloudy sky from 43–46% to 28–29% of one
 frame's error. No broad feather across the skyline.
 
-### Drawn scenes
+#### Drawn scenes
 
 Run `cargo test --release --locked -p timestack-core --lib nightscape::scenes -- --nocapture`.
 Set NIGHTSCAPE_DRAWINGS to an existing directory to inspect the drawn pictures and error maps.
@@ -101,7 +597,7 @@ The drawn ridge looks single and the window stays bright. There are small colour
 the finest diagonal branches. These scenes informed the thresholds. A bright skyline, moving
 leaves, or foreground and sky of the same colour and brightness may need painting.
 
-## Separate scenes
+### Separate scenes
 
 The initial development range was 120–167. The first independent range was 4008–4055.
 On the frozen version at `ceb01ce`, 46 of 48 pictures reached 99%. The median agreement was
@@ -139,7 +635,7 @@ NIGHTSCAPE_FIRST=9600 NIGHTSCAPE_COUNT=72 NIGHTSCAPE_DRAWINGS="$PWD/output/drawn
   cargo test --release --locked -p timestack-core --lib nightscape::varied -- --nocapture
 ```
 
-### Independent evaluation
+#### Independent evaluation
 
 The mask and generator were frozen at `0caf471` before running 9600–9671. **72 of 72
 reached 99%**. The median was 99.713%, the mean 99.723% and the lowest 99.114%.
@@ -160,7 +656,7 @@ up to the top, and in 9604 the pale strip of snow has a single edge against the 
 The lake in 9603 has only faint traces of the reflections. The stationary stack suppresses
 moving points on water. It does not reconstruct the reflections as sharp stars.
 
-### Five lowest scores
+#### Five lowest scores
 
 Green marks correctly assigned sky and black marks correctly assigned ground. Pink marks
 sky lost to the ground, orange marks ground used as sky. The error maps are JPEGs for
@@ -174,15 +670,15 @@ display. Counts come from the full binary mask before encoding.
 | ![Pale sand under stars](20261226-nightscape/seed-9610.jpg) | ![Errors on a jagged skyline](20261226-nightscape/seed-9610-errors.jpg) | **9610 · 99.344%** · 1,275 wrong. The cut misses small teeth and notches in the uneven sand ridge. Both kinds of error are scattered along its length. |
 | ![Moonlit rock](20261226-nightscape/seed-9653.jpg) | ![Errors along two peaks](20261226-nightscape/seed-9653-errors.jpg) | **9653 · 99.380%** · 1,205 wrong. The rock texture stays sharp. The cut smooths over fine dips on both hills, leaving tiny coloured fringes. |
 
-### A faint second ridge (2026-12-29)
+#### A faint second ridge (2026-12-29)
 
 While testing Android 1.2.0, 12 photos of the web app's simulated night (two ridges, the far one nearly as bright as
 the sky above it) were cut along the near ridge. The far ridge was counted as sky, so it came out blurred,
 and there was no warning. Android and Studio made the same picture. Painting it as ground with five rough
-strokes, as **Correct the sky** does, brought it back sharp. Layered mountains are common in real nightscapes, so this
-is the first thing to improve.
+strokes, as **Correct the sky** does, brought it back sharp. After the field changes, agreement on this same sample rose to
+99.943% overall, 99.677% on the visible far ridge and 99.976% on the sky. The warning appeared.
 
-## Rendering and Studio
+### Rendering and Studio
 
 Nightscape is a still picture. Raw files use the camera white balance and colour matrix. Aim
 for 4.4% linear green in the sky, limiting exposure gain to 0.5–64. JPEGs use their existing
@@ -200,7 +696,7 @@ Layers last for the window.
 The CLI accepts `--stack nightscape` too. A folder with raw files uses those in preference to
 JPEGs for this kind. Studio now ships the existing rawler decoder and its licence notice.
 
-## Android
+### Android
 
 Under Stack, choose raw files or JPEGs directly. The picker accepts ARW and DNG files even
 from providers using generic file types. Folders with both formats keep the existing JPEG
@@ -226,7 +722,7 @@ there are too few stars, the lower view appears to have shifted, or too few star
 edges that fit far better after a small shift. It can miss large moves or a plain foreground.
 A ground-only result after a bump may itself be blurred. Choose a steady subset and retry.
 
-## Measurements on the computer
+### Measurements on the computer
 
 The prepared files are linear RGB at six bytes per pixel, about 7.23 GB for 20 inputs at the
 tested size (9,504 × 6,336). The temporary area must also accommodate the files Android copies. The hot pixel
@@ -245,7 +741,7 @@ again without the limit.
 cargo run --release --locked -p timestack-core --example nightscape -- --check-join --out output/check *.ARW
 ```
 
-### Three real star frames
+#### Three real star frames
 
 The three-input check passed before the twenty-input check did. Repeating the three inputs
 exposed a second wall with 91.03% sky and a change of 6,311 rows. The last two of 24 equal
@@ -291,7 +787,7 @@ Median retained contrast rose from 22% to 74%. This uses the maximum within one 
 the local 13 × 13 median in linear green. Some peaks still lose contrast. The three photos
 do not establish how well a real skyline joins. No private image was viewed.
 
-### Twenty full-size photos
+#### Twenty full-size photos
 
 The Studio engine at `0caf471` ran on the three local raw files repeated to 20. All 20
 matched both times. The computer was shared, with no build or test running alongside
@@ -320,7 +816,7 @@ with the smaller memory footprint during other builds. After those builds, two r
 50.95 and 50.67 s, including the JPEG, with corrected TIFFs in 2.59 and 1.64 s. Those runs
 preceded the last change to visibility below the automatic horizon.
 
-### Repeating the timing
+#### Repeating the timing
 
 Build the Studio engine, then run from the root on Linux or macOS with local copies on fast storage.
 Choose an output folder with room for the work area, two results and a preview per run.
@@ -334,7 +830,7 @@ The timing includes hot pixels, development, matching, both stacks, mask, displa
 writing the layers and saving the JPEG and preview. Editing and saving a full-size TIFF from
 the layers is timed separately. The test repeats the input list and does no deduplication.
 
-## Checks
+### Checks
 
 - `cargo test --workspace --release --locked` passed 149 tests across the core (138), Studio
   engine (2), JNI (3) and web bindings (6). The drawn tests also check the ground fallback and
@@ -360,15 +856,13 @@ the layers is timed separately. The test repeats the input list and does no dedu
 - No phone, Android UI, Android document provider, Windows or macOS run. No native speaker
   review of the ten language versions. No account is needed.
 
-## Merging the picker
+### Picker merge notes, now superseded
 
-The direct picker accepts ARW and DNG and checks file types before continuing. This checkout
-has no raw HDR engine. When merging the two picker changes, keep the shared file selection and
-MIME fallback, offer both HDR and Nightscape for ARW or DNG, and retain Nightscape for the
-other supported raw extensions. Keep the DNG output choice specific to HDR. When changing to
-Nightscape, reset a DNG output choice to JPEG or TIFF. No changes were made to HDR processing.
+The direct picker accepts ARW and DNG and checks file types before continuing. The release now
+includes raw HDR. Both kinds use the same file selection and
+MIME fallback. Nightscape keeps JPEG and TIFF output. No changes were made to HDR processing.
 
-## Suggested release text
+### Suggested release text
 
 **Change log**
 

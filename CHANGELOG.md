@@ -1,5 +1,12 @@
 # Changelog
 
+## Next version
+
+- **Nightscape** keeps more stars sharp between branches and above bright buildings. It follows faint distant
+  ridges more closely, recognises dark trees and buildings under cool lights and asks you to check uncertain
+  borders. In raw photos, it reduces coloured specks along the skyline, corrects the pink tint in blown-out
+  lights and reduces the fine grid on bright walls.
+
 ## 1.2.0 - 2026-12-29
 
 For Android. In the browser, HDR still reads JPEGs, and there is no Nightscape yet.

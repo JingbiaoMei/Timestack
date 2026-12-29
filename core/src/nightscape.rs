@@ -23,6 +23,7 @@ use crate::stars::{self, Star};
 
 mod mask;
 mod join;
+mod highlights;
 mod picture;
 pub use picture::{make, save, Progress};
 #[cfg(test)]

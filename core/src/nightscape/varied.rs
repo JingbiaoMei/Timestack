@@ -10,9 +10,11 @@ use crate::stars::tests::{Rng, add_star};
 const W: usize = 540;
 const H: usize = 360;
 const WB: [f32; 3] = [1.65, 1.0, 1.34];
-const TERRAIN: [&str; 12] = [
-    "sky", "corner", "cliff", "lake", "snow", "rock", "grass", "town", "forest", "equal", "sand", "lit",
+const TERRAIN: [&str; 17] = [
+    "sky", "corner", "cliff", "lake", "snow", "rock", "grass", "town", "forest", "equal", "sand", "lit", "ridges", "lit-tree", "backlit", "aurora", "glow",
 ];
+
+mod short;
 
 struct Scene {
     seed: usize,
@@ -27,12 +29,15 @@ struct Scene {
     cloud: f64,
     patchy: bool,
     angle: f64,
+    clean: bool,
+    aurora: bool,
+    far: Vec<bool>,
     stars: Vec<(f64, f64, f64)>,
 }
 
 impl Scene {
     fn new(seed: usize, rng: &mut Rng) -> Self {
-        let kind = seed % TERRAIN.len();
+        let kind = seed % 12;
         let mm = 14 + (rng.next() * 37.0) as usize;
         let n = 5 + (rng.next() * 26.0) as usize;
         let orientation = [1, 3, 6, 8][(rng.next() * 4.0) as usize];
@@ -112,7 +117,7 @@ impl Scene {
         }
         let stars = (0..320).map(|_| (rng.next() * 600.0 - 30.0, rng.next() * 420.0 - 30.0, 0.06 + rng.next().powi(2) * 0.68)).collect();
         Self {
-            seed, kind, mm, n, orientation, ridge, objects, stars,
+            seed, kind, mm, n, orientation, ridge, objects, stars, clean: false, aurora: false, far: Vec::new(),
             glow: 0.006 + rng.next() * 0.025,
             moon: if rng.next() < 0.5 { 0.0 } else { 0.013 + 0.027 * rng.next() },
             cloud: rng.next() * 0.011,
@@ -181,10 +186,14 @@ impl Scene {
                     rgb[c] + reflection
                 } else {
                     let (light, k) = self.sky(x as f64, y as f64, time);
-                    light * [0.76, 1.0, 1.21][c] + field.data[p] as f64 * k
+                    let arc = if self.aurora {
+                        let lane = (x as f64 / 51. + time * 0.06).sin() * 33. + 120.;
+                        0.09 * (-((y as f64 - lane) / 32.).powi(2)).exp() * [0.3, 1.0, 0.55][c]
+                    } else { 0. };
+                    light * [0.76, 1.0, 1.21][c] + field.data[p] as f64 * k + arc
                 };
                 let signal = flux * 14848.0 / WB[c] as f64;
-                let noise = rng.normal() * (signal * 1.65 + 24.0).sqrt();
+                let noise = if self.clean { 0.0 } else { rng.normal() * (signal * 1.65 + 24.0).sqrt() };
                 data[j] = (512.0 + signal + noise).round().clamp(0.0, 16383.0) as u16;
             }
             let sensor = Mosaic { data: &data, width: w, height: h, pattern:[[0, 1],[1, 2]], black:[[512.0; 2];2], white:[[15360.0; 2];2], active: area };
@@ -206,6 +215,30 @@ impl Scene {
             output.data[3 * p..][..3].copy_from_slice(&src.data[3 * j..][..3]);
         }
         let check = layers.check_border;
+        if !self.far.is_empty() {
+            let mut lost = 0;
+            let mut total = 0;
+            for (p, &far) in self.far.iter().enumerate() {
+                if far {
+                    total += 1;
+                    lost += (layers.mask.data[index(p % W, p / W)] != 0) as usize;
+                }
+            }
+            eprintln!("ridge {} visible {} lost {}", self.seed, total, lost);
+        }
+        if matches!(self.kind, 14 | 16) {
+            let look = crate::color::Look::camera(WB, None, 0.8);
+            let clipped = highlights::reference(&output);
+            let rendered = highlights::render(&output, &look, &clipped, true);
+            let mut lights = 0;
+            for (px, &level) in rendered.data.chunks_exact(3).zip(&clipped) {
+                if level == 255 {
+                    lights += 1;
+                    assert_eq!(px, [65535; 3]);
+                }
+            }
+            assert!(lights > 0);
+        }
         eprintln!("scene {} {} {}mm n={} turn={} aligned={} moon={:.3} cloud={:.3} patchy={} wrong={} accuracy={:.4} check={} fallback={:?}",
             self.seed, TERRAIN[self.kind], self.mm, self.n, self.orientation, layers.aligned, self.moon, self.cloud, self.patchy, wrong,
             100.0 - wrong as f64 * 100.0 / (W * H) as f64, check, layers.warning);

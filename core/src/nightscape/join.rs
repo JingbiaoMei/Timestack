@@ -24,6 +24,33 @@ fn strip(w: usize, n: usize, bin: usize) -> usize {
     ((240 << 20) / (7 * w * n)).min(384).max(bin) / bin * bin
 }
 
+/// In a lit foreground every one of the brightest detections can be
+/// stationary. Exclude edges before taking the brightest stars.
+fn alignment_stars(stars: &[Star], foreground: Option<&Plane<u8>>, margin: usize) -> Vec<Star> {
+    let clear = |s: &&Star| foreground.is_none_or(|mask| {
+        let (x, y) = (s.x.round() as usize, s.y.round() as usize);
+        let left = x.saturating_sub(margin);
+        let right = (x + margin).min(mask.width - 1);
+        (y.saturating_sub(margin)..=(y + margin).min(mask.height - 1)).all(|j| {
+            !mask.data[j * mask.width + left..=j * mask.width + right].contains(&0)
+        })
+    });
+    stars.iter().filter(clear).take(stars::Params::default().max_stars).copied().collect()
+}
+
+#[test]
+fn foreground_lights_cannot_fill_the_list_before_any_stars_are_considered() {
+    let mut mask = Plane::new(120, 80);
+    mask.data[..120 * 50].fill(255);
+    let light = Star { x: 54., y: 62., peak: 50000., flux: 150000., fwhm: 3., elongation: 1. };
+    let mut list = vec![light; stars::Params::default().max_stars];
+    let faint = Star { y: 7., peak: 3000., flux: 9000., ..light };
+    list.push(Star { y: 49., ..light });
+    list.push(faint);
+    assert_eq!(alignment_stars(&list, Some(&mask), 4), [faint]);
+    assert!(!alignment_stars(&list, None, 4).contains(&faint));
+}
+
 /// Stacks both layers and finds their mask. Return false from progress to cancel.
 /// A rejected sky still leaves a usable stationary stack.
 pub fn integrate(frames: &[Prepared], mut progress: impl FnMut(usize, usize) -> bool) -> Result<Layers, String> {
@@ -53,8 +80,11 @@ pub fn integrate(frames: &[Prepared], mut progress: impl FnMut(usize, usize) -> 
         if !progress(end, 2 * h) { return Err("Cancelled".into()); }
     }
     let mid = n / 2;
-    let limit = stars::Params::default().max_stars;
-    let lists: Vec<_> = frames.iter().map(|f| f.stars[..f.stars.len().min(limit)].to_vec()).collect();
+    let guide = stars::luminance(&ground, samples.bin);
+    let foreground = samples.foreground(&guide, &ground, first.orientation);
+    let provisional = foreground.as_ref().map(|(mask, _)| mask);
+    let lists: Vec<_> = frames.iter()
+        .map(|f| alignment_stars(&f.stars, provisional, samples.bin * 2)).collect();
     let params = align::Params::default();
     let transforms: Vec<_> = align::align_sequence(&lists, mid, &params).into_iter().map(|a| a.ok().map(|a| a.transform)).collect();
     let aligned = transforms.iter().flatten().count();
@@ -74,7 +104,22 @@ pub fn integrate(frames: &[Prepared], mut progress: impl FnMut(usize, usize) -> 
     }
     let all: Vec<_> = frames.iter().map(|f| f.stars.as_slice()).collect();
     let anchors = align::tracks(&all, &transforms, params.fit);
-    let (mask, check_border) = samples.find(&ground, &transforms, &anchors, first.orientation);
+    let (mask, check_border) = if let Some((mut mask, mut disputed)) = foreground {
+        // A track can fall in a slit too small for a texture window.
+        for star in &anchors {
+            let (x, y) = (star.x.round() as usize, star.y.round() as usize);
+            if mask.at(x, y) != 0 { continue; }
+            disputed = true;
+            // A lone pixel from the sky layer would leave a coloured speck.
+            for j in y.saturating_sub(1)..=(y + 1).min(h - 1) {
+                mask.data[j * w + x.saturating_sub(1)..=j * w + (x + 1).min(w - 1)].fill(255);
+            }
+        }
+        (mask, disputed || anchors.len() < 24)
+    } else {
+        samples.find(&guide, &ground, &transforms, &anchors, first.orientation)
+    };
+    drop(guide);
     let clear = footprint(&mask);
     let mut sky = Rgb::new(w, h);
     // Reuse the strip buffers and a fixed pool of source bands. Allocating a
