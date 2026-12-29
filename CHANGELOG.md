@@ -1,16 +1,17 @@
 # Changelog
 
-## Next version
+## 1.2.0 - 2026-12-29
 
-For Android; not released yet.
+For Android. In the browser, HDR still reads JPEGs, and there is no Nightscape yet.
 
 - **HDR from raw files.** Choose the raw files of one bracket (ARW, DNG and others) instead of its JPEGs. The
   picture follows the camera's colours and keeps the sun white. Save it as a JPEG, a 16-bit TIFF, or a **linear
   DNG** to develop in a raw editor.
 - **Nightscape** (experimental): a new kind of stack with sharp stars and sharp ground, from 10 to 30 raw files or
   JPEGs taken on a tripod at one exposure. The app finds the sky by itself, says when to check the border, and
-  **Correct the sky** paints over mistakes without stacking again.
-- Big 16-bit TIFFs are saved about 20 seconds sooner: Android's gallery no longer reads the whole file first.
+  **Correct the sky** paints over mistakes without stacking again. So far it has only been tried on simulated
+  nightscapes and on star photos without ground.
+- **Big 16-bit TIFFs are saved up to 20 seconds sooner:** Android's gallery no longer reads the whole file first.
 
 ## 1.1.0 - 2026-12-26
 
