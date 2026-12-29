@@ -3,6 +3,9 @@
 
 use super::*;
 
+#[path = "regions.rs"]
+mod regions;
+
 /// Maps displayed coordinates back to the sensor, including mirrored EXIF orientations.
 #[derive(Clone, Copy)]
 pub(super) struct View {
@@ -231,8 +234,11 @@ impl Samples {
         (edges, hue)
     }
 
-    pub fn find(&self, ground: &Rgb<u16>, transforms: &[Option<Homography>], stars: &[Star], turn: u16) -> (Plane<u8>, bool) {
-        let guide = stars::luminance(ground, self.bin);
+    pub fn foreground(&self, guide: &Plane<f32>, ground: &Rgb<u16>, turn: u16) -> Option<Plane<u8>> {
+        regions::textured(guide, View::new(guide.width, guide.height, turn), ground, self.bin)
+    }
+
+    pub fn find(&self, guide: &Plane<f32>, ground: &Rgb<u16>, transforms: &[Option<Homography>], stars: &[Star], turn: u16) -> (Plane<u8>, bool) {
         let motion = self.motion(transforms);
         let small = View::new(guide.width, guide.height, turn);
         let view = View::new(ground.width, ground.height, turn);
@@ -242,8 +248,8 @@ impl Samples {
             let i = (x / self.bin).min(small.w - 1);
             depth[i] = depth[i].max(y / self.bin + 1);
         }
-        let (edges, hue) = self.stationary(&guide, small, ground);
-        let coarse = horizon(small, &guide, &edges, &motion, &depth);
+        let (edges, hue) = self.stationary(guide, small, ground);
+        let coarse = horizon(small, guide, &edges, &motion, &depth);
         // A trunk can look like a vertical wall. Leave narrow spires to the
         // full-size pass, which also sees the sky on either side of the trunk.
         let path: Vec<_> = (0..small.w).map(|x| {
@@ -254,16 +260,18 @@ impl Samples {
             if coarse[x] + r * 2 < nearby { nearby } else { coarse[x] }
         }).collect();
         let lower: Vec<_> = (0..small.w).map(|x| {
-            below_twigs(small, x, path[x], &guide, &hue, &edges)
+            below_twigs(small, x, path[x], guide, &hue, &edges)
         }).collect();
         // A bin straddling a wall mixes two materials and can resemble
         // sky. Only extend a gap if another column sees its lower edge.
-        let path: Vec<_> = (0..small.w).map(|x| {
+        let mut path: Vec<_> = (0..small.w).map(|x| {
             let supported = (x.saturating_sub(2)..=(x + 2).min(small.w - 1))
                 .any(|k| k != x && lower[k].abs_diff(lower[x]) <= 4);
             if supported { lower[x] } else { path[x] }
         }).collect();
-        let mut sky = self.refine(ground, view, &guide, small, &path);
+        let faint = regions::distant(small, guide, &depth, &mut path);
+        let canopy = regions::canopy(small, guide, &hue, &mut path);
+        let mut sky = self.refine(ground, view, guide, small, &path, canopy);
         // A matched star can fall in a slit narrower than a bin.
         let mut conflicts = 0;
         for (x, y) in anchors {
@@ -274,12 +282,12 @@ impl Samples {
         let weak = path.iter().enumerate().filter(|&(x, &y)| {
             y > 0 && y < small.h && edges.at(x, y) < 0.2
         }).count();
-        let uncertain = conflicts > 0 || stars.len() < 24 || weak * 5 > small.w
+        let uncertain = faint || conflicts > 0 || stars.len() < 24 || weak * 5 > small.w
             || unsupported(small, &depth, &path, &edges);
         (sky, uncertain)
     }
 
-    fn refine(&self, ground: &Rgb<u16>, view: View, guide: &Plane<f32>, small: View, path: &[usize]) -> Plane<u8> {
+    fn refine(&self, ground: &Rgb<u16>, view: View, guide: &Plane<f32>, small: View, path: &[usize], canopy: Option<(f32, f32)>) -> Plane<u8> {
         let (w, h, b) = (view.w, view.h, self.bin);
         let mut sky = Plane::new(ground.width, ground.height);
         let level = |x, y| {
@@ -335,9 +343,27 @@ impl Samples {
                 let column = (x / b).min(small.w - 1);
                 let edge = path[column] * b;
                 let local = light[(y / tile) * tw + x / tile];
+                // When a bright trunk fills most of the tile its brightness
+                // is no longer an estimate of the sky seen between twigs.
+                let local = canopy.map_or(local, |(sky, _)| local.min(1.25 * sky));
                 let lamp = lights[(y / b).min(small.h - 1) * small.w + column];
                 let value = level(x, y);
-                *v = y > edge + 4 * b || value < local * 0.68 || (lamp && value > local * 1.65);
+                // Green has the most samples and less colour bleed
+                // than red at the edge of a warm, backlit branch.
+                let branch = canopy.is_some_and(|(sky, tint)| {
+                    let p = &ground.data[3 * view.index(x, y)..];
+                    let colour = (p[0] as f32 - p[2] as f32) / (p[0] as f32 + p[2] as f32 + 240.0);
+                    p[1] as f32 > sky * 2.95 && (colour - tint).abs() > 0.22
+                });
+                // A broad sweep of light can vary faster than the tile
+                // spacing. Only a sharp drop or a narrow stem is a twig.
+                let dark = value < local * 0.68 && (value < local * 0.43 || y + 3 * b >= edge || {
+                    let d = 3 * b;
+                    value < 0.76 * level(x.saturating_sub(d), y).max(level((x + d).min(w - 1), y))
+                        .max(level(x, y.saturating_sub(d))).max(level(x, (y + d).min(h - 1)))
+                });
+                *v = y > edge + 4 * b || (dark && canopy.is_none_or(|(sky, _)| value < 0.48 * sky))
+                    || branch || (lamp && canopy.is_none() && value > local * 1.65);
             }
         });
         let mut skyline = Vec::with_capacity(w);
