@@ -82,8 +82,9 @@ pub fn integrate(frames: &[Prepared], mut progress: impl FnMut(usize, usize) -> 
     let mid = n / 2;
     let guide = stars::luminance(&ground, samples.bin);
     let foreground = samples.foreground(&guide, &ground, first.orientation);
+    let provisional = foreground.as_ref().map(|(mask, _)| mask);
     let lists: Vec<_> = frames.iter()
-        .map(|f| alignment_stars(&f.stars, foreground.as_ref(), samples.bin * 2)).collect();
+        .map(|f| alignment_stars(&f.stars, provisional, samples.bin * 2)).collect();
     let params = align::Params::default();
     let transforms: Vec<_> = align::align_sequence(&lists, mid, &params).into_iter().map(|a| a.ok().map(|a| a.transform)).collect();
     let aligned = transforms.iter().flatten().count();
@@ -103,13 +104,16 @@ pub fn integrate(frames: &[Prepared], mut progress: impl FnMut(usize, usize) -> 
     }
     let all: Vec<_> = frames.iter().map(|f| f.stars.as_slice()).collect();
     let anchors = align::tracks(&all, &transforms, params.fit);
-    let (mask, check_border) = if let Some(mut mask) = foreground {
+    let (mask, check_border) = if let Some((mut mask, mut disputed)) = foreground {
         // A track can fall in a slit too small for a texture window.
-        let mut disputed = false;
         for star in &anchors {
-            let at = star.y.round() as usize * w + star.x.round() as usize;
-            disputed |= mask.data[at] == 0;
-            mask.data[at] = 255;
+            let (x, y) = (star.x.round() as usize, star.y.round() as usize);
+            if mask.at(x, y) != 0 { continue; }
+            disputed = true;
+            // A lone pixel from the sky layer would leave a coloured speck.
+            for j in y.saturating_sub(1)..=(y + 1).min(h - 1) {
+                mask.data[j * w + x.saturating_sub(1)..=j * w + (x + 1).min(w - 1)].fill(255);
+            }
         }
         (mask, disputed || anchors.len() < 24)
     } else {

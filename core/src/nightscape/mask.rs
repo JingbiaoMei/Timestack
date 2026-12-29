@@ -234,7 +234,7 @@ impl Samples {
         (edges, hue)
     }
 
-    pub fn foreground(&self, guide: &Plane<f32>, ground: &Rgb<u16>, turn: u16) -> Option<Plane<u8>> {
+    pub fn foreground(&self, guide: &Plane<f32>, ground: &Rgb<u16>, turn: u16) -> Option<(Plane<u8>, bool)> {
         regions::textured(guide, View::new(guide.width, guide.height, turn), ground, self.bin)
     }
 

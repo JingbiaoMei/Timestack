@@ -6,7 +6,7 @@ use rayon::prelude::*;
 
 /// Connected components of a four-neighbour grid. Only keep large regions.
 /// A small, isolated patch of detail in the sky is often a group of stars.
-fn retain(labels: &mut [u8], w: usize, target: u8, min: usize, accept: impl Fn(&[usize]) -> bool) {
+fn retain(labels: &mut [u8], w: usize, target: u8, min: usize, mut accept: impl FnMut(&[usize]) -> bool) {
     let n = labels.len();
     let mut group = Vec::new();
     for start in 0..n {
@@ -62,7 +62,7 @@ fn average(values: &[f32], w: usize, radius: usize) -> Vec<f32> {
 /// Where a rough foreground extends across the foot of the picture, follow
 /// its connected texture instead of cutting along the strongest single edge.
 /// Cap the contribution of a single star. Glow changes too slowly to count.
-pub(super) fn textured(guide: &Plane<f32>, view: View, ground: &Rgb<u16>, b: usize) -> Option<Plane<u8>> {
+pub(super) fn textured(guide: &Plane<f32>, view: View, ground: &Rgb<u16>, b: usize) -> Option<(Plane<u8>, bool)> {
     let (w, h) = (view.w, view.h);
     // A 21-bin patch must fit inside a region. On small pictures it
     // straddles both sides of a tree, closing even wide gaps in the crown.
@@ -89,13 +89,35 @@ pub(super) fn textured(guide: &Plane<f32>, view: View, ground: &Rgb<u16>, b: usi
         let px = &ground.data[3 * full.index((i % w) * b + b / 2, (i / w) * b + b / 2)..];
         (px[0] as f32 - px[2] as f32) / (px[0] as f32 + px[2] as f32 + 240.0)
     };
-    // A smooth area surrounded by texture can be plain ground or an
-    // opening in the canopy. Compare with clear sky through the wide gaps.
+    // A cold lamp can give smooth ground exactly the tint of the sky.
+    // Components touching the top are visited first. Learn the light
+    // above each gap and the range of glow at the same height.
     let top = (0..band).step_by(7).map(tint).sum::<f32>() / band.div_ceil(7) as f32;
+    let mut above = vec![0; w];
+    let mut rows = vec![(0.0, 0usize); h];
+    let mut disputed = false;
     retain(&mut labels, w, 0, (w * h / 8000).max(24), |group| {
-        if group[0] < w { return true; }
+        if group[0] < w {
+            for &i in group {
+                above[i % w] = above[i % w].max(i);
+                rows[i / w].0 += light[i];
+                rows[i / w].1 += 1;
+            }
+            return true;
+        }
         let colour = group.iter().map(|&i| tint(i)).sum::<f32>() / group.len() as f32;
-        (colour - top).abs() < 0.14
+        if (colour - top).abs() >= 0.14 { return false; }
+        let mut agrees = 0;
+        for &i in group {
+            let at = above[i % w];
+            let (sum, count) = rows[i / w];
+            let side = sum / count.max(1) as f32;
+            let sky = if at > 0 { light[at] } else { side };
+            if light[i] >= 0.75 * sky && light[i] <= 1.25 * sky.max(side) { agrees += 1; }
+        }
+        let gap = agrees * 2 > group.len();
+        disputed |= !gap;
+        gap
     });
     let mut mask = Plane::new(ground.width, ground.height);
     for y in 0..h {
@@ -136,8 +158,66 @@ pub(super) fn textured(guide: &Plane<f32>, view: View, ground: &Rgb<u16>, b: usi
             }
         }
     }
-    Some(mask)
+    let ragged = smooth(&mut mask);
+    Some((mask, disputed || ragged))
 }
+
+/// A solid 2 by 2 patch on either side of the border distinguishes
+/// a corner from an isolated pixel or a one-pixel thread.
+fn supported(mask: &Plane<u8>, x: usize, y: usize) -> bool {
+    let w = mask.width;
+    let left = x.saturating_sub(1);
+    let right = (x + 1).min(w - 1);
+    let same = |i, j| mask.data[j * w + i] == mask.data[y * w + x];
+    let row = |j| same(x, j) && ((same(left, y) && same(left, j)) || (same(right, y) && same(right, j)));
+    row(y.saturating_sub(1)) || row((y + 1).min(mask.height - 1))
+}
+
+/// Count the doubtful samples before smoothing, so a noisy decision
+/// still prompts a check. Only vote at an existing transition. Let
+/// solid patches decide, so a noisy thread cannot vote itself wider.
+fn smooth(mask: &mut Plane<u8>) -> bool {
+    let (w, h) = (mask.width, mask.height);
+    let original = mask.clone();
+    let mut border = 0;
+    let mut thin = 0;
+    for y in 2..h - 2 {
+        for x in 2..w - 2 {
+            let i = y * w + x;
+            let src = &original.data;
+            let v = src[i];
+            if src[i - 1] == v && src[i + 1] == v && src[i - w] == v && src[i + w] == v { continue; }
+            border += 1;
+            thin += (!supported(&original, x, y)) as usize;
+            let mut votes = 0i32;
+            for j in y - 2..=y + 2 {
+                for k in x - 2..=x + 2 {
+                    if supported(&original, k, j) {
+                        votes += if original.at(k, j) == 0 { -1 } else { 1 };
+                    }
+                }
+            }
+            mask.data[i] = if votes > 0 { 255 } else { 0 };
+        }
+    }
+    // A majority can leave a narrow thread. Removing unsupported
+    // pixels in place cannot break an existing solid patch.
+    for target in [255, 0] {
+        for y in 0..h {
+            for x in 0..w {
+                let i = y * w + x;
+                if mask.data[i] == target && !supported(mask, x, y) {
+                    mask.data[i] = 255 - target;
+                }
+            }
+        }
+    }
+    thin * 10 > border
+}
+
+#[cfg(test)]
+#[path = "cold.rs"]
+mod cold;
 
 /// A much darker ridge can win the first cut even with a distinct mountain
 /// above it. Search above the cut for a second, nearly continuous step. Cap
@@ -278,7 +358,7 @@ fn textured_ground_can_have_a_bright_tree_with_dark_sky_between_its_branches() {
         p.copy_from_slice(&rgb);
     }
     let guide = crate::stars::luminance(&image, 2);
-    let mask = textured(&guide, View::new(w / 2, h / 2, 1), &image, 2).unwrap();
+    let (mask, _) = textured(&guide, View::new(w / 2, h / 2, 1), &image, 2).unwrap();
     let wrong = truth.iter().zip(&mask.data).filter(|(g, v)| **g != (**v == 0)).count();
     assert!(wrong * 100 < w * h, "{wrong} wrong");
     assert_eq!(mask.at(990, 470), 255);
