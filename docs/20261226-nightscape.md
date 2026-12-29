@@ -25,7 +25,7 @@ interior border samples is a thread before cleanup, ask for a check even
 if the result looks smooth. Only solid neighbours in a 5 × 5 window vote
 at transitions. Remove residual threads on each side in turn. Restore a
 disputed star with its immediate neighbours so its core stays together.
-The smaller scale path and the brush are unchanged.
+The mask on small pictures and the brush are unchanged.
 
 ### All field marks and borders
 
@@ -123,6 +123,98 @@ check because the foreground passed the colour test but failed the light
 test. Across these drawings 10,798 threads including 816 dots out of
 619,210 border samples became zero out of 554,318. These drawings test the
 stationary mask. The short Bayer sequences test development and joining too.
+
+The 48 fresh short sequences (21000–21047) all reached 99%. All 470
+frames aligned. The weakest was 21028 at 99.067% with a warning. In the
+drawing the trunk and horizon look continuous. There are small coloured
+dots on the diagonal twigs. The five lowest scores all came from lit
+branches. These drawings show the linear join, before the raw colour pass.
+
+I repeated the original ranges, the round 3 ranges and the two sets I
+had checked before adding the colour pass. The table counts both sides
+of the border as above. For the small scenes I recovered the mask from
+the green channel of each saved error drawing. Its two values are
+separated by at least 127 levels before compression. I checked that no
+decoded pixel fell in the interval 36–94. In these smaller pictures a
+21-bin window covers too much of the tree to use the texture pass.
+A single-pixel line can be the whole branch. I kept the original mask
+there, including its thin detail.
+
+For every small drawing the dot, thread and border counts were identical
+in rounds 3 and 4. Each row gives those shared counts across the range.
+
+| Drawings | At least 99% | Dots | Threads / border | Thread share |
+|---|---:|---:|---:|---:|
+| Eight original and snow | 8 / 8 | 448 | 2514 / 38795 | 6.48% |
+| 120–167 | 47 / 48 | 445 | 20346 / 134241 | 15.16% |
+| 4008–4055 | 48 / 48 | 269 | 19324 / 124491 | 15.52% |
+| 7200–7247 | 46 / 48 | 498 | 20981 / 131296 | 15.98% |
+| 9600–9671 | 72 / 72 | 568 | 29421 / 186263 | 15.80% |
+| 12000–12035 | 35 / 36 | 4894 | 26754 / 100859 | 26.53% |
+| 15000–15059 | 59 / 60 | 8269 | 44867 / 168531 | 26.62% |
+| 18240–18287 | 48 / 48 | 6387 | 34771 / 133259 | 26.09% |
+| 21000–21047 | 48 / 48 | 6204 | 34214 / 132559 | 25.81% |
+| Controlled ridges | 8 / 12 | 1 | 121 / 13378 | 0.90% |
+
+No random scene fell below 95%. The four controlled 5% ridges still
+needed painting and all four triggered the border warning. The first 12 images of the
+night sample gave 99.943% overall and 99.677% on the visible far ridge.
+On the eight original and snow drawings the largest absolute brightness
+error in the band was 0.561%. All eight star widths decreased. Sky noise
+fell to 23.3–28.9% and ground noise to 25.3–30.4% of one frame.
+
+In the earlier full-size mask tests, all ten development drawings
+(130–139) and all 40 drawings in 6000–6039 reached 99%. Their thread
+counts fell from 2720 / 153334 and 11662 / 611510 to 0 / 136920 and
+0 / 545094 respectively. The old counts included 219 and 996 dots.
+
+```sh
+COLD_FIRST=8100 COLD_COUNT=40 cargo test --release --locked -p timestack-core --lib nightscape::mask::regions::cold -- --nocapture
+SHORT_FIRST=21000 SHORT_COUNT=48 cargo test --release --locked -p timestack-core --lib nightscape::varied::short::short_sequences -- --nocapture
+```
+
+### Cost and verification
+
+I paired the round 3 and round 4 Studio engines on the same four logical
+CPUs with two workers each. Each pair read the original inputs, stacked
+both layers and wrote the result and previews. These are sums of elapsed
+times per process and the maximum resident size for the seven scenes.
+
+| Engine | Elapsed s | Process CPU s | Peak RSS KiB |
+|---|---:|---:|---:|
+| Round 3 | 234.04 | 225.97 | 780,228 |
+| Round 4 | 233.40 | 228.04 | 779,604 |
+
+Elapsed time changed by −0.3%, CPU time by +0.9% and peak memory by −0.1%.
+A separate run of round 4 with five workers took 150.53 s and peaked at
+782,776 KiB. Load varied, so the paired results are more useful.
+
+Real scene 4 took 20.53 → 22.55 s (+9.8%) and scene 5 took
+25.24 → 25.76 s (+2.0%). Repeating those pairs gave 17.15 → 17.31 s
+(+0.9%) and 16.77 → 17.45 s (+4.0%). All repeated masks and decoded JPEG
+channels matched their own version exactly. These measurements cover the
+seven field sequences on the host. I did not repeat the older 61 MP test.
+
+- `cargo test --workspace --release --locked` passed 172 tests, including
+  159 in the core. None were ignored.
+- `scripts/test_nightscape.sh` passed. On real scene 5 and the 12-image
+  sample the Android JNI entry point and Studio engine agreed at every
+  mask pixel and every decoded JPEG channel. This used the host JVM.
+- Studio's engine built, `QT_QPA_PLATFORM=offscreen REQUIRE_ENGINE=1 python -m pytest -q`
+  passed all 104 tests, and `ruff check .` passed.
+- `scripts/build_web.sh`, `scripts/test_web.sh`, both string checks and
+  `scripts/licenses.py --check` passed.
+- `scripts/build_android.sh debug` built the debug APK. No phone or
+  emulator was used.
+
+I inspected only simulated images. The private review set for round 4
+contains seven pairs of result and blue overlay, plus two full-size
+right-edge crops for each of scenes 4 and 5. Check the fine branches,
+tree outline and roofline at full size.
+
+Suggested README wording for this change is “Nightscape keeps dark trees
+and buildings sharper under cool lights. When asked, check the border
+and use **Correct the sky** to paint over mistakes.”
 
 ## Round 3 field tests, 2026-12-29
 
