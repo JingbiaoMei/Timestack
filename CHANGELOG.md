@@ -1,5 +1,11 @@
 # Changelog
 
+## Next version
+
+- **Nightscape** keeps more stars sharp between branches and above bright buildings. It follows faint distant
+  ridges more closely and asks you to check uncertain borders. In raw photos, blown-out lights stay white
+  and the fine grid on bright walls is less visible.
+
 ## 1.2.0 - 2026-12-29
 
 For Android. In the browser, HDR still reads JPEGs, and there is no Nightscape yet.

@@ -117,18 +117,19 @@ absolute band bias of 0.56%.
 SHORT_FIRST=15000 SHORT_COUNT=60 cargo test --release --locked -p timestack-core --lib nightscape::varied::short -- --nocapture
 ```
 
-### Before release
+## Earlier development and release notes
 
-The measurements below from 2026-12-26 describe development before the release.
+The following sections record the earlier measurements, known issues and merge
+notes for the release. The field results above supersede the earlier limitations.
 
-## Original design
+### Original design
 
 Android and Timelapse Studio share the implementation in `core/src/nightscape/`. The apps read
 one raw file at a time. Two finished layers and a mask allow quick corrections. The web app is
 unchanged. The older example still accepts a mask file for manual comparisons. The existing
 tripod stack modes keep their previous processing paths.
 
-## Failures found in review
+### Failures found in review
 
 The first mask covered only 67.68% of the real star frames. One pair of adjacent columns
 differed in sky coverage by 6,289 of 6,336 rows. In the rest of the sky the stationary stack
@@ -141,7 +142,7 @@ Adding 45 pixels of snow to the ridge reproduced all four reported errors (34,41
 38,998 and 35,295 wrong pixels). A second edge within the ground could win simply because the
 snow was brighter than the sky. All four snow cases now run alongside the original four.
 
-## First checks
+### First checks
 
 The original core suite and a TIFF round trip passed. The first drawn skies showed two problems.
 On small frames, brightness changes across a cloud dominated the star detector's noise estimate.
@@ -149,7 +150,7 @@ Measuring it in smaller tiles let all four sets line up. Following only the larg
 put a whole patch of visible sky below a twig. The first fix checked whether the darker side
 stayed dark. The snow test showed why that rule needed to change.
 
-## Mask and join
+### Mask and join
 
 The stationary clipped mean gives the edge detail. On up to six small copies we compare each
 place with the middle frame, both as taken and moved by the matching stars. We subtract the
@@ -185,7 +186,7 @@ We estimate the broad change in glow against the middle frame from median
 brightness ratios in tiles. This reduced the error in cloudy sky from 43–46% to 28–29% of one
 frame's error. No broad feather across the skyline.
 
-### Drawn scenes
+#### Drawn scenes
 
 Run `cargo test --release --locked -p timestack-core --lib nightscape::scenes -- --nocapture`.
 Set NIGHTSCAPE_DRAWINGS to an existing directory to inspect the drawn pictures and error maps.
@@ -216,7 +217,7 @@ The drawn ridge looks single and the window stays bright. There are small colour
 the finest diagonal branches. These scenes informed the thresholds. A bright skyline, moving
 leaves, or foreground and sky of the same colour and brightness may need painting.
 
-## Separate scenes
+### Separate scenes
 
 The initial development range was 120–167. The first independent range was 4008–4055.
 On the frozen version at `ceb01ce`, 46 of 48 pictures reached 99%. The median agreement was
@@ -254,7 +255,7 @@ NIGHTSCAPE_FIRST=9600 NIGHTSCAPE_COUNT=72 NIGHTSCAPE_DRAWINGS="$PWD/output/drawn
   cargo test --release --locked -p timestack-core --lib nightscape::varied -- --nocapture
 ```
 
-### Independent evaluation
+#### Independent evaluation
 
 The mask and generator were frozen at `0caf471` before running 9600–9671. **72 of 72
 reached 99%**. The median was 99.713%, the mean 99.723% and the lowest 99.114%.
@@ -275,7 +276,7 @@ up to the top, and in 9604 the pale strip of snow has a single edge against the 
 The lake in 9603 has only faint traces of the reflections. The stationary stack suppresses
 moving points on water. It does not reconstruct the reflections as sharp stars.
 
-### Five lowest scores
+#### Five lowest scores
 
 Green marks correctly assigned sky and black marks correctly assigned ground. Pink marks
 sky lost to the ground, orange marks ground used as sky. The error maps are JPEGs for
@@ -289,15 +290,15 @@ display. Counts come from the full binary mask before encoding.
 | ![Pale sand under stars](20261226-nightscape/seed-9610.jpg) | ![Errors on a jagged skyline](20261226-nightscape/seed-9610-errors.jpg) | **9610 · 99.344%** · 1,275 wrong. The cut misses small teeth and notches in the uneven sand ridge. Both kinds of error are scattered along its length. |
 | ![Moonlit rock](20261226-nightscape/seed-9653.jpg) | ![Errors along two peaks](20261226-nightscape/seed-9653-errors.jpg) | **9653 · 99.380%** · 1,205 wrong. The rock texture stays sharp. The cut smooths over fine dips on both hills, leaving tiny coloured fringes. |
 
-### A faint second ridge (2026-12-29)
+#### A faint second ridge (2026-12-29)
 
 While testing Android 1.2.0, 12 photos of the web app's simulated night (two ridges, the far one nearly as bright as
 the sky above it) were cut along the near ridge. The far ridge was counted as sky, so it came out blurred,
 and there was no warning. Android and Studio made the same picture. Painting it as ground with five rough
-strokes, as **Correct the sky** does, brought it back sharp. Layered mountains are common in real nightscapes, so this
-is the first thing to improve.
+strokes, as **Correct the sky** does, brought it back sharp. After the field changes, agreement on this same sample rose to
+99.943% overall, 99.677% on the visible far ridge and 99.976% on the sky. The warning appeared.
 
-## Rendering and Studio
+### Rendering and Studio
 
 Nightscape is a still picture. Raw files use the camera white balance and colour matrix. Aim
 for 4.4% linear green in the sky, limiting exposure gain to 0.5–64. JPEGs use their existing
@@ -315,7 +316,7 @@ Layers last for the window.
 The CLI accepts `--stack nightscape` too. A folder with raw files uses those in preference to
 JPEGs for this kind. Studio now ships the existing rawler decoder and its licence notice.
 
-## Android
+### Android
 
 Under Stack, choose raw files or JPEGs directly. The picker accepts ARW and DNG files even
 from providers using generic file types. Folders with both formats keep the existing JPEG
@@ -341,7 +342,7 @@ there are too few stars, the lower view appears to have shifted, or too few star
 edges that fit far better after a small shift. It can miss large moves or a plain foreground.
 A ground-only result after a bump may itself be blurred. Choose a steady subset and retry.
 
-## Measurements on the computer
+### Measurements on the computer
 
 The prepared files are linear RGB at six bytes per pixel, about 7.23 GB for 20 inputs at the
 tested size (9,504 × 6,336). The temporary area must also accommodate the files Android copies. The hot pixel
@@ -360,7 +361,7 @@ again without the limit.
 cargo run --release --locked -p timestack-core --example nightscape -- --check-join --out output/check *.ARW
 ```
 
-### Three real star frames
+#### Three real star frames
 
 The three-input check passed before the twenty-input check did. Repeating the three inputs
 exposed a second wall with 91.03% sky and a change of 6,311 rows. The last two of 24 equal
@@ -406,7 +407,7 @@ Median retained contrast rose from 22% to 74%. This uses the maximum within one 
 the local 13 × 13 median in linear green. Some peaks still lose contrast. The three photos
 do not establish how well a real skyline joins. No private image was viewed.
 
-### Twenty full-size photos
+#### Twenty full-size photos
 
 The Studio engine at `0caf471` ran on the three local raw files repeated to 20. All 20
 matched both times. The computer was shared, with no build or test running alongside
@@ -435,7 +436,7 @@ with the smaller memory footprint during other builds. After those builds, two r
 50.95 and 50.67 s, including the JPEG, with corrected TIFFs in 2.59 and 1.64 s. Those runs
 preceded the last change to visibility below the automatic horizon.
 
-### Repeating the timing
+#### Repeating the timing
 
 Build the Studio engine, then run from the root on Linux or macOS with local copies on fast storage.
 Choose an output folder with room for the work area, two results and a preview per run.
@@ -449,7 +450,7 @@ The timing includes hot pixels, development, matching, both stacks, mask, displa
 writing the layers and saving the JPEG and preview. Editing and saving a full-size TIFF from
 the layers is timed separately. The test repeats the input list and does no deduplication.
 
-## Checks
+### Checks
 
 - `cargo test --workspace --release --locked` passed 149 tests across the core (138), Studio
   engine (2), JNI (3) and web bindings (6). The drawn tests also check the ground fallback and
@@ -475,15 +476,13 @@ the layers is timed separately. The test repeats the input list and does no dedu
 - No phone, Android UI, Android document provider, Windows or macOS run. No native speaker
   review of the ten language versions. No account is needed.
 
-## Merging the picker
+### Picker merge notes, now superseded
 
-The direct picker accepts ARW and DNG and checks file types before continuing. This checkout
-has no raw HDR engine. When merging the two picker changes, keep the shared file selection and
-MIME fallback, offer both HDR and Nightscape for ARW or DNG, and retain Nightscape for the
-other supported raw extensions. Keep the DNG output choice specific to HDR. When changing to
-Nightscape, reset a DNG output choice to JPEG or TIFF. No changes were made to HDR processing.
+The direct picker accepts ARW and DNG and checks file types before continuing. The release now
+includes raw HDR. Both kinds use the same file selection and
+MIME fallback. Nightscape keeps JPEG and TIFF output. No changes were made to HDR processing.
 
-## Suggested release text
+### Suggested release text
 
 **Change log**
 

@@ -3,6 +3,14 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/),
 and versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Fixed
+
+- **Nightscape** keeps more stars sharp between branches and above bright buildings. It follows faint distant
+  ridges more closely and asks you to check uncertain borders. In raw photos, blown-out lights stay white
+  and the fine grid on bright walls is less visible.
+
 ## [0.4.0] - 2026-12-29
 
 ### Added
