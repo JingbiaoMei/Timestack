@@ -13,7 +13,8 @@ and versions follow [Semantic Versioning](https://semver.org/).
 - **Nightscape** (experimental): sharp stars and sharp ground from 10 to 30 raw files or JPEGs taken on a tripod
   at one exposure. **Correct the sky** paints over mistakes along the border without stacking again. From
   the command line: `--stack nightscape`. So far it has only been tried on simulated nightscapes and on star photos
-  without ground.
+  without ground. A faint distant ridge, almost as bright as the sky, can be taken for sky without a warning, and
+  then looks blurred; **Correct the sky** can fix it.
 
 ### Changed
 - In a folder with both, HDR and Nightscape take the raw files. The other kinds still take the JPEGs.

@@ -174,6 +174,14 @@ display. Counts come from the full binary mask before encoding.
 | ![Pale sand under stars](20261226-nightscape/seed-9610.jpg) | ![Errors on a jagged skyline](20261226-nightscape/seed-9610-errors.jpg) | **9610 · 99.344%** · 1,275 wrong. The cut misses small teeth and notches in the uneven sand ridge. Both kinds of error are scattered along its length. |
 | ![Moonlit rock](20261226-nightscape/seed-9653.jpg) | ![Errors along two peaks](20261226-nightscape/seed-9653-errors.jpg) | **9653 · 99.380%** · 1,205 wrong. The rock texture stays sharp. The cut smooths over fine dips on both hills, leaving tiny coloured fringes. |
 
+### A faint second ridge (2026-12-29)
+
+While testing Android 1.2.0, 12 photos of the web app's simulated night (two ridges, the far one nearly as bright as
+the sky above it) were cut along the near ridge. The far ridge was counted as sky, so it came out blurred,
+and there was no warning. Android and Studio made the same picture. Painting it as ground with five rough
+strokes, as **Correct the sky** does, brought it back sharp. Layered mountains are common in real nightscapes, so this
+is the first thing to improve.
+
 ## Rendering and Studio
 
 Nightscape is a still picture. Raw files use the camera white balance and colour matrix. Aim

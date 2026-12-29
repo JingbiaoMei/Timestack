@@ -10,7 +10,8 @@ For Android. In the browser, HDR still reads JPEGs, and there is no Nightscape y
 - **Nightscape** (experimental): a new kind of stack with sharp stars and sharp ground, from 10 to 30 raw files or
   JPEGs taken on a tripod at one exposure. The app finds the sky by itself, says when to check the border, and
   **Correct the sky** paints over mistakes without stacking again. So far it has only been tried on simulated
-  nightscapes and on star photos without ground.
+  nightscapes and on star photos without ground. A faint distant ridge, almost as bright as the sky, can be taken
+  for sky without a warning, and then looks blurred; **Correct the sky** can fix it.
 - **Big 16-bit TIFFs are saved up to 20 seconds sooner:** Android's gallery no longer reads the whole file first.
 
 ## 1.1.0 - 2026-12-26
