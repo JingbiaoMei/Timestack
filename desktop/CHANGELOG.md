@@ -3,14 +3,16 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/),
 and versions follow [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [0.4.1] - 2026-12-29
 
 ### Fixed
-
-- **Nightscape** keeps more stars sharp between branches and above bright buildings. It follows faint distant
-  ridges more closely, recognises dark trees and buildings under cool lights and asks you to check uncertain
-  borders. In raw photos, it reduces coloured specks along the skyline, corrects the pink tint in blown-out
-  lights and reduces the fine grid on bright walls.
+- **Nightscape works much better on real nights.** Bushes, bare trees and buildings are no longer taken for sky in
+  part, and stars beside a tree are points instead of short trails. Faint distant ridges are followed better, and when
+  the border is uncertain, the app asks you to check it.
+- **Burnt-out lamps, windows and walls are white** in a Nightscape from raw files, not pink.
+- **Nightscapes from portrait raw files are upright.** They came out sideways, and the app looked for the ground
+  on the wrong side, unless the files were DNGs.
+- Fewer coloured specks along the skyline, and less of a fine grid on brightly lit walls.
 
 ## [0.4.0] - 2026-12-29
 

@@ -52,8 +52,8 @@ On Android and in Timelapse Studio, but not in the browser yet:
 - **HDR from raw files:** the photos' raw data are merged before anything is lost to a JPEG. Save a JPEG, a
   16-bit TIFF, or a linear DNG to develop yourself. [How it works](docs/20261226-raw-hdr.md).
 - **Nightscape** (experimental): sharp stars and sharp ground from 10 to 30 photos on a tripod, raw or JPEG,
-  with a brush to correct where the sky ends. It has only been tried on simulated nightscapes and on star
-  photos without ground. [How it works](docs/20261226-nightscape.md).
+  with a brush to correct where the sky ends. It has been tried on real nights with trees, fields and
+  buildings, but not yet with mountains. [How it works](docs/20261226-nightscape.md).
 
 **No tripod needed** for Average, Without passers-by and HDR: photos taken by hand are lined up, and a photo that
 shows something else is left out.

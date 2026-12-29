@@ -25,6 +25,7 @@ use std::borrow::Cow;
 
 use crate::image::Rgb;
 use crate::integrate::variance_line;
+use crate::metadata;
 
 /// A developed raw frame.
 #[derive(Clone, Debug)]
@@ -56,7 +57,7 @@ pub fn develop_fixing(bytes: &[u8], hot: &HotPixels) -> Result<Developed, String
         Some(mosaic) => demosaic(&mosaic, default_crop(&raw), white_balance, hot),
         None => develop_with_rawler(&raw)?,
     };
-    Ok(finish(raw, image, white_balance))
+    Ok(Developed { orientation: turned(bytes, raw.orientation.to_u16()), ..finish(raw, image, white_balance) })
 }
 
 /// As [`develop`], always through rawler's develop (PPG demosaic in floats): slower, for comparison.
@@ -64,12 +65,20 @@ pub fn develop_with_rawler_only(bytes: &[u8]) -> Result<Developed, String> {
     let raw = decode(bytes)?;
     let image = develop_with_rawler(&raw)?;
     let white_balance = white_balance(&raw);
-    Ok(finish(raw, image, white_balance))
+    Ok(Developed { orientation: turned(bytes, raw.orientation.to_u16()), ..finish(raw, image, white_balance) })
 }
 
 fn decode(bytes: &[u8]) -> Result<RawImage, String> {
     let source = RawSource::new_from_slice(bytes);
     rawler::decode(&source, &rawler::decoders::RawDecodeParams::default()).map_err(|e| format!("raw: {e}"))
+}
+
+/// How the camera was held. rawler says upright for every raw file but a DNG, so ask the file's EXIF first.
+fn turned(bytes: &[u8], decoded: u16) -> u16 {
+    match metadata::shot(bytes).orientation {
+        said @ 2..=8 => said,
+        _ => decoded,
+    }
 }
 
 fn white_balance(raw: &RawImage) -> [f32; 3] {
@@ -554,6 +563,20 @@ mod tests {
     /// With an 8-pixel unused border.
     fn mosaic(data: &[u16], w: usize, h: usize, pattern: [[usize; 2]; 2]) -> Mosaic<'_> {
         Mosaic { data, width: w, height: h, pattern, black: [[BLACK as f32; 2]; 2], white: [[WHITE as f32; 2]; 2], active: Area { x: 8, y: 8, width: w - 16, height: h - 16 } }
+    }
+
+    #[test]
+    fn a_portrait_raw_file_stays_portrait() {
+        // The start of a raw file: a little-endian TIFF whose main directory only has the orientation.
+        let held = |turn: u16| {
+            let mut file = b"II*\0\x08\0\0\0\x01\0\x12\x01\x03\0\x01\0\0\0".to_vec();
+            file.extend([turn.to_le_bytes(), [0; 2], [0; 2], [0; 2]].concat());
+            file
+        };
+        // rawler decodes such a file as upright.
+        assert_eq!([1, 3, 6, 8].map(|turn| turned(&held(turn), 1)), [1, 3, 6, 8]);
+        // Without a word in the file, or with nonsense, the decoder's own answer counts.
+        assert_eq!((turned(&held(0), 6), turned(&held(9), 6), turned(b"not a raw file", 6)), (6, 6, 6));
     }
 
     #[test]

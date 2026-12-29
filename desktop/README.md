@@ -24,7 +24,7 @@ Part of the [Timestack](../README.md) family, which makes the same stacks in the
 
 ## Download
 
-Get the latest version, [**0.4.0**](https://github.com/JingbiaoMei/Timestack/releases/tag/desktop-v0.4.0). No Python needed:
+Get the latest version, [**0.4.1**](https://github.com/JingbiaoMei/Timestack/releases/tag/desktop-v0.4.1). No Python needed:
 
 | System | Download | First start |
 |---|---|---|
@@ -47,10 +47,10 @@ On macOS it is inside the app: `/Applications/TimelapseStudio.app/Contents/MacOS
 
 ### Install with pip (any system with Python 3.10+)
 
-Not on PyPI yet. Install the wheel from the [release](https://github.com/JingbiaoMei/Timestack/releases/tag/desktop-v0.4.0):
+Not on PyPI yet. Install the wheel from the [release](https://github.com/JingbiaoMei/Timestack/releases/tag/desktop-v0.4.1):
 
 ```
-pipx install https://github.com/JingbiaoMei/Timestack/releases/download/desktop-v0.4.0/timelapse_studio-0.4.0-py3-none-any.whl
+pipx install https://github.com/JingbiaoMei/Timestack/releases/download/desktop-v0.4.1/timelapse_studio-0.4.1-py3-none-any.whl
 timelapse-studio                     # the app
 tlstudio --help                      # batch rendering, self-test
 ```
