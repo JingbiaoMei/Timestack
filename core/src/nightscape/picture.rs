@@ -10,6 +10,9 @@ use crate::{metadata, output};
 use serde_json::{Value, json};
 use std::fs;
 
+#[path = "fringe.rs"]
+mod fringe;
+
 fn storage(e: std::io::Error) -> String {
     format!("Could not read or save the picture. {e}")
 }
@@ -94,7 +97,9 @@ pub fn make(files: &[PathBuf], dir: &Path, mut progress: impl FnMut(Progress) ->
     let gain = if is_jpeg { 1.0 } else { brightness(&layers) };
     let look = Look::camera(r.white_balance, r.xyz_to_camera.as_ref(), gain);
     if layers.warning.is_none() {
-        write_cache(&highlights::render(&layers.sky, &look, &reference, false), &dir.join("sky"))?;
+        let mut sky = highlights::render(&layers.sky, &look, &reference, false);
+        if !is_jpeg { fringe::clean(&mut sky, &layers.mask); }
+        write_cache(&sky, &dir.join("sky"))?;
     }
     drop(layers.sky);
     write_cache(&highlights::render(&layers.ground, &look, &reference, true), &dir.join("ground"))?;
