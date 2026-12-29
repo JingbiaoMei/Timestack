@@ -27,6 +27,39 @@ at transitions. Remove residual threads on each side in turn. Restore a
 disputed star with its immediate neighbours so its core stays together.
 The smaller scale path and the brush are unchanged.
 
+### All field marks and borders
+
+The four new ground marks were all 100% in the release. In round 3
+real scene 4 fell to 6.31% and 8.02%, real scene 5 to 8.15% and 13.96%.
+They are **100% again**. Both pictures now request a border check.
+All 48 marks exceed 98%. The lowest was 98.109%. The largest loss was
+0.029 percentage points (real scene 1, eighth mark, 98.509% → 98.480%).
+The longest uninterrupted vertical transition was 46 pixels. Both marked
+sky areas in scene 6 and every pixel in scene 7 were still sky.
+
+Each cell gives isolated dots, total thread pixels including those dots,
+and all border pixels. Counts use the whole mask, including the frame
+edges, before any painting. The last column also gives the thread share.
+
+| Real scene | Release | Round 3 | Round 4 |
+|---|---:|---:|---:|
+| 1 | 3064 / 32949 / 252420 | 554 / 9879 / 130671 | 0 / 13 / 99947 (0.013%) |
+| 2 | 916 / 17975 / 180506 | 398 / 7395 / 123838 | 0 / 17 / 99099 (0.017%) |
+| 3 | 1788 / 28825 / 211035 | 404 / 3392 / 27528 | 0 / 1 / 19254 (0.005%) |
+| 4 | 280 / 5011 / 52094 | 550 / 6513 / 35702 | 0 / 0 / 15516 (0%) |
+| 5 | 389 / 6758 / 59172 | 740 / 7872 / 37424 | 0 / 0 / 15566 (0%) |
+| 6 | 82 / 4300 / 67887 | 177 / 2377 / 25693 | 0 / 0 / 18884 (0%) |
+| 7 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 (no border) |
+
+In the reported strip alone, there were 213 → 1499 → 0 thread pixels
+in real scene 4 and 340 → 2260 → 0 in real scene 5. The revised masks
+still have 309 and 314 border pixels there. The count includes the entire
+strip in all three versions.
+
+Warnings increased from two to five of the seven scenes. The new checks
+flagged real scenes 3, 4 and 5 even though every mark now passes. They
+record doubt about the automatic choice before smoothing.
+
 ### A second check in the finished picture
 
 A clean mask can still leave noise where only the middle frame contributes
@@ -43,6 +76,32 @@ the way towards their mean, keeping the weighted light level. It skips
 bright peaks, strong colour edges and gaps with fewer than three supporting
 samples. Ground, open sky and JPEG inputs bypass it. It keeps two rows of
 corrections, so a change cannot influence the next row.
+
+| Real scene and output | Release | Round 3 | Round 4 |
+|---|---:|---:|---:|
+| 4, 16-bit | 1335 | 69 | 0 |
+| 4, JPEG | 1121 | 3 | 0 |
+| 5, 16-bit | 1385 | 310 | 0 |
+| 5, JPEG | 953 | 27 | 0 |
+
+The largest excursions remaining were 5.6 and 6.0 levels in 16-bit output,
+4 and 5 in JPEG. These are numerical tests for isolated specks. They cannot
+rule out every visible defect, or distinguish a true coloured point source
+from a speck. Tight gaps and fine branches can lose detail when smoothed.
+Spikes also fell on the other borders. The 16-bit / JPEG counts were
+193 / 102 → 53 / 53 in real scene 1, 66 / 16 → 15 / 8 in scene 2,
+113 / 64 → 54 / 45 in scene 3 and 1 / 0 → 0 / 0 in scene 6.
+
+As a check independent of where the mask puts the border, I repeated the
+test over **all 66,000 pixels** of the same right-edge strip in each
+version. To separate existing colour detail from changes due to joining,
+I also saved the entire picture with the ground brush covering it. I
+counted spikes above eight levels that also exceeded the spike at the
+same point in that ground-only picture by more than eight. Both JPEGs
+used the same quality. The 16-bit counts for release → round 3 → round 4
+were 2 → 23 → 0 and 9 → 151 → 0. For JPEG they were 0 → 0 → 0 and
+1 → 34 → 0. There are still colour extrema within the crop, including
+those already in the stationary picture.
 
 ### Drawn regression
 
