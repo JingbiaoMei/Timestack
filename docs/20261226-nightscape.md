@@ -2,7 +2,70 @@
 
 2026-12-26
 
-## Field tests, 2026-12-29
+## Enclosed foregrounds, 2026-12-29
+
+Four additional ground marks exposed an error in the field revision. It admitted
+a whole smooth patch enclosed by ground if the colour resembled the top of
+the sky. Its light was only 35–41% of the open sky above it. None of the four
+patches contained a matched star. The original marks had missed the problem.
+
+The fix is confined to Nightscape. In the textured foreground pass, collect
+the lowest open sky in each column and the average at each height. A gap
+must pass the colour test and a majority of its samples must also fit the
+light. Allow a quarter below the column reference and a quarter above the
+brighter of the two references, so a glow can get stronger towards the ground.
+A mismatch prompts **Check the border between sky and ground**.
+
+A border sample touches the other side horizontally or vertically. I count
+both sides. A **thread** is a sample that belongs to no solid 2 × 2 square
+of its own side, extending the last pixel at the image edge. This includes
+**dots** with no matching neighbour among the eight around them. Real twigs
+can count as threads too. On the textured mask, if more than one in ten
+interior border samples is a thread before cleanup, ask for a check even
+if the result looks smooth. Only solid neighbours in a 5 × 5 window vote
+at transitions. Remove residual threads on each side in turn. Restore a
+disputed star with its immediate neighbours so its core stays together.
+The smaller scale path and the brush are unchanged.
+
+### A second check in the finished picture
+
+A clean mask can still leave noise where only the middle frame contributes
+to the sky. I counted a **colour spike** when any of R−G, G−B or B−R at a
+border sample was more than eight levels outside the range of its available
+eight neighbours. Values are on a 0–255 scale. I measured both the joined
+16-bit layers and the decoded JPEG, using all borders including the frame
+edges. This test is independent of the thread count.
+
+After the mask change alone, the two 16-bit joins still had 3 and 23 spikes.
+At raw sky pixels touching ground, the new colour pass checks for an isolated
+excursion outside the adjacent sky colours. It moves colour two thirds of
+the way towards their mean, keeping the weighted light level. It skips
+bright peaks, strong colour edges and gaps with fewer than three supporting
+samples. Ground, open sky and JPEG inputs bypass it. It keeps two rows of
+corrections, so a change cannot influence the next row.
+
+### Drawn regression
+
+The new 1440 × 960 drawings exercise the textured pass directly. They vary
+the light, ground height, tree size, roof, branch spacing and which side
+of the frame contains the foreground. In the example below, the left panel
+is the drawing, the middle shows round 3 errors in red, and the right shows
+the new ones. The round crown and straight wall are now solid. Some tight
+spaces at branch crossings and between the crown and ground still close up.
+
+![Cold side light, previous errors and revised errors](20261226-nightscape/cold-8100.png)
+
+Seed 130 reproduced 70,040 wrong pixels without a warning. I used 130–139
+for development. After adding the separate colour pass, I reserved
+**8100–8139** and **21000–21047** for the final checks at `9133305`.
+In the 40 new cold-lit drawings, 0 of 40 previously reached 99%. All 40
+now do, averaging 99.774%, minimum 99.654% (8117). All 40 requested a
+check because the foreground passed the colour test but failed the light
+test. Across these drawings 10,798 threads including 816 dots out of
+619,210 border samples became zero out of 554,318. These drawings test the
+stationary mask. The short Bayer sequences test development and joining too.
+
+## Round 3 field tests, 2026-12-29
 
 Seven real sequences, including six with foregrounds, are now available for numerical
 checks. The photographs, masks and results were kept private. No private image was viewed.
