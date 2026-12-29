@@ -50,6 +50,73 @@ of a 3 × 3 neighbourhood. The correction vanishes on an ideal straight horizont
 or vertical step. It can soften true fine diagonal detail. Neither correction
 runs on JPEG input or in the other stacking modes.
 
+### New drawings and regression tests
+
+The short runs use 540 × 360 Bayer images, 86–169 candidate stars before
+cropping and occlusion, and 3–10 pixels of travel at the optical axis. They add
+bright bare twigs, backlit trees with clipped lamps, a bright building under
+a glow, moving green light and two or three ridges. A separate 1440 × 960
+test exercises the connected texture pass directly. In the small drawings
+a texture window would cover too much of a crown, so they exercise the path
+and fine detail passes. Another test fills the bright list with foreground
+lights and requires a faint sky point to survive.
+
+On development seeds 12000–12035, 35 of 36 reached 99%. The code and the
+generator were frozen at `ccfe357` before using **15000–15059**. In the
+independent set **59 of 60** reached 99%, median 99.895%, minimum 98.992%.
+All 609 frames aligned across 16–35 mm and 6–14 frames per scene. No scene
+fell below 95%. The weakest got a warning, as did 26 that reached 99%.
+This is a cost of the new checks. The drawings do not measure how often
+a serious mistake on a real photograph would pass without warning.
+
+| Subject | At least 99% | Minimum | Warnings |
+|---|---:|---:|---:|
+| Layered mountains | 20 / 20 | 99.818% | 14 |
+| Lit branches | 9 / 10 | 98.992% | 3 |
+| Lamps and trees | 10 / 10 | 99.433% | 2 |
+| Northern lights | 10 / 10 | 99.818% | 5 |
+| Building and glow | 10 / 10 | 99.932% | 3 |
+
+The five lowest scores all came from the bright tree. In the drawings the
+trunk stays solid and the open spaces between limbs show sky. I see small
+coloured dots on the diagonal twigs, especially at the tips where a twig
+is only one sample wide. The green arc remains continuous in 15026. In
+15041 the lamp centres are white, with a thin coloured fringe at the edge.
+These drawings show linear stack results with a fixed display gain. The
+test of clipped lamps separately runs the raw finishing step.
+
+| Drawing | Errors | Wrong out of 194,400 | Agreement | Check |
+|---|---|---:|---:|---|
+| ![Seed 15044](20261226-nightscape/seed-15044.jpg) | ![Errors for 15044](20261226-nightscape/seed-15044-errors.jpg) | 1,959 | 98.9923% | yes |
+| ![Seed 15040](20261226-nightscape/seed-15040.jpg) | ![Errors for 15040](20261226-nightscape/seed-15040-errors.jpg) | 1,928 | 99.0082% | no |
+| ![Seed 15032](20261226-nightscape/seed-15032.jpg) | ![Errors for 15032](20261226-nightscape/seed-15032-errors.jpg) | 1,815 | 99.0664% | no |
+| ![Seed 15028](20261226-nightscape/seed-15028.jpg) | ![Errors for 15028](20261226-nightscape/seed-15028-errors.jpg) | 1,776 | 99.0864% | yes |
+| ![Seed 15052](20261226-nightscape/seed-15052.jpg) | ![Errors for 15052](20261226-nightscape/seed-15052-errors.jpg) | 1,766 | 99.0916% | no |
+
+Across the 20 independent mountain scenes at 10% or 20% contrast, at least
+99.75% of the **visible far ridge itself** was ground. In the separate
+controlled tests these are lost far-ridge pixels out of the visible total.
+
+| Contrast | Clean, two | Clean, three | Noisy, two | Noisy, three |
+|---|---:|---:|---:|---:|
+| 20% | 0 / 34,718 | 0 / 29,610 | 13 / 35,480 | 7 / 30,429 |
+| 10% | 1 / 39,600 | 2 / 26,977 | 65 / 46,073 | 16 / 17,599 |
+| 5% | 39,901 / 39,920 | 29,010 / 29,010 | 46,442 / 46,442 | 28,470 / 28,470 |
+
+**At 5% the far ridge still needs painting.** All four cases gave the
+border warning. The method looks for a coherent step across much of the field.
+A short, interrupted or very smooth ridge can still be missed.
+
+The original ranges reached 99% in 47/48 (120–167), 48/48 (4008–4055),
+46/48 (7200–7247) and 72/72 (9600–9671). The last range now has 15
+warnings, up from 11. The eight fixed scenes retained the exact numbers
+in the earlier table, including the errors, widths, noise and the worst
+absolute band bias of 0.56%.
+
+```sh
+SHORT_FIRST=15000 SHORT_COUNT=60 cargo test --release --locked -p timestack-core --lib nightscape::varied::short -- --nocapture
+```
+
 ### Before release
 
 The measurements below from 2026-12-26 describe development before the release.
