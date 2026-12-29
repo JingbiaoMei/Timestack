@@ -252,6 +252,37 @@ repeat took 75.79 → 82.59 s, up 9.0%. Process CPU for that scene rose
 set. It is not a guarantee for a sequence where more frames can be aligned.
 The older 61 MP numbers below were measured before this round.
 
+### Checks on the field revision
+
+- `cargo test --workspace --release --locked` passed 169 tests, including
+  156 in the core. No tests were ignored.
+- `scripts/test_nightscape.sh` passed on the host JVM. I also ran the Android
+  JNI entry point and the Studio engine on the 12-image web sample and real
+  scene 3. Both comparisons gave zero differing mask pixels and a maximum
+  absolute decoded JPEG channel difference of zero.
+- `scripts/build_android.sh debug` built the debug APK. No phone or emulator
+  was used. The JNI comparison does not test device memory or the Android UI.
+- In `desktop/`, `python scripts/build_engine.py` succeeded,
+  `QT_QPA_PLATFORM=offscreen REQUIRE_ENGINE=1 python -m pytest -q` passed
+  all 104 tests and `ruff check .` passed.
+- `scripts/build_web.sh` and `scripts/test_web.sh` passed. Both runs of
+  `scripts/check_strings.py` (default and `web/res`) and
+  `scripts/licenses.py --check` passed.
+
+The private review set contains seven side-by-side previews and three
+one-to-one crops with a blue sky overlay beside the result. Review the
+finest gaps and clipped edges at full size. Further testing needs a real
+sequence with several faint mountains and a long run behind thin branches.
+No accounts are needed.
+
+### Suggested README text
+
+Nightscape is experimental. It now keeps more stars sharp between branches
+and follows distant ridges more closely. Check the border, especially where
+a faint ridge blends into the sky. Use **Correct the sky** to paint over
+mistakes without stacking again. Save a 16-bit TIFF to keep clipped lights
+neutral.
+
 ## Earlier development and release notes
 
 The following sections record the earlier measurements, known issues and merge

@@ -3,8 +3,8 @@
 ## Next version
 
 - **Nightscape** keeps more stars sharp between branches and above bright buildings. It follows faint distant
-  ridges more closely and asks you to check uncertain borders. In raw photos, blown-out lights stay white
-  and the fine grid on bright walls is less visible.
+  ridges more closely and asks you to check uncertain borders. In raw photos, it corrects the pink tint in
+  blown-out lights and reduces the fine grid on bright walls.
 
 ## 1.2.0 - 2026-12-29
 
