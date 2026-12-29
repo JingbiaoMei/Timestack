@@ -17,6 +17,41 @@ but only 0.97% of the visible far ridge was ground. There was no warning. I used
 ridge functions in `scripts/demo_frames.py` for the two true boundaries. On the first
 36 new development drawings only 12 reached 99%, with seven silent failures below 95%.
 
+### What changed
+
+When a 21-bin patch fits in a small part of the view and the lower part contains
+broad, connected texture, start with the stationary stack. Measure local contrast
+relative to the surrounding light, cap the response of individual stars, and keep
+connected areas of detail. Smooth openings that share the sky's colour can remain
+sky. At the edges, compare full-size pixels with the median sky light and mean
+colour nearby. This lets a column cross several branches. A smooth area enclosed
+by foliage with no clear evidence of sky stays with the ground.
+
+Select bright points for alignment after excluding that foreground and a two-bin
+margin. In real scene 3 the first 500 candidates contained no points clear of this
+foreground. Using these points alone had led to a fit on the ground. The reference
+stars are checked against the other images after the fit, including detections
+outside the bright list. A disputed track prompts a border check.
+
+On simpler horizons, keep the original path and look above it for up to two
+further ridges. A persistent step scores more than a gradual glow or a short
+bright peak. Limit the reward for contrast, charge for sudden changes of height
+and penalise crossing moving stars. A weak, coherent step triggers a warning.
+Repeated short crossings of a bright colour boundary suggest twigs above gaps.
+Check the green samples and colour there. Dark detail against a changing glow
+also needs a local drop unless it is very dark or already close to the ridge.
+
+For raw input, keep one byte per pixel of the weakest channel in the middle
+exposure. Use it and the weakest channel of the linear stack to fade out false
+colour as all three channels clip. A dark stack stays dark when it rejects a
+bright transient. The sky keeps its original colour below the transition.
+A separate correction on bright raw ground subtracts the alternating component
+of a 3 × 3 neighbourhood. The correction vanishes on an ideal straight horizontal
+or vertical step. It can soften true fine diagonal detail. Neither correction
+runs on JPEG input or in the other stacking modes.
+
+### Before release
+
 The measurements below from 2026-12-26 describe development before the release.
 
 ## Original design
