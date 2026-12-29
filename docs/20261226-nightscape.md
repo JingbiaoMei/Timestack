@@ -213,6 +213,45 @@ absolute band bias of 0.56%.
 SHORT_FIRST=15000 SHORT_COUNT=60 cargo test --release --locked -p timestack-core --lib nightscape::varied::short -- --nocapture
 ```
 
+### Time and memory
+
+I compared release builds of the Studio engine at the original checkout and
+at `ccfe357`. Each run redeveloped every file, stacked both layers, wrote
+the editable result, saved a JPEG and made both previews. The same seven
+sets and options were used throughout. No frame or previously stacked
+layer was reused. The machine was busy.
+
+| Run, seven sequences | Elapsed s | Process CPU s | Peak RSS KiB |
+|---|---:|---:|---:|
+| Release, five workers | 488.34 | 494.99 | 751,664 |
+| Revised, five workers | 416.79 | 413.58 | 781,356 |
+| Release, paired | 405.81 | 317.56 | 749,916 |
+| Revised, paired | 413.64 | 327.47 | 779,400 |
+
+Load varied so much that I would not infer a speedup from the first two
+rows. In the paired run I launched both builds together on the same four
+logical CPUs, two Rayon workers apiece, and waited for both before each
+next scene. The totals are the sums of individual process times. Elapsed
+time rose 1.9%, CPU time 3.1%, and peak RSS 3.9%. Keeping the middle
+exposure's clipping information costs one extra byte per pixel.
+
+| Real scene | Release s | Revised s |
+|---|---:|---:|
+| 1 | 29.83 | 30.10 |
+| 2 | 36.39 | 35.05 |
+| 3 | 44.86 | 43.16 |
+| 4 | 56.51 | 53.88 |
+| 5 | 60.66 | 59.56 |
+| 6 | 105.41 | 120.13 |
+| 7 | 72.16 | 71.78 |
+
+**Real scene 6 exceeded 10% in one pair.** It now resamples all 28
+frames, up from 19. The first paired run took 14.0% longer. A separate
+repeat took 75.79 → 82.59 s, up 9.0%. Process CPU for that scene rose
+20.2% and 14.4% respectively. The 10% time budget held for the complete
+set. It is not a guarantee for a sequence where more frames can be aligned.
+The older 61 MP numbers below were measured before this round.
+
 ## Earlier development and release notes
 
 The following sections record the earlier measurements, known issues and merge
