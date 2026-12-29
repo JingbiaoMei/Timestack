@@ -50,6 +50,102 @@ of a 3 × 3 neighbourhood. The correction vanishes on an ideal straight horizont
 or vertical step. It can soften true fine diagonal detail. Neither correction
 runs on JPEG input or in the other stacking modes.
 
+### Final field scores
+
+The supplied scoring program and a second pass with four decimal places
+counted all 44 marks. Each entry below gives per-mark agreement in percent
+in the supplied order, ground first. No point was excluded because of the
+automatic mask. The last column is the longest straight vertical transition
+in the entire mask, in pixels. No exemption was needed.
+
+| Real scene | Release | Revised | Vertical, before → after |
+|---|---|---|---:|
+| 1 | 95.44, 7.39, 100, 12.78, 99.99, 100, 100, 99.95, 0.002 | 100, 100, 100, 100, 98.104, 100, 100, 98.51, 99.33 | 777 → 49 |
+| 2 | 93.37, 6.43, 100, 7.35, 100, 100, 100, 100, 0.002 | 100, 99.97, 100, 100, 98.17, 100, 100, 99.05, 99.44 | 1414 → 39 |
+| 3 | 100, 99.69, 13.18, 35.53, 99.47, 99.99, 100, 100 | 100, 100, 100, 100, 99.74, 100, 100, 100 | 120 → 20 |
+| 4 | 100, 87.77, 95.51, 100, 100, 100 | 100, 100, 98.90, 100, 100, 100 | 242 → 16 |
+| 5 | 100, 72.42, 95.66, 100, 100, 100 | 100, 100, 99.00, 100, 100, 100 | 242 → 20 |
+| 6 | 100, 57.46, 100, 100, 100 | 100, 99.96, 100, 100, 100 | 56 → 30 |
+| 7 | 100 | 100 | 0 → 0 |
+
+All marks exceed 98%, including those with a 95% target. The last two
+marks of real scene 6 and every pixel in real scene 7 are sky, exactly.
+The fifth and eighth marks of scenes 1 and 2 **got worse**. The fifth
+lost up to 1.89 percentage points. Opening gaps and testing the colour at
+each edge admits some sky into the foreground. The marks avoid borders.
+There is no full ground truth for these photos and no visual assessment
+of the joins here. I inspected only the drawings.
+
+I also ran the same detector without a count limit over the whole image,
+binning two by two. The middle image is linear sensor RGB. For the finished
+pictures I used the actual joined pixels and undid the sRGB transfer curve.
+Point counts include false positives on the ground, and the detector's
+threshold changes with noise. As a second check I measured median FWHM of
+the brightest 200 detections in the top 30% of each image, fixed independently
+of every mask. These are different populations, so tiny changes in width are
+not necessarily a change in sharpness.
+
+| Real scene | Points, middle / release / revised | FWHM, middle / release / revised | Aligned, release → revised |
+|---|---:|---:|---:|
+| 1 | 5095 / 5822 / 7582 | 3.92 / 5.64 / 3.85 | 11 → 11 |
+| 2 | 2961 / 3980 / 5580 | 4.43 / 4.91 / 4.44 | 14 → 14 |
+| 3 | 7214 / 3090 / 12712 | 3.05 / 3.94 / 3.05 | 9 → 9 |
+| 4 | 1067 / 2144 / 2225 | 6.17 / 6.19 / 6.19 | 11 → 11 |
+| 5 | 1004 / 2042 / 2138 | 6.32 / 6.20 / 6.17 | 13 → 13 |
+| 6 | 3410 / 3589 / 6828 | 3.03 / 3.44 / 2.86 | 19 → 28 |
+| 7 | 11369 / 19695 / 19695 | 3.07 / 3.16 / 3.16 | 8 → 8 |
+
+Only scenes 1 and 2 requested a border check in the revised set. All seven
+finished with both layers.
+
+### Clipping and fine detail
+
+I tested the weakest channel in the linear stationary stack and also the
+middle exposure, independently of the mask. Scene 2 had no pixels with all
+three channels full in the stack. The middle exposure alone contained 41
+fully clipped points. A stack-only check would have missed all of these.
+
+| Input used to select points | All channels at 65535 | All at least 63900 | Largest spread, TIFF | Largest spread, JPEG 100 |
+|---|---:|---:|---:|---:|
+| Real scene 2, middle | 41 | 44 | 0 | 2 |
+| Real scene 3, stationary | 57,921 | 64,735 | 0 | 3 |
+| Real scene 3, middle | 62,352 | 66,934 | 0 | 3 |
+
+Spread is the most separated pair of channels on the 0–255 scale at
+any of the selected points in the saved file. At the middle-exposure points
+in scene 2 the earlier median was (255, 217, 255). In the stationary selection
+in scene 3 it was (255, 229, 255). Both medians are now white. A rejected
+transient can still be grey. Saturated centres in the drawn lamps and a
+clipped test star went white, and the unsaturated coloured test star kept
+its previous channels.
+
+**Lossy output matters.** The 16-bit join is neutral before compression.
+At the apps' default JPEG quality of 95, compression can move the channels
+apart again, especially near edges. The maximum differences in the three
+rows above were 13, 18 and 19. I kept the requested JPEG quality. Use TIFF
+to preserve exact neutrality.
+
+For the mesh I measured the RMS of (top left − top right − bottom left +
+bottom right) / 4 in non-overlapping two-by-two cells on the same 400 × 240
+patch in real scene 3. Within three pixels of a linear channel above 62000,
+the green RMS was 8.82 in the demosaiced middle frame, 8.00 after stationary
+integration and 8.20 after the old rendering. The corresponding signed
+averages were −2.33, −2.26 and −2.72. Away from clipping the single-frame
+signed average was −0.08. This points to Bayer interpolation at clipped
+edges. Neither warping nor the final join is necessary to produce it.
+
+After correction, green RMS was 5.11 and the signed average −0.23. The
+camera JPEG measured 2.23 and 0.01. For dotted edges, I also selected
+24,375 strong horizontal steps in the lower half of the same stationary
+image. I required five adjacent vertical differences two rows apart to
+have the same sign and exceed the 99.5th percentile of magnitude. I
+measured the change between rows of the centre pixel's difference from
+the mean of its left and right neighbours, divided by four. The RGB RMS
+fell from (9.02, 8.55, 12.82) to (5.58, 5.13, 6.84). The camera JPEG
+measured (1.28, 1.29, 1.34). The tone curves differ, and this test selects
+a class of edges without identifying individual lines by eye. **Some mesh
+and dotted edges can remain.** I stopped short of blurring more detail.
+
 ### New drawings and regression tests
 
 The short runs use 540 × 360 Bayer images, 86–169 candidate stars before
